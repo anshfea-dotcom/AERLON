@@ -51,7 +51,7 @@ module.exports = function registerAdminOperations(app, {pool, requireAdmin, requ
       await client.query("COMMIT");client.release();client=null;
       await audit(req.adminSession,"pos.sale.created",{orderId:id,variantId,quantity,total});
       res.status(201).json({ok:true,orderId:id,total,remainingStock:dec.rows[0].quantity});
-    }catch(e){if(client)await client.query("ROLLBACK").catch(()=>{});if(e.status)res.status(e.status).json({error:e.message});else next(e);}
+    }catch(e){if(client)await client.query("ROLLBACK").catch(()=>{});next(e);}
     finally{client?.release();}
   });
   app.patch("/api/admin/orders/:id/shipping",requireAdmin,requirePermission("orders.update"),async(req,res,next)=>{
