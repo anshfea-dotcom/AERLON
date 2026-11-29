@@ -1,0 +1,118 @@
+"use strict";
+/* Focused admin product editor enhancements: accessible SEO fields and touch reorder. */
+(() => {
+  const escapeAttr = value => String(value == null ? "" : value).replace(/[&<>"']/g, ch => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[ch]));
+  const toSlug = text => String(text || "").normalize("NFKD").toLowerCase()
+    .replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 110);
+
+  const oldModal = window.productModal;
+  if (typeof oldModal !== "function") return;
+  window.productModal = function enhancedProductModal(product = null) {
+    oldModal(product);
+    const form = document.getElementById("productForm");
+    const desc = form?.querySelector('[name="description"]');
+    if (!form || !desc) return;
+    const field = desc.closest(".formfield");
+    if (!field) return;
+    field.insertAdjacentHTML("afterend", `
+      <div class="formfield full admin-product-seo-heading"><strong>Product SEO &amp; Search Appearance</strong>
+        <small class="muted">Optional. Blank SEO fields use the product name and description.</small></div>
+      <div class="formfield full"><label for="productSeoTitle">SEO title</label>
+        <input id="productSeoTitle" name="seoTitle" maxlength="70" autocomplete="off"
+          placeholder="Search result title (up to 70 characters)" value="${escapeAttr(product?.seoTitle)}">
+      </div>
+      <div class="formfield full"><label for="productSeoDescription">SEO meta description</label>
+        <textarea id="productSeoDescription" name="seoDescription" rows="3" maxlength="160"
+          placeholder="Short search result summary (up to 160 characters)">${escapeAttr(product?.seoDescription)}</textarea>
+      </div>
+      <div class="formfield full"><label for="productSeoSlug">SEO URL slug</label>
+        <input id="productSeoSlug" name="slug" maxlength="110" inputmode="url" spellcheck="false"
+          pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="mocha-essence-printed-shirt"
+          value="${escapeAttr(product?.slug)}">
+        <small class="muted">Lowercase letters, numbers and hyphens only. A saved slug creates a shareable /product/slug URL.</small>
+      </div>`);
+    const slugInput = form.querySelector('[name="slug"]');
+    const nameInput = form.querySelector('[name="name"]');
+    slugInput.addEventListener("input", () => { slugInput.dataset.edited = "true"; });
+    if (!product) {
+      nameInput.addEventListener("input", () => {
+        if (!slugInput.dataset.edited) slugInput.value = toSlug(nameInput.value);
+      });
+    }
+  };
+
+  // Native HTML5 drag stays on desktop. Long-press works on phone and tablet.
+  const grid = document.getElementById("productsGrid");
+  if (!grid) return;
+  let press = null;
+  const reset = () => {
+    if (!press) return;
+    clearTimeout(press.timer);
+    press.handle.classList.remove("pressing");
+    press.card.classList.remove("touch-reordering");
+    grid.querySelectorAll(".drop-target").forEach(el => el.classList.remove("drop-target"));
+    press = null;
+  };
+  grid.addEventListener("pointerdown", event => {
+    if (event.pointerType !== "touch" && event.pointerType !== "pen") return;
+    const handle = event.target.closest(".dragProductHandle");
+    const card = handle?.closest(".productcard[data-product-id]");
+    if (!card || !window.has?.("products.manage") || window.productReorderSaving) return;
+    reset();
+    const state = { handle, card, x: event.clientX, y: event.clientY, pointerId: event.pointerId, active: false, timer: null };
+    press = state;
+    handle.classList.add("pressing");
+    state.timer = setTimeout(() => {
+      if (press !== state) return;
+      state.active = true;
+      card.classList.add("touch-reordering");
+      if (navigator.vibrate) navigator.vibrate(12);
+      try { handle.setPointerCapture(event.pointerId); } catch {}
+    }, 350);
+  });
+  grid.addEventListener("pointermove", event => {
+    const state = press;
+    if (!state || event.pointerId !== state.pointerId) return;
+    if (!state.active) {
+      if (Math.hypot(event.clientX - state.x, event.clientY - state.y) > 9) reset();
+      return;
+    }
+    event.preventDefault();
+    const target = document.elementFromPoint(event.clientX, event.clientY)?.closest(".productcard[data-product-id]");
+    if (!target || target === state.card || !grid.contains(target)) return;
+    const rect = target.getBoundingClientRect();
+    const after = event.clientY > rect.top + rect.height / 2;
+    grid.querySelectorAll(".drop-target").forEach(el => el.classList.remove("drop-target"));
+    target.classList.add("drop-target");
+    const reference = after ? target.nextElementSibling : target;
+    if (reference !== state.card) grid.insertBefore(state.card, reference);
+  }, { passive: false });
+  grid.addEventListener("pointerup", async event => {
+    const state = press;
+    if (!state || state.pointerId !== event.pointerId) return;
+    const active = state.active;
+    reset();
+    if (!active) return;
+    const ids = [...grid.querySelectorAll(".productcard[data-product-id]")].map(card => card.dataset.productId);
+    if (ids.length !== products.length || ids.every((id, index) => id === String(products[index]?.id))) return;
+    const before = [...products];
+    const byId = new Map(before.map(product => [String(product.id), product]));
+    const sorted = ids.map(id => byId.get(id));
+    if (sorted.some(item => !item)) { renderProducts(); return; }
+    try {
+      grid.querySelectorAll("button").forEach(button => { button.disabled = true; });
+      const saved = await api("/api/admin/products/reorder", { method: "POST", body: JSON.stringify({ ids }) });
+      products = Array.isArray(saved.products) ? saved.products : sorted;
+      toast("Product order saved.");
+    } catch {
+      products = before;
+      toast("Could not save product order. Previous order restored.", true);
+    } finally {
+      renderProducts();
+    }
+  });
+  grid.addEventListener("pointercancel", () => { if (press) { reset(); renderProducts(); } });
+  window.addEventListener("blur", () => { if (press) { reset(); renderProducts(); } });
+})();

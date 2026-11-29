@@ -14,6 +14,23 @@ module.exports = function registerProductManagement(app, { requireAdmin, require
     }
   );
 
+  function validateSEOFields(body, productId) {
+    const seoTitle = cleanText(body?.seoTitle, 70);
+    const seoDescription = cleanText(body?.seoDescription, 160);
+    const rawSlug = cleanText(body?.slug, 110).toLowerCase();
+    if (rawSlug && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(rawSlug)) {
+      throw Object.assign(new Error("SEO URL slug must contain only lowercase letters, numbers and single hyphens."), { status: 400 });
+    }
+    return { seoTitle, seoDescription, slug: rawSlug };
+  }
+  async function assertUniqueProductSlug(slug, ownId = "") {
+    if (!slug) return;
+    const items = await getProducts();
+    if (items.some(item => String(item.id) !== String(ownId) && String(item.slug || "").toLowerCase() === slug)) {
+      throw Object.assign(new Error("This SEO URL slug is already used by another product."), { status: 409 });
+    }
+  }
+
   async function validateColorProductLinks(sourceProduct, links, { isNew = false } = {}) {
     const entries = Object.entries(links || {});
     const seenIds = new Set();
@@ -156,6 +173,7 @@ module.exports = function registerProductManagement(app, { requireAdmin, require
         const image = cleanText(req.body?.image, 1000) || suppliedImages[0] || "";
         const images = [...new Set([image, ...suppliedImages].filter(Boolean))].slice(0, 12);
         const description = cleanText(req.body?.description, 500);
+        const seo = validateSEOFields(req.body);
         const price = Number(req.body?.price);
         const salePriceInput = req.body?.salePrice;
         const salePrice = salePriceInput === undefined || salePriceInput === null || salePriceInput === "" ? null : Number(salePriceInput);
@@ -187,6 +205,7 @@ module.exports = function registerProductManagement(app, { requireAdmin, require
           image,
           images,
           description,
+          ...seo,
           stock,
           active: req.body?.active !== false,
           colors: Array.isArray(req.body?.colors) ? req.body.colors.map(value => cleanText(value, 40)).filter(Boolean).slice(0, 30) : [],
@@ -202,6 +221,7 @@ module.exports = function registerProductManagement(app, { requireAdmin, require
             return res.status(400).json({ error: "A linked product must use a colour selected for this product." });
           }
         }
+        await assertUniqueProductSlug(product.slug, product.id);
         await validateColorProductLinks(product, colorLinks, { isNew: true });
         await saveProductAndGrid(product, req.body?.stockGrid);
         await audit(req.adminSession, "product.created", {
@@ -256,6 +276,10 @@ module.exports = function registerProductManagement(app, { requireAdmin, require
 
         if (req.body?.description !== undefined) {
           product.description = cleanText(req.body.description, 500);
+        }
+        if (["seoTitle", "seoDescription", "slug"].some(key => req.body?.[key] !== undefined)) {
+          const seo = validateSEOFields({ seoTitle: product.seoTitle, seoDescription: product.seoDescription, slug: product.slug, ...req.body });
+          Object.assign(product, seo);
         }
 
         if (req.body?.price !== undefined) {
@@ -319,6 +343,7 @@ module.exports = function registerProductManagement(app, { requireAdmin, require
           product.colorVariants = links;
         }
 
+        await assertUniqueProductSlug(product.slug, product.id);
         await validateColorProductLinks(product, product.colorVariants || {});
         await saveProductAndGrid(product, req.body?.stockGrid);
 

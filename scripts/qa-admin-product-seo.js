@@ -1,0 +1,75 @@
+"use strict";
+const fs=require("node:fs");
+const assert=require("node:assert/strict");
+const vm=require("node:vm");
+const html=fs.readFileSync("public/admin.html","utf8");
+const admin=fs.readFileSync("public/assets/js/admin-product-enhancements.js","utf8");
+const css=fs.readFileSync("public/assets/css/admin-product-enhancements.css","utf8");
+const products=fs.readFileSync("services/store/products.js","utf8");
+const storefront=fs.readFileSync("public/assets/js/storefront.js","utf8");
+const seo=require("../services/store/advanced-seo");
+const template=fs.readFileSync("public/index.html","utf8");
+let checks=0;
+function verify(name,fn){fn();checks++;console.log("PASS product SEO:",name);}
+verify("Admin enhancement scripts parse and are loaded last",()=>{
+  for(const file of ["admin-product-enhancements.js","admin.js","storefront.js"])
+    new vm.Script(fs.readFileSync("public/assets/js/"+file,"utf8"),{filename:file});
+  assert.ok(html.includes("admin-product-enhancements.css?v=20261129-1"));
+  assert.ok(html.includes("admin-product-enhancements.js?v=20261129-1"));
+  assert.ok(html.indexOf("admin-final.js")<html.indexOf("admin-product-enhancements.js"));
+});
+verify("SEO fields are editable, saved as form data and no highlights added",()=>{
+  for(const field of ["seoTitle","seoDescription","slug"])assert.ok(admin.includes('name="'+field+'"'));
+  assert.ok(products.includes("...seo,"));
+  assert.ok(products.includes("Object.assign(product, seo)"));
+  assert.ok(!admin.includes("productHighlights"));
+});
+verify("Product slugs are validated and uniqueness checked on create and edit",()=>{
+  assert.ok(products.includes("assertUniqueProductSlug(product.slug, product.id)"));
+  assert.equal(products.split("await assertUniqueProductSlug").length-1,2);
+  assert.ok(products.includes("SEO URL slug must contain only lowercase"));
+});
+verify("Colour-link select cannot grow the page",()=>{
+  assert.ok(css.includes("#productForm #colorProductLinks select"));
+  assert.ok(css.includes("max-width:100%!important"));
+  assert.ok(css.includes("grid-template-columns:minmax(0,1fr)"));
+});
+verify("Compact product rows preserve actions and pointer reorder",()=>{
+  assert.ok(css.includes("min-height:62px!important"));
+  for(const button of ["moveProductUp","moveProductDown","editProduct","toggleProduct","deleteProduct","dragProductHandle"])
+    assert.ok(fs.readFileSync("public/assets/js/admin.js","utf8").includes(button));
+  for(const hook of ["pointerdown","pointermove","pointerup","pointercancel","/api/admin/products/reorder"])
+    assert.ok(admin.includes(hook));
+});
+verify("SEO rendering escapes injected metadata and produces product canonical",()=>{
+  const rendered=seo.renderSEO(template,{
+    title:'AERLON <test>',description:'Made & designed',ogTitle:'AERLON <test>',ogDescription:'Made & designed',ogImage:''
+  },{canonical:"https://aerlon.in/product/mocha-print",type:"product"});
+  assert.ok(rendered.includes('https://aerlon.in/product/mocha-print'));
+  assert.ok(rendered.includes('AERLON &lt;test&gt;'));
+  assert.ok(rendered.includes('content="product"'));
+  assert.ok(!rendered.includes('<title>AERLON <test></title>'));
+});
+verify("Product deep links and share links use configured slug",()=>{
+  assert.ok(storefront.includes("location.pathname.startsWith('/product/')"));
+  assert.ok(storefront.includes("product.seoTitle"));
+  assert.ok(storefront.includes("product.seoDescription"));
+  assert.ok(storefront.includes("new URL('/product/'+encodeURIComponent(selectedProduct.slug)"));
+});
+async function routeTest(){
+  const handlers={};
+  const app={get:(route,...functions)=>{handlers[route]=functions.at(-1)},put:()=>{}};
+  const product={id:"p42",name:"Mocha Shirt",seoTitle:"Mocha Essence AERLON",seoDescription:"Mocha drop-shoulder shirt",slug:"mocha-shirt",image:"https://example.com/mocha.png",active:true};
+  let calls=0;
+  const pool={query:async(sql,params)=>{calls++;assert.equal(params[0],"mocha-shirt");return {rows:[{data:product}]}}};
+  seo(app,{pool,requireAdmin:()=>{},requireOwner:()=>{},audit:()=>{}},"public/index.html");
+  const res={code:200,headers:{},status(s){this.code=s;return this},set(k,v){this.headers[k]=v;return this},type(v){this.contentType=v;return this},send(body){this.body=body;return this}};
+  await handlers["/product/:slug"]({params:{slug:"mocha-shirt"}},res,err=>{throw err});
+  assert.equal(calls,1);
+  assert.equal(res.code,200);
+  assert.ok(res.body.includes("Mocha Essence AERLON"));
+  assert.ok(res.body.includes('href="https://aerlon.in/product/mocha-shirt"'));
+  assert.ok(res.body.includes('https://example.com/mocha.png'));
+  console.log("PASS product SEO: server-side product page metadata and canonical");
+}
+routeTest().then(()=>console.log((checks+1)+"/8 SEO/admin regression checks passed.")).catch(err=>{console.error(err);process.exitCode=1});
