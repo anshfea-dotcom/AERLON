@@ -1,0 +1,88 @@
+name: Supply-chain audit (read-only)
+on:
+  push:
+    branches:
+      - security/dependency-audit-2026-11-29
+  pull_request:
+    paths:
+      - package.json
+      - package-lock.json
+      - pnpm-lock.yaml
+      - yarn.lock
+      - .github/workflows/supply-chain-audit.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate temporary lockfile without running package scripts
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Install dependencies reproducibly without package scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Audit all direct and transitive dependencies
+        run: npm audit --json > npm-audit.json || true
+      - name: Summarize advisories, deprecated packages and dependency usage
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const pkg = JSON.parse(fs.readFileSync('package.json','utf8'));
+          const lock = JSON.parse(fs.readFileSync('package-lock.json','utf8'));
+          const report = JSON.parse(fs.readFileSync('npm-audit.json','utf8'));
+          const packages = Object.entries(lock.packages || {}).filter(([key])=>key);
+          const counts = report.metadata?.vulnerabilities || {};
+          const root = ['Critical', 'High', 'Moderate', 'Low', 'Info'].map(s=>s+': '+(counts[s.toLowerCase()]||0)).join(', ');
+          console.log('Total resolved packages:',packages.length);
+          console.log('Vulnerability counts:',root);
+          const out = ['# Supply-chain audit', '', 'Resolved packages: '+packages.length, 'Vulnerabilities: '+root,''];
+          for(const [name,info] of Object.entries(report.vulnerabilities || {})) {
+            if (!['critical','high','moderate'].includes(info.severity)) continue;
+            const evidence=(info.via || []).map(v=>typeof v==='string'?v:(v.url||v.title||'')).join('; ');
+            const row=[info.severity.toUpperCase(),name,info.range||'',JSON.stringify(info.fixAvailable),evidence].join(' | ');
+            console.log('ADVISORY:',row);
+            out.push('- '+row);
+          }
+          out.push('', '## Deprecated resolved dependencies');
+          for(const [name,p] of packages) if(p.deprecated) {
+            console.log('DEPRECATED:',name,p.version,p.deprecated);
+            out.push('- '+name+' '+p.version+': '+p.deprecated);
+          }
+          const source=[];
+          function walk(d) {
+            for(const item of fs.readdirSync(d,{withFileTypes:true})) {
+              if (['node_modules','.git','.next','dist','build','coverage'].includes(item.name)) continue;
+              const full=path.join(d,item.name);
+              if(item.isDirectory()) walk(full);
+              else if (/\.(?:js|mjs|cjs|jsx|ts|tsx)$/.test(item.name)) source.push(full);
+            }
+          }
+          walk('.');
+          const sources=source.map(file=>[file,fs.readFileSync(file,'utf8')]);
+          out.push('', '## Direct dependency static references (review before removal)');
+          for(const name of Object.keys(pkg.dependencies||{}).concat(Object.keys(pkg.devDependencies||{}))) {
+            const seen=sources.filter(([f,t])=>t.includes("'"+name+"'")||t.includes('"'+name+'"')||t.includes("'"+name+"/")||t.includes('"'+name+'/')).map(([f])=>f);
+            console.log('PACKAGE_USAGE:',name,seen.length?seen.join(','):'No static string import detected; investigate dynamic or indirect use');
+            out.push('- '+name+': '+(seen.length?seen.join(', '):'No static import detected — needs manual verification'));
+          }
+          fs.writeFileSync('supply-chain-summary.md',out.join('\n')+'\n');
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,out.join('\n')+'\n');
+          NODE
+      - name: Test build and existing QA
+        run: npm run check
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: supply-chain-audit-report
+          path: |
+            npm-audit.json
+            supply-chain-summary.md
+            package-lock.json
+          if-no-files-found: warn
+          retention-days: 7
