@@ -1,10 +1,12 @@
 
 require("dotenv").config();
+if (process.env.NODE_ENV === "production") process.env.DEBUG = "";
 
 const express = require("express");
 const path = require("path");
 const crypto = require("crypto");
 const { createPool } = require("./services/database");
+const { sendSafeError, safeStatus } = require("./services/store/safe-errors");
 const { cleanText, normalizeProductFamilyValue, getProducts: listProducts, readCatalogue } = require("./services/catalogue/catalogue");
 const { createCatalogueClient } = require("./services/catalogue/client");
 const session = require("express-session");
@@ -112,9 +114,7 @@ app.post(
     const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
 
     if (!secret) {
-      return res.status(503).send(
-        "Service unavailable."
-      );
+      return sendSafeError(req, res, { status: 503 });
     }
 
     const signature = req.get("X-Razorpay-Signature") || "";
@@ -124,7 +124,7 @@ app.post(
       .digest("hex");
 
     if (!safeEqual(signature, expected)) {
-      return res.status(400).send("Invalid signature.");
+      return sendSafeError(req, res, { status: 400 });
     }
 
     let event;
@@ -132,12 +132,12 @@ app.post(
     try {
       event = JSON.parse(req.body.toString("utf8"));
     } catch {
-      return res.status(400).send("Invalid JSON.");
+      return sendSafeError(req, res, { status: 400 });
     }
 
     if (event.event === "payment.captured") {
       try { await require("./services/store/payment").confirmCapturedPayment(pool, event.payload?.payment?.entity); }
-      catch (error) { return res.status(error.status || 503).send("Payment confirmation pending."); }
+      catch (error) { return sendSafeError(req, res, error, 503); }
     }
     return res.json({ received: true });
   }
@@ -259,12 +259,11 @@ app.use((req, res, next) => {
 });
 
 app.use((error, req, res, next) => {
-  const status = [400, 401, 403, 404, 413, 429, 503].includes(error.status) ? error.status : 500;
-  const messages = {400: "Invalid request", 401: "Authentication required", 403: "Access denied", 404: "Not found", 413: "Request too large", 429: "Too many requests", 503: "Service unavailable", 500: "Internal server error"};
-  const codes = {400: "BAD_REQUEST", 401: "UNAUTHORIZED", 403: "FORBIDDEN", 404: "NOT_FOUND", 413: "PAYLOAD_TOO_LARGE", 429: "RATE_LIMITED", 503: "UNAVAILABLE", 500: "INTERNAL_ERROR"};
+  const status = safeStatus(error);
   console.error("Request failed", { requestId: req.requestId, status });
-  if (res.headersSent) { res.destroy(); return; }
-  res.status(status).json({ error: messages[status], code: codes[status], requestId: req.requestId });
+  if (res.headersSent) return next(error);
+  return sendSafeError(req, res, error);
+
 });
 
 async function start() {
