@@ -19,15 +19,24 @@ function safeStatus(error, fallback = 500) {
   return Object.hasOwn(responses, status) ? status
     : Object.hasOwn(responses, fallback) ? fallback : 500;
 }
+const PUBLIC_ERROR = Symbol("aerlon-public-validation-error");
+function publicError(message, status = 400) {
+  const error = new Error(String(message));
+  error.status = status;
+  error[PUBLIC_ERROR] = true;
+  return error;
+}
 function sendSafeError(req, res, error, fallback = 500) {
   if (res.headersSent) return;
   const status = safeStatus(error, fallback);
-  const [message, code] = responses[status];
+  const [genericMessage, code] = responses[status];
+  const message = error?.[PUBLIC_ERROR] === true && status >= 400 && status < 500
+    ? error.message : genericMessage;
   res.status(status).json({
     error: message,
     code,
-    requestId: req.requestId || res.getHeader("X-Request-Id") || "unavailable"
+    requestId: req.requestId || res.getHeader?.("X-Request-Id") || "unavailable"
   });
 }
 function errorCode(status) { return responses[status]?.[1] || "REQUEST_FAILED"; }
-module.exports = { sendSafeError, safeStatus, errorCode };
+module.exports = { sendSafeError, safeStatus, errorCode, publicError };
