@@ -74,7 +74,11 @@ jobs:
           fs.writeFileSync('supply-chain-summary.md',out.join('\n')+'\n');
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,out.join('\n')+'\n');
           NODE
+      - name: Check JavaScript syntax across the project
+        run: find server.js services scripts public/assets/js -type f -name '*.js' -print0 | xargs -0 -n1 node --check
       - name: Test build and existing QA
+        env:
+          SESSION_SECRET: "ci-only-test-key-not-a-production-secret-2026"
         run: npm run check
       - uses: actions/upload-artifact@v4
         if: always()
@@ -86,3 +90,23 @@ jobs:
             package-lock.json
           if-no-files-found: warn
           retention-days: 7
+  commit-lockfile:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/security/dependency-audit-2026-11-29'
+    needs: audit
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: supply-chain-audit-report
+      - name: Commit reproducible lockfile on audit branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          if ! git diff --cached --quiet; then
+            git commit -m "build: lock audited npm dependency tree"
+            git push origin HEAD:security/dependency-audit-2026-11-29
+          fi
