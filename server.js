@@ -22,7 +22,7 @@ if (
   !process.env.ADMIN_PASSWORD
 ) {
   console.error(
-    "Missing required environment variables: DATABASE_URL, ADMIN_USERNAME, ADMIN_PASSWORD"
+    "Required startup configuration missing"
   );
   process.exit(1);
 }
@@ -60,6 +60,12 @@ const context = {
 };
 
 app.disable("x-powered-by");
+app.use((req, res, next) => {
+  req.requestId = crypto.randomUUID();
+  res.setHeader("X-Request-Id", req.requestId);
+  if (/\.map$/i.test(req.path)) return res.status(404).json({ error: "Not found", code: "NOT_FOUND", requestId: req.requestId });
+  next();
+});
 app.set("trust proxy", 1);
 
 // Public crawler endpoints must not depend on session or database middleware.
@@ -107,7 +113,7 @@ app.post(
 
     if (!secret) {
       return res.status(503).send(
-        "Webhook secret is not configured."
+        "Service unavailable."
       );
     }
 
@@ -252,14 +258,13 @@ app.use((req, res, next) => {
   );
 });
 
-app.use((error, _req, res, _next) => {
-  console.error("Request error:", error.stack || error.message || error);
-
-  if (res.headersSent) return;
-
-  res.status(500).json({
-    error: "Internal server error. Check Render logs."
-  });
+app.use((error, req, res, next) => {
+  const status = [400, 401, 403, 404, 413, 429, 503].includes(error.status) ? error.status : 500;
+  const messages = {400: "Invalid request", 401: "Authentication required", 403: "Access denied", 404: "Not found", 413: "Request too large", 429: "Too many requests", 503: "Service unavailable", 500: "Internal server error"};
+  const codes = {400: "BAD_REQUEST", 401: "UNAUTHORIZED", 403: "FORBIDDEN", 404: "NOT_FOUND", 413: "PAYLOAD_TOO_LARGE", 429: "RATE_LIMITED", 503: "UNAVAILABLE", 500: "INTERNAL_ERROR"};
+  console.error("Request failed", { requestId: req.requestId, status });
+  if (res.headersSent) { res.destroy(); return; }
+  res.status(status).json({ error: messages[status], code: codes[status], requestId: req.requestId });
 });
 
 async function start() {
@@ -275,7 +280,7 @@ async function start() {
 }
 
 start().catch(error => {
-  console.error("Could not start AERLON:", error.message);
+  console.error("Could not start AERLON:");
   process.exit(1);
 });
 
