@@ -1,4 +1,4 @@
-const { sendSafeError } = require("./safe-errors");
+const { sendSafeError, publicError } = require("./safe-errors");
 const crypto = require("node:crypto");
 const Razorpay = require("razorpay");
 
@@ -6,7 +6,7 @@ const { confirmCapturedPayment } = require("./payment");
 const { affiliateFromRequest } = require("./advanced-affiliates");
 const { rateLimit } = require("express-rate-limit");
 const { addressRoutes, postalAreas, pinPattern } = require("./address");
-const reject = (status, message) => Object.assign(new Error(message), { status });
+const reject = (status, message) => publicError(message, status);
 
 module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin, requireOwner, audit, getProducts, ensureCustomerRecord, safeEqual }) {
   addressRoutes(app);
