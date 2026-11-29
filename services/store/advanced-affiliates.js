@@ -56,7 +56,7 @@ module.exports=function registerAffiliates(app,{pool,requireAdmin,requireOwner,a
       await pool.query("INSERT INTO affiliates(id,code,name,commission_rate,active) VALUES($1,$2,$3,$4,TRUE)",[id,code,name,rate]);
       await audit(req.adminSession,"affiliate.created",{id,code});
       res.status(201).json({ok:true,id,code,link:"https://aerlon.in/r/"+code});
-    }catch(e){if(e.code==="23505")return res.status(409).json({error:"Affiliate code already exists."});if(e.status)return res.status(e.status).json({error:e.message});next(e);}
+    }catch(e){if(e.code==="23505")return res.status(409).json({error:"Affiliate code already exists."});next(e);}
   });
   app.patch("/api/admin/affiliates/:id",requireAdmin,requireOwner,async(req,res,next)=>{
     try{
@@ -70,7 +70,7 @@ module.exports=function registerAffiliates(app,{pool,requireAdmin,requireOwner,a
       await pool.query("UPDATE affiliates SET name=$2,commission_rate=$3,active=$4,updated_at=NOW() WHERE id=$1",[req.params.id,name,rate,active]);
       await audit(req.adminSession,"affiliate.updated",{id:req.params.id,active});
       res.json({ok:true});
-    }catch(e){if(e.status)return res.status(e.status).json({error:e.message});next(e);}
+    }catch(e){next(e);}
   });
 };
 module.exports.affiliateFromRequest=affiliateFromRequest;
