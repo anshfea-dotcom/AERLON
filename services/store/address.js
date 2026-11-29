@@ -1,3 +1,4 @@
+const { sendSafeError } = require("./safe-errors");
 const { rateLimit } = require("express-rate-limit");
 const postalGroups = require("./data/india-postal-areas.json");
 
@@ -60,7 +61,7 @@ function addressRoutes(app) {
       if (req.params.kind !== "location") return res.sendStatus(404);
       return res.json(await reverseAddress(req.body?.lat, req.body?.lon));
     } catch (error) {
-      res.status(error.status || 503).json({ error: error.status ? error.message : "Lookup unavailable. Enter your address manually." });
+      sendSafeError(req, res, error, 503);
     }
   });
 }
