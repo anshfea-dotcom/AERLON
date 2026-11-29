@@ -6,7 +6,7 @@ const express = require("express");
 const path = require("path");
 const crypto = require("crypto");
 const { createPool } = require("./services/database");
-const { sendSafeError, safeStatus } = require("./services/store/safe-errors");
+const { sendSafeError, safeStatus, errorCode } = require("./services/store/safe-errors");
 const { cleanText, normalizeProductFamilyValue, getProducts: listProducts, readCatalogue } = require("./services/catalogue/catalogue");
 const { createCatalogueClient } = require("./services/catalogue/client");
 const session = require("express-session");
@@ -65,6 +65,18 @@ app.disable("x-powered-by");
 app.use((req, res, next) => {
   req.requestId = crypto.randomUUID();
   res.setHeader("X-Request-Id", req.requestId);
+  const sendJson = res.json.bind(res);
+  res.json = body => {
+    if (req.path.startsWith("/api/") && res.statusCode >= 400
+        && body && typeof body === "object" && typeof body.error === "string") {
+      return sendJson({
+        ...body,
+        code: body.code || errorCode(res.statusCode),
+        requestId: req.requestId
+      });
+    }
+    return sendJson(body);
+  };
   if (/\.map$/i.test(req.path)) return res.status(404).json({ error: "Not found", code: "NOT_FOUND", requestId: req.requestId });
   next();
 });
