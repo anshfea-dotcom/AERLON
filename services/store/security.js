@@ -143,7 +143,7 @@ module.exports = function createAccessControls({ getStaff, pool }) {
         ]
       );
     } catch (error) {
-      console.error("Audit logging failed:", error.message);
+      console.error("Audit logging failed:");
     }
   }
 
