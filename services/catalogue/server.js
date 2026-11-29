@@ -13,7 +13,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
     res.end(JSON.stringify(data));
   } catch (error) {
-    console.error("Catalogue read failed:", error.message);
+    console.error("Catalogue read failed:");
     res.writeHead(503).end();
   }
 });
@@ -28,7 +28,7 @@ async function start() {
   });
 }
 start().catch(error => {
-  console.error("Catalogue startup failed:", error.message);
+  console.error("Catalogue startup failed:");
   process.exit(1);
 });
 function stop() {
