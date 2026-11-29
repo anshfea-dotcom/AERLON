@@ -29,4 +29,5 @@ function sendSafeError(req, res, error, fallback = 500) {
     requestId: req.requestId || res.getHeader("X-Request-Id") || "unavailable"
   });
 }
-module.exports = { sendSafeError, safeStatus };
+function errorCode(status) { return responses[status]?.[1] || "REQUEST_FAILED"; }
+module.exports = { sendSafeError, safeStatus, errorCode };
