@@ -1,4 +1,4 @@
-name: Supply-chain audit (read-only)
+name: Supply-chain dependency audit
 on:
   push:
     branches:
@@ -11,6 +11,8 @@ on:
       - yarn.lock
       - .github/workflows/supply-chain-audit.yml
   workflow_dispatch:
+  schedule:
+    - cron: '17 4 * * 1'
 permissions:
   contents: read
 jobs:
@@ -23,7 +25,10 @@ jobs:
         with:
           node-version: '22'
       - name: Generate temporary lockfile without running package scripts
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+        run: |
+          if [ ! -f package-lock.json ]; then
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          fi
       - name: Install dependencies reproducibly without package scripts
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Audit all direct and transitive dependencies
@@ -80,6 +85,8 @@ jobs:
         env:
           SESSION_SECRET: "ci-only-test-key-not-a-production-secret-2026"
         run: npm run check
+      - name: Block moderate, high, and critical dependency advisories
+        run: npm audit --audit-level=moderate
       - uses: actions/upload-artifact@v4
         if: always()
         with:
