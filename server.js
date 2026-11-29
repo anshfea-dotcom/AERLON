@@ -1,6 +1,6 @@
 
 require("dotenv").config();
-if (process.env.NODE_ENV === "production") process.env.DEBUG = "";
+if (process.env.RENDER || process.env.NODE_ENV === "production") process.env.DEBUG = "";
 
 const express = require("express");
 const path = require("path");
@@ -261,7 +261,7 @@ app.use((req, res, next) => {
 app.use((error, req, res, next) => {
   const status = safeStatus(error);
   console.error("Request failed", { requestId: req.requestId, status });
-  if (res.headersSent) return next(error);
+  if (res.headersSent) { res.destroy(); return; }
   return sendSafeError(req, res, error);
 
 });
@@ -291,4 +291,13 @@ process.on("SIGTERM", async () => {
   } finally {
     process.exit(0);
   }
+});
+// Do not let Node print raw exception details to production logs.
+process.on("uncaughtException", () => {
+  console.error("Fatal uncaught exception; restarting service.");
+  process.exit(1);
+});
+process.on("unhandledRejection", () => {
+  console.error("Fatal unhandled promise rejection; restarting service.");
+  process.exit(1);
 });
