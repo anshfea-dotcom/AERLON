@@ -39,7 +39,7 @@ async function readCatalogue(pool) {
   } catch (inventoryError) {
     // Keep products visible even if the optional inventory query has a
     // temporary/schema problem. Log it so the underlying issue is traceable.
-    console.error("Storefront inventory lookup failed; serving products without inventory data:", inventoryError.message);
+    console.error("Storefront inventory lookup failed; serving products without inventory data:");
   }
 
   const byId = new Map(activeProducts.map(product => [String(product.id), product]));
