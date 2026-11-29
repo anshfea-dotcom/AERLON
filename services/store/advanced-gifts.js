@@ -1,3 +1,4 @@
+const {sendSafeError}=require("./safe-errors");
 "use strict";
 const crypto=require("node:crypto");
 const {rateLimit}=require("express-rate-limit");
@@ -51,7 +52,7 @@ module.exports=function registerGiftCards(app,{pool,requireAdmin,requireOwner,au
       await client.query("COMMIT");client.release();client=null;
       await audit(req.adminSession,"gift_card.offline_redeemed",{id:card.id,amount,reference});
       res.json({ok:true,remainingPaise:nextBalance});
-    }catch(e){if(client)await client.query("ROLLBACK").catch(()=>{});next(e);}
+    }catch(e){if(client)await client.query("ROLLBACK").catch(()=>{});if(e.status)return sendSafeError(req,res,e);next(e);}
     finally{client?.release();}
   });
   app.post("/api/gift-cards/check",rateLimit({windowMs:60_000,limit:12}),async(req,res,next)=>{
