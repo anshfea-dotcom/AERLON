@@ -56,7 +56,7 @@ module.exports=function registerCustomerAddresses(app,{pool,cleanText}){
         );
       }
       res.status(id?200:201).json({ok:true,address:{id:saved.rows[0].id,...saved.rows[0].data}});
-    }catch(e){if(e.status)return res.status(e.status).json({error:e.message});next(e);}
+    }catch(e){next(e);}
   });
   app.delete("/api/customer/addresses/:id",requireCustomer,async(req,res,next)=>{
     try{
