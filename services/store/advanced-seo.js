@@ -12,14 +12,16 @@ function validated(v){
   if(p.ogImage&&(!/^https:\/\//i.test(p.ogImage)||p.ogImage.length>1200))throw Object.assign(new Error("Image URL must be HTTPS."),{status:400});
   return p;
 }
-function render(template,profile){
+function render(template,profile,options={}){
+  const canonical=options.canonical||"https://aerlon.in/";
+  const ogType=options.type||"website";
   const boundary=template.indexOf("</head>");
   if(boundary<0)throw Error("SEO page template missing head.");
   const meta='<title>'+esc(profile.title)+'</title>\n'
    +'<meta name="description" content="'+esc(profile.description)+'">\n'
-   +'<link rel="canonical" href="https://aerlon.in/">\n'
-   +'<meta property="og:type" content="website"><meta property="og:site_name" content="AERLON">\n'
-   +'<meta property="og:url" content="https://aerlon.in/"><meta property="og:title" content="'+esc(profile.ogTitle)+'">\n'
+   +'<link rel="canonical" href="'+esc(canonical)+'">\n'
+   +'<meta property="og:type" content="'+esc(ogType)+'"><meta property="og:site_name" content="AERLON">\n'
+   +'<meta property="og:url" content="'+esc(canonical)+'"><meta property="og:title" content="'+esc(profile.ogTitle)+'">\n'
    +'<meta property="og:description" content="'+esc(profile.ogDescription)+'">\n'
    +'<meta name="twitter:card" content="'+(profile.ogImage?"summary_large_image":"summary")+'">\n'
    +'<meta name="twitter:title" content="'+esc(profile.ogTitle)+'">\n'
@@ -38,6 +40,24 @@ module.exports=function registerSEO(app,{pool,requireAdmin,requireOwner,audit},t
     const found=await pool.query("SELECT data FROM store_settings WHERE key=$1",["seo_profile"]);
     return {...BASE,...(found.rows[0]?.data||{})};
   }
+  // Individual product URLs must expose their metadata to crawlers, not only client-side JavaScript.
+  app.get("/product/:slug", async (req, res, next) => {
+    try {
+      const slug = String(req.params.slug || "");
+      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 110) {
+        return res.status(404).type("text").send("Product not found.");
+      }
+      const found = await pool.query("SELECT data FROM products WHERE data->>'slug'=$1 LIMIT 1", [slug]);
+      const product = found.rows[0]?.data;
+      if (!product || product.active === false) return res.status(404).type("text").send("Product not found.");
+      const title = String(product.seoTitle || product.name || "AERLON product").slice(0, 75);
+      const description = String(product.seoDescription || product.description || "Discover this AERLON product.").replace(/\\s+/g, " ").slice(0, 180);
+      const image = String(product.image || product.images?.[0] || "");
+      const canonical = "https://aerlon.in/product/" + slug;
+      const profile = { title, description, ogTitle: title, ogDescription: description, ogImage: /^https:\/\//i.test(image) ? image : "" };
+      res.set("Cache-Control", "public, max-age=60").type("html").send(render(template, profile, { canonical, type: "product" }));
+    } catch (error) { next(error); }
+  });
   app.get("/",async(req,res)=>{
     try{const profile=await current();res.set("Cache-Control","public, max-age=120").type("html").send(render(template,profile));}
     catch(e){console.error("SEO render fallback:");res.type("html").send(render(template,BASE));}
