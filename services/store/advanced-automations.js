@@ -41,7 +41,7 @@ module.exports=function registerAutomations(app,{pool,requireAdmin,requireOwner,
       await pool.query("INSERT INTO automation_rules(id,name,type,threshold,active) VALUES($1,$2,$3,$4,TRUE)",[id,name,type,threshold]);
       await audit(req.adminSession,"automation.created",{id,type});
       res.status(201).json({ok:true,id});
-    }catch(e){if(e.status)return res.status(e.status).json({error:e.message});next(e);}
+    }catch(e){next(e);}
   });
   app.patch("/api/admin/automations/:id",requireAdmin,requireOwner,async(req,res,next)=>{
     try{
@@ -67,7 +67,7 @@ module.exports=function registerAutomations(app,{pool,requireAdmin,requireOwner,
 module.exports.evaluate=evaluate;
 module.exports.start=(pool)=>{
   let running=false;
-  const tick=async()=>{if(running)return;running=true;try{await evaluate(pool);}catch(e){console.error("Automation scan failed:",e.message);}finally{running=false;}};
+  const tick=async()=>{if(running)return;running=true;try{await evaluate(pool);}catch(e){console.error("Automation scan failed:");}finally{running=false;}};
   const interval=setInterval(tick,15*60*1000);
   interval.unref?.();
   tick();
