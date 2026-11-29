@@ -82,7 +82,7 @@ async function init(){
       // A local file preview has no same-origin API. On the live site, surface
       // API failures instead of silently presenting an empty catalogue as if
       // there were genuinely no products in the store.
-      console.warn("AERLON products API unavailable.", apiError);
+      console.warn("AERLON products API unavailable.");
       if (location.protocol === "file:") p = { products: [] };
       else throw apiError;
     }
@@ -131,7 +131,7 @@ async function init(){
       }
     }
   } catch (e) {
-    console.error("AERLON products API/render error:", e);
+    console.error("AERLON products API/render error.");
     const message = String(e?.message || "Unknown error");
 
     // Build the error state from DOM nodes instead of querying an element
@@ -389,8 +389,8 @@ try {
 const STORE={wish:'aerlon_wishlist_v1',recent:'aerlon_recent_v1',theme:'aerlon_theme_v1',orders:'aerlon_recent_orders_v1'};
 let selectedProduct=null,selectedColorProduct=null,authMode='login';
 const safeRead=(key,fallback=[])=>{try{const raw=localStorage.getItem(key);if(raw===null)return fallback;const value=JSON.parse(raw);if(Array.isArray(fallback))return Array.isArray(value)?value:fallback;if(fallback===null)return value&&typeof value==='object'?value:fallback;return typeof value===typeof fallback?value:fallback}catch{return fallback}};
-const safeWrite=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value));return true}catch(error){console.warn('AERLON could not save local preference:',error.message);return false}};
-const safeRemove=key=>{try{localStorage.removeItem(key)}catch(error){console.warn('AERLON could not clear local preference:',error.message)}};
+const safeWrite=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value));return true}catch(error){console.warn('AERLON could not save local preference.');return false}};
+const safeRemove=key=>{try{localStorage.removeItem(key)}catch(error){console.warn('AERLON could not clear local preference.')}};
 function byId(id){return document.getElementById(id)}
 function openModal(id){const modal=byId(id);if(id==='productModal'){const nav=document.querySelector('.nav');const navBottom=nav?Math.max(0,Math.ceil(nav.getBoundingClientRect().bottom)):0;modal.style.setProperty('--product-modal-top',navBottom+'px');modal.classList.add('product-modal-below-header')}modal.classList.add('show')}
 function closeModal(id){byId(id).classList.remove('show');if(id==='productModal')byId(id).classList.remove('product-modal-below-header')}
@@ -667,7 +667,7 @@ async function syncWishlistWithAccount(){
     const serverIds=Array.isArray(result.wishlist)?result.wishlist.map(p=>String(p.id)).filter(Boolean):[];
     safeWrite(STORE.wish,[...new Set([...serverIds,...localIds])]);
     renderWish();renderProducts();
-  }catch(error){console.warn('Could not load account wishlist:',error.message)}
+  }catch(error){console.warn('Could not load account wishlist.')}
 }
 function updateAuthUI(){const session=currentCustomer;byId('accountState').textContent=session?'Signed in as '+(session.email||session.phone||session.name||'customer')+'.':'Login or create an account to access your profile and order history.';byId('logoutBtn').hidden=!currentCustomer;byId('authForm').hidden=!!currentCustomer}
 async function refreshCustomerSession(){try{const r=await api('/api/auth/me');currentCustomer=r.authenticated?r.user:null;if(currentCustomer){safeWrite('aerlon_session_v1',currentCustomer);await syncWishlistWithAccount()}else safeRemove('aerlon_session_v1')}catch(e){currentCustomer=null}updateAuthUI()}
@@ -738,7 +738,7 @@ async function applySalesBanners(){
       if(!hasDesignedArt)card.append(copy);track.append(card);
     });
     section.hidden=!banners.length;
-  }catch(error){console.warn('AERLON promotions could not be loaded:',error)}
+  }catch(error){console.warn('AERLON promotions could not be loaded.')}
 }
 
 // Apply owner-managed storefront header settings without blocking the page.
