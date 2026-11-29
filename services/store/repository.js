@@ -69,7 +69,7 @@ module.exports = function createRepository({ listProducts, pool, cleanText }) {
       const saved = await db.query("SELECT id FROM customers WHERE lower(email)=$1 OR phone=$2 LIMIT 1", [email, phone]);
       return saved.rows[0]?.id || null;
     } catch (error) {
-      console.error("Customer directory sync failed:", error.message);
+      console.error("Customer directory sync failed:");
       return null;
     }
   }

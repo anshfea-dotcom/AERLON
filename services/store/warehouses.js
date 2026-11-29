@@ -1,8 +1,9 @@
 "use strict";
 const crypto=require("node:crypto");
+const {sendSafeError,publicError}=require("./safe-errors");
 module.exports=function registerWarehouses(app,{pool,requireAdmin,requireOwner,audit,cleanText}){
   const text=(v,len)=>cleanText(v,len);
-  const problem=(message,status=400)=>Object.assign(new Error(message),{status});
+  const problem=(message,status=400)=>publicError(message,status);
   const readWarehouse=(body,create)=>{
     const name=text(body?.name,100),city=text(body?.city,80),state=text(body?.state,80),address=text(body?.address,350);
     if(!name||name.length<2)throw problem("Provide a valid warehouse name.");
@@ -37,7 +38,7 @@ module.exports=function registerWarehouses(app,{pool,requireAdmin,requireOwner,a
       await pool.query("INSERT INTO warehouses(id,code,data) VALUES($1,$2,$3::jsonb)",[id,data.code,JSON.stringify(data)]);
       await audit(req.adminSession,"warehouse.created",{id,code:data.code});
       res.status(201).json({ok:true,id,...data});
-    }catch(e){if(e.code==="23505")return res.status(409).json({error:"Warehouse code already exists."});if(e.status)return res.status(e.status).json({error:e.message});next(e);}
+    }catch(e){if(e.code==="23505")return res.status(409).json({error:"Warehouse code already exists."});next(e);}
   });
   app.patch("/api/admin/warehouses/:id",requireAdmin,requireOwner,async(req,res,next)=>{
     let client;
@@ -58,7 +59,7 @@ module.exports=function registerWarehouses(app,{pool,requireAdmin,requireOwner,a
       await client.query("COMMIT");client.release();client=null;
       await audit(req.adminSession,"warehouse.updated",{id:req.params.id});
       res.json({ok:true,id:req.params.id,...nextData});
-    }catch(e){if(client)await client.query("ROLLBACK").catch(()=>{});if(e.status)res.status(e.status).json({error:e.message});else next(e);}finally{client?.release();}
+    }catch(e){if(client)await client.query("ROLLBACK").catch(()=>{});if(e.status)return sendSafeError(req,res,e);next(e);}finally{client?.release();}
   });
   app.put("/api/admin/warehouses/stock",requireAdmin,requireOwner,async(req,res,next)=>{
     let client;
@@ -99,6 +100,6 @@ module.exports=function registerWarehouses(app,{pool,requireAdmin,requireOwner,a
       await client.query("COMMIT");client.release();client=null;
       await audit(req.adminSession,"warehouse.stock.assigned",{warehouseId,variantId,quantity});
       res.json({ok:true,warehouseId,variantId,quantity});
-    }catch(e){if(client)await client.query("ROLLBACK").catch(()=>{});if(e.status)res.status(e.status).json({error:e.message});else next(e);}finally{client?.release();}
+    }catch(e){if(client)await client.query("ROLLBACK").catch(()=>{});if(e.status)return sendSafeError(req,res,e);next(e);}finally{client?.release();}
   });
 };

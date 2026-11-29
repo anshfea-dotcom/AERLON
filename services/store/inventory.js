@@ -1,3 +1,4 @@
+const { sendSafeError } = require("./safe-errors");
 const crypto = require("node:crypto");
 const nodemailer = require("nodemailer");
 
@@ -19,7 +20,7 @@ module.exports = function registerInventory(app, { pool, requireAdmin, requirePe
       const resendApiKey = process.env.RESEND_API_KEY;
       const fromEmail = (process.env.PASSWORD_RESET_FROM || (smtpUser ? `AERLON <${smtpUser}>` : "onboarding@resend.dev")).trim();
       if (!((smtpUser && smtpPassword) || resendApiKey)) {
-        console.warn("Back-in-stock subscribers are queued; configure SMTP or RESEND_API_KEY to send alerts.");
+        console.warn("Back-in-stock subscribers are queued; notification transport unavailable.");
         return;
       }
       const shopUrl = process.env.STOREFRONT_URL || process.env.RENDER_EXTERNAL_URL;
@@ -37,7 +38,7 @@ module.exports = function registerInventory(app, { pool, requireAdmin, requirePe
         }
       }
       await pool.query("DELETE FROM stock_notifications WHERE product_id=$1 AND LOWER(color)=LOWER($2) AND LOWER(size)=LOWER($3)", [productId, color, size]);
-    } catch (error) { console.error("Back-in-stock notification failed:", error.message); }
+    } catch (error) { console.error("Back-in-stock notification failed."); }
   }
 
   app.get("/api/admin/inventory/alerts", requireAdmin, requirePermission("products.view"), async (req, res, next) => {
@@ -164,7 +165,7 @@ module.exports = function registerInventory(app, { pool, requireAdmin, requirePe
       res.json({ ok: true, saved: saved.length, variants: saved.map(row => ({ id: row.id, productId: row.product_id, productName: product.name, color: row.color, size: row.size, sku: row.sku, quantity: row.quantity, createdAt: row.created_at, updatedAt: row.updated_at })) });
     } catch (error) {
       if (client) { try { await client.query("ROLLBACK"); } catch {} }
-      res.status(error.status || 500).json({ error: error.message || "Could not save stock quantities." });
+      sendSafeError(req, res, error);
     } finally { if (client) client.release(); }
   });
 

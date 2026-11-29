@@ -14,7 +14,7 @@ app.get('/storefront-images/:slot', async (req, res) => {
     if (image) return res.type('image/webp').send(image);
     res.status(204).end();
   } catch (error) {
-    console.error('Media read failed:', error.message);
+    console.error('Media read failed:');
     res.sendStatus(503);
   }
 });

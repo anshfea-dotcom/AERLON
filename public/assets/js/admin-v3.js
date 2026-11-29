@@ -21,7 +21,7 @@
       by("v3LowStock").textContent=String(analytics.lowStockVariants ?? 0);
       by("v3PendingOrders").textContent=String((orders.orders||[]).filter(x=>!x.archivedAt && !["delivered","cancelled"].includes(x.orderStatus)).length);
       by("v3UnpaidOrders").textContent=String((orders.orders||[]).filter(x=>!x.archivedAt && x.paymentStatus!=="paid" && x.orderStatus!=="cancelled").length);
-    } catch(e) { console.warn("Dashboard insights unavailable:", e.message); }
+    } catch(e) { console.warn("Dashboard insights unavailable."); }
   }
   window.refreshAerlonV3 = loadAlerts;
 

@@ -20,7 +20,7 @@ module.exports = function registerImages(app, pool, requireAdmin, requireOwner, 
         }
         await response.body?.cancel();
       } catch (error) {
-        console.warn('Media service unavailable:', error.message);
+        console.warn('Media service unavailable:');
       }
     }
     return readImage(pool, slot);
@@ -38,7 +38,7 @@ module.exports = function registerImages(app, pool, requireAdmin, requireOwner, 
       const image = await loadImage(req.params.slot);
       if (image) return res.type('image/webp').send(image);
     } catch (error) {
-      console.error('Could not load storefront image:', error.message);
+      console.error('Could not load storefront image:');
     }
     return res.redirect(302, '/editorial/' + defaults.get(req.params.slot) + '.webp');
   });

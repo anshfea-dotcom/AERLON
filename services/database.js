@@ -12,7 +12,7 @@ function createPool(max) {
   });
 
   pool.on("error", error => {
-    console.error("PostgreSQL pool error:", error.message);
+    console.error("PostgreSQL pool error:");
   });
   return pool;
 }

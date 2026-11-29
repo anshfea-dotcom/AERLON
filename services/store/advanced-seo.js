@@ -40,7 +40,7 @@ module.exports=function registerSEO(app,{pool,requireAdmin,requireOwner,audit},t
   }
   app.get("/",async(req,res)=>{
     try{const profile=await current();res.set("Cache-Control","public, max-age=120").type("html").send(render(template,profile));}
-    catch(e){console.error("SEO render fallback:",e.message);res.type("html").send(render(template,BASE));}
+    catch(e){console.error("SEO render fallback:");res.type("html").send(render(template,BASE));}
   });
   app.get("/api/admin/seo",requireAdmin,requireOwner,async(_req,res,next)=>{
     try{res.set("Cache-Control","no-store").json({profile:await current(),canonical:"https://aerlon.in/"});}catch(e){next(e);}
@@ -50,7 +50,7 @@ module.exports=function registerSEO(app,{pool,requireAdmin,requireOwner,audit},t
       await pool.query("INSERT INTO store_settings(key,data,updated_at) VALUES($1,$2::jsonb,NOW()) ON CONFLICT(key) DO UPDATE SET data=EXCLUDED.data,updated_at=NOW()",["seo_profile",JSON.stringify(p)]);
       await audit(req.adminSession,"seo.profile.updated",{title:p.title});
       res.json({ok:true,profile:p,canonical:"https://aerlon.in/"});
-    }catch(e){if(e.status)return res.status(e.status).json({error:e.message});next(e);}
+    }catch(e){next(e);}
   });
 };
 module.exports.renderSEO=render;

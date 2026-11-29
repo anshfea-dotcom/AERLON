@@ -15,7 +15,7 @@ module.exports = function managedService(entry, remoteUrl) {
     child.on("message", message => {
       if (Number.isInteger(message?.port)) endpoint = "http://127.0.0.1:" + message.port;
     });
-    child.on("error", error => console.error("Service process error:", error.message));
+    child.on("error", error => console.error("Service process error:"));
     child.once("close", () => {
       child = null;
       endpoint = null;

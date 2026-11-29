@@ -16,7 +16,7 @@ function createCatalogueClient(localRead) {
           await response.body?.cancel();
         }
       } catch (error) {
-        console.warn("Catalogue service unavailable:", error.message);
+        console.warn("Catalogue service unavailable:");
       }
     }
     return localRead();

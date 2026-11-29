@@ -1,10 +1,12 @@
 
 require("dotenv").config();
+if (process.env.RENDER || process.env.NODE_ENV === "production") process.env.DEBUG = "";
 
 const express = require("express");
 const path = require("path");
 const crypto = require("crypto");
 const { createPool } = require("./services/database");
+const { sendSafeError, safeStatus, errorCode } = require("./services/store/safe-errors");
 const { cleanText, normalizeProductFamilyValue, getProducts: listProducts, readCatalogue } = require("./services/catalogue/catalogue");
 const { createCatalogueClient } = require("./services/catalogue/client");
 const session = require("express-session");
@@ -22,7 +24,7 @@ if (
   !process.env.ADMIN_PASSWORD
 ) {
   console.error(
-    "Missing required environment variables: DATABASE_URL, ADMIN_USERNAME, ADMIN_PASSWORD"
+    "Required startup configuration missing"
   );
   process.exit(1);
 }
@@ -60,6 +62,24 @@ const context = {
 };
 
 app.disable("x-powered-by");
+app.use((req, res, next) => {
+  req.requestId = crypto.randomUUID();
+  res.setHeader("X-Request-Id", req.requestId);
+  const sendJson = res.json.bind(res);
+  res.json = body => {
+    if (req.path.startsWith("/api/") && res.statusCode >= 400
+        && body && typeof body === "object" && typeof body.error === "string") {
+      return sendJson({
+        ...body,
+        code: body.code || errorCode(res.statusCode),
+        requestId: req.requestId
+      });
+    }
+    return sendJson(body);
+  };
+  if (/\.map$/i.test(req.path)) return res.status(404).json({ error: "Not found", code: "NOT_FOUND", requestId: req.requestId });
+  next();
+});
 app.set("trust proxy", 1);
 
 // Public crawler endpoints must not depend on session or database middleware.
@@ -106,9 +126,7 @@ app.post(
     const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
 
     if (!secret) {
-      return res.status(503).send(
-        "Webhook secret is not configured."
-      );
+      return sendSafeError(req, res, { status: 503 });
     }
 
     const signature = req.get("X-Razorpay-Signature") || "";
@@ -118,7 +136,7 @@ app.post(
       .digest("hex");
 
     if (!safeEqual(signature, expected)) {
-      return res.status(400).send("Invalid signature.");
+      return sendSafeError(req, res, { status: 400 });
     }
 
     let event;
@@ -126,12 +144,12 @@ app.post(
     try {
       event = JSON.parse(req.body.toString("utf8"));
     } catch {
-      return res.status(400).send("Invalid JSON.");
+      return sendSafeError(req, res, { status: 400 });
     }
 
     if (event.event === "payment.captured") {
       try { await require("./services/store/payment").confirmCapturedPayment(pool, event.payload?.payment?.entity); }
-      catch (error) { return res.status(error.status || 503).send("Payment confirmation pending."); }
+      catch (error) { return sendSafeError(req, res, error, 503); }
     }
     return res.json({ received: true });
   }
@@ -252,14 +270,12 @@ app.use((req, res, next) => {
   );
 });
 
-app.use((error, _req, res, _next) => {
-  console.error("Request error:", error.stack || error.message || error);
+app.use((error, req, res, next) => {
+  const status = safeStatus(error);
+  console.error("Request failed", { requestId: req.requestId, status });
+  if (res.headersSent) { res.destroy(); return; }
+  return sendSafeError(req, res, error);
 
-  if (res.headersSent) return;
-
-  res.status(500).json({
-    error: "Internal server error. Check Render logs."
-  });
 });
 
 async function start() {
@@ -275,7 +291,7 @@ async function start() {
 }
 
 start().catch(error => {
-  console.error("Could not start AERLON:", error.message);
+  console.error("Could not start AERLON:");
   process.exit(1);
 });
 
@@ -287,4 +303,13 @@ process.on("SIGTERM", async () => {
   } finally {
     process.exit(0);
   }
+});
+// Do not let Node print raw exception details to production logs.
+process.on("uncaughtException", () => {
+  console.error("Fatal uncaught exception; restarting service.");
+  process.exit(1);
+});
+process.on("unhandledRejection", () => {
+  console.error("Fatal unhandled promise rejection; restarting service.");
+  process.exit(1);
 });

@@ -1,3 +1,4 @@
+const {sendSafeError}=require("./safe-errors");
 "use strict";
 const crypto=require("node:crypto");
 const {rateLimit}=require("express-rate-limit");
@@ -20,7 +21,7 @@ module.exports=function registerGiftCards(app,{pool,requireAdmin,requireOwner,au
       await pool.query("INSERT INTO gift_cards(id,code,label,initial_paise,balance_paise,active,expires_at) VALUES($1,$2,$3,$4,$4,FALSE,$5)",[id,code,label,amount,expiry?.toISOString()||null]);
       await audit(req.adminSession,"gift_card.issued_draft",{id,amount});
       res.status(201).json({ok:true,card:{id,code,label,initial_paise:amount,balance_paise:amount,active:false}});
-    }catch(e){if(e.status)return res.status(e.status).json({error:e.message});next(e);}
+    }catch(e){next(e);}
   });
   app.patch("/api/admin/gift-cards/:id",requireAdmin,requireOwner,async(req,res,next)=>{
     try{
@@ -31,7 +32,7 @@ module.exports=function registerGiftCards(app,{pool,requireAdmin,requireOwner,au
       if(!r.rowCount)return res.status(404).json({error:"Gift card not found."});
       await audit(req.adminSession,"gift_card.status_updated",{id:req.params.id,active});
       res.json({ok:true,card:r.rows[0]});
-    }catch(e){if(e.status)return res.status(e.status).json({error:e.message});next(e);}
+    }catch(e){next(e);}
   });
   app.post("/api/admin/gift-cards/:id/redeem",requireAdmin,requireOwner,async(req,res,next)=>{
     let client;
@@ -51,7 +52,7 @@ module.exports=function registerGiftCards(app,{pool,requireAdmin,requireOwner,au
       await client.query("COMMIT");client.release();client=null;
       await audit(req.adminSession,"gift_card.offline_redeemed",{id:card.id,amount,reference});
       res.json({ok:true,remainingPaise:nextBalance});
-    }catch(e){if(client)await client.query("ROLLBACK").catch(()=>{});if(e.status)return res.status(e.status).json({error:e.message});next(e);}
+    }catch(e){if(client)await client.query("ROLLBACK").catch(()=>{});if(e.status)return sendSafeError(req,res,e);next(e);}
     finally{client?.release();}
   });
   app.post("/api/gift-cards/check",rateLimit({windowMs:60_000,limit:12}),async(req,res,next)=>{

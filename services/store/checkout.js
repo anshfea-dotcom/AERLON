@@ -1,3 +1,4 @@
+const { sendSafeError, publicError } = require("./safe-errors");
 const crypto = require("node:crypto");
 const Razorpay = require("razorpay");
 
@@ -5,7 +6,7 @@ const { confirmCapturedPayment } = require("./payment");
 const { affiliateFromRequest } = require("./advanced-affiliates");
 const { rateLimit } = require("express-rate-limit");
 const { addressRoutes, postalAreas, pinPattern } = require("./address");
-const reject = (status, message) => Object.assign(new Error(message), { status });
+const reject = (status, message) => publicError(message, status);
 
 module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin, requireOwner, audit, getProducts, ensureCustomerRecord, safeEqual }) {
   addressRoutes(app);
@@ -41,7 +42,7 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
       const offer = await getOfferByCode(code);
       const result = validateOffer(offer, subtotal);
       res.json({ ok: true, code: result.couponCode, discount: result.discount, subtotal: result.subtotal, total: result.total, message: "Coupon applied." });
-    } catch (error) { res.status(error.status || 500).json({ error: error.message || "Could not validate coupon." }); }
+    } catch (error) { sendSafeError(req, res, error); }
   });
 
   app.get("/api/admin/offers", requireAdmin, requireOwner, async (_req, res, next) => {
@@ -280,7 +281,7 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
       const quote = await priceBag(req.body);
       res.json({ ok: true, code: quote.couponCode, discount: quote.discount, subtotal: quote.subtotal, total: quote.total, message: "Coupon applied." });
     } catch (error) {
-      res.status(error.status || 503).json({ error: error.status ? error.message : "Coupon lookup unavailable." });
+      sendSafeError(req, res, error, 503);
     }
   });
 
@@ -386,7 +387,7 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
         res.status(201).json(receipt(order));
       } catch (error) {
         if (client) await client.query("ROLLBACK").catch(() => {});
-        res.status(error.status || 503).json({ error: error.status ? error.message : "Unable to confirm the order. Retry with the same bag or contact customer care." });
+        sendSafeError(req, res, error, 503);
       } finally { client?.release(); }
     };
   }
@@ -409,7 +410,7 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
         !process.env.RAZORPAY_KEY_SECRET
       ) {
         return res.status(400).json({
-          error: "Missing payment details or server configuration."
+          error: "Missing payment details."
         });
       }
 
@@ -429,7 +430,7 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
         throw reject(409, "Payment reference does not match.");
       res.json(await confirmCapturedPayment(pool, payment));
     } catch (error) {
-      res.status(error.status || 503).json({ error: error.status ? error.message : "Payment lookup unavailable. Check your order before paying again." });
+      sendSafeError(req, res, error, 503);
     }
   });
 };

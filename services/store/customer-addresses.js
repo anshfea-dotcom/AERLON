@@ -1,3 +1,4 @@
+const {sendSafeError}=require("./safe-errors");
 "use strict";
 const crypto=require("node:crypto");
 const {remainingSession}=require("./session-policy");
@@ -31,7 +32,7 @@ module.exports=function registerCustomerAddresses(app,{pool,cleanText}){
         [req.session.customer.id]
       );
       res.json({addresses:rows.rows.map(r=>({id:r.id,...r.data}))});
-    }catch(e){next(e);}
+    }catch(e){if(e.status)return sendSafeError(req,res,e);next(e);}
   });
   app.post("/api/customer/addresses",requireCustomer,async(req,res,next)=>{
     try{
@@ -56,7 +57,7 @@ module.exports=function registerCustomerAddresses(app,{pool,cleanText}){
         );
       }
       res.status(id?200:201).json({ok:true,address:{id:saved.rows[0].id,...saved.rows[0].data}});
-    }catch(e){if(e.status)return res.status(e.status).json({error:e.message});next(e);}
+    }catch(e){if(e.status)return sendSafeError(req,res,e);next(e);}
   });
   app.delete("/api/customer/addresses/:id",requireCustomer,async(req,res,next)=>{
     try{
@@ -65,6 +66,6 @@ module.exports=function registerCustomerAddresses(app,{pool,cleanText}){
         [req.params.id,req.session.customer.id]);
       if(!result.rowCount)return res.status(404).json({error:"Saved address not found."});
       res.json({ok:true});
-    }catch(e){next(e);}
+    }catch(e){if(e.status)return sendSafeError(req,res,e);next(e);}
   });
 };
