@@ -1,3 +1,4 @@
+const {sendSafeError}=require("./safe-errors");
 "use strict";
 const validGSTIN=/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 const paisa=value=>Math.round(Number(value)*100);
@@ -87,7 +88,7 @@ module.exports=function registerGSTInvoices(app,{pool,getOrder,requireAdmin,requ
       res.status(201).json({ok:true,id:String(result.rows[0].id),invoiceNumber:snapshot.invoiceNumber});
     }catch(e){
       if(client)await client.query("ROLLBACK").catch(()=>{});
-      next(e);
+      if(e.status)return sendSafeError(req,res,e);next(e);
     }finally{client?.release();}
   });
   app.get("/api/admin/gst-invoices/:id/pdf",requireAdmin,authorised,async(req,res,next)=>{
