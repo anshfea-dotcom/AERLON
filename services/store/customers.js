@@ -133,7 +133,8 @@ module.exports = function registerCustomers(app, { cleanText, pool, hashPassword
         return res.status(400).json({ error: "Enter a valid email address." });
       }
 
-      // Keep the response generic so account existence is not disclosed.
+      // A fixed response also prevents account enumeration when email transport fails.
+      const resetResponse = { ok: true, message: "If an account exists for that email, a password reset link will be sent if delivery is available." };
       const found = await pool.query("SELECT id FROM customers WHERE email = $1", [email]);
       if (found.rowCount) {
         const resendApiKey = process.env.RESEND_API_KEY;
@@ -144,8 +145,8 @@ module.exports = function registerCustomers(app, { cleanText, pool, hashPassword
         const smtpConfigured = Boolean(smtpUser && smtpPassword);
 
         if (!smtpConfigured && !resendApiKey) {
-          console.error("Password reset email not configured: set GMAIL_USER + GMAIL_APP_PASSWORD (or SMTP_USER + SMTP_PASS), or RESEND_API_KEY in Render.");
-          return res.status(503).json({ error: "Password reset email is not configured. Add Gmail SMTP credentials or a Resend API key in Render." });
+          console.error("Password reset email transport unavailable.");
+          return res.json(resetResponse);
         }
 
         // Normalize and validate the reset URL before creating a token in the database.
@@ -160,7 +161,7 @@ module.exports = function registerCustomers(app, { cleanText, pool, hashPassword
             throw new TypeError("Password reset URL must use http:// or https://");
           }
         } catch (urlError) {
-          console.error("Invalid PASSWORD_RESET_BASE_URL; using the AERLON Render URL. Check the Render environment variable.");
+          console.error("Password reset base URL fallback used.");
           resetUrl = new URL(process.env.RENDER_EXTERNAL_URL || process.env.STOREFRONT_URL);
         }
 
@@ -200,18 +201,18 @@ module.exports = function registerCustomers(app, { cleanText, pool, hashPassword
               headers: { "Authorization": `Bearer ${resendApiKey}`, "Content-Type": "application/json" },
               body: JSON.stringify({ from: fromEmail, to: [email], subject, text: textBody, html: htmlBody })
             });
-            const emailResult = await emailResponse.json().catch(() => ({}));
-            if (!emailResponse.ok) throw new Error(`Resend API returned ${emailResponse.status}: ${emailResult.message || emailResult.name || "email delivery request failed"}`);
+            // Do not retain or log email-provider response bodies.
+            if (!emailResponse.ok) throw new Error("Password reset delivery declined.");
             console.log("Password reset email accepted by Resend.");
           }
         } catch (mailError) {
           await pool.query("DELETE FROM password_reset_tokens WHERE token_hash = $1", [tokenHash]);
-          console.error("Password reset email delivery failed:", mailError.message);
-          return res.status(502).json({ error: "Password reset email could not be sent. Check Gmail SMTP credentials/app password or Resend sender settings in Render." });
+          console.error("Password reset email delivery failed.");
+          return res.json(resetResponse);
         }
       }
 
-      res.json({ ok: true, message: "If an account exists for that email and email delivery is configured, a password reset link will be sent." });
+      res.json(resetResponse);
     } catch (error) { next(error); }
   });
 
