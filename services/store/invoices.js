@@ -32,7 +32,7 @@ module.exports = function registerInvoices(app, { pool, getOrder, requireAdmin, 
       await pool.query("INSERT INTO store_settings(key,data,updated_at) VALUES($1,$2::jsonb,NOW()) ON CONFLICT(key) DO UPDATE SET data=EXCLUDED.data,updated_at=NOW()", ["invoice_profile",JSON.stringify(nextProfile)]);
       await audit(req.adminSession, "invoice.profile.updated");
       res.json({ok:true, profile:nextProfile});
-    } catch(e){if(e.status)return res.status(e.status).json({error:e.message});next(e);}
+    } catch(e){next(e);}
   });
   app.get("/api/admin/invoices", requireAdmin, requirePermission("invoices.issue"), async (_req,res,next) => {
     try {
@@ -78,7 +78,7 @@ module.exports = function registerInvoices(app, { pool, getOrder, requireAdmin, 
       await audit(req.adminSession,saved?"invoice.issued":"invoice.retrieved",{orderId:order.id});
       if(!saved && invoice.rows[0].data.type==="gst_tax_invoice") return res.status(409).json({error:"This order already has a GST tax invoice. Download that existing invoice."});
        res.status(saved?201:200).json({ok:true,id:String(invoice.rows[0].id),invoiceNumber:invoice.rows[0].data.invoiceNumber,alreadyIssued:!saved});
-    } catch(e){if(client)await client.query("ROLLBACK").catch(()=>{});if(e.status)res.status(e.status).json({error:e.message});else next(e);}
+    } catch(e){if(client)await client.query("ROLLBACK").catch(()=>{});next(e);}
     finally{client?.release();}
   });
   // Owner-only permanent deletion, available only for non-GST commercial bills.
@@ -107,7 +107,7 @@ module.exports = function registerInvoices(app, { pool, getOrder, requireAdmin, 
       }
       await client.query("DELETE FROM invoices WHERE id=$1",[record.id]);
       await client.query("COMMIT");client.release();client=null;
-      await audit(req.adminSession,"invoice.deleted",{id:String(record.id),invoiceNumber:data.invoiceNumber,orderId:record.order_id}).catch(error=>console.error("Invoice deletion audit failed:",error.message));
+      await audit(req.adminSession,"invoice.deleted",{id:String(record.id),invoiceNumber:data.invoiceNumber,orderId:record.order_id}).catch(error=>console.error("Invoice deletion audit failed:"));
       res.set("Cache-Control","no-store").json({ok:true,deletedId:String(record.id),invoiceNumber:data.invoiceNumber});
     }catch(e){
       if(client)await client.query("ROLLBACK").catch(()=>{});
