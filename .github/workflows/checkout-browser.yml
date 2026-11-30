@@ -22,5 +22,7 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Run real mobile and desktop checkout flows against mock API
         run: node scripts/qa-checkout-browser.js
+      - name: Install Firefox and WebKit engines for Bento browser compatibility
+        run: npx playwright install --with-deps firefox webkit
       - name: Validate Bento product layout at mobile and desktop widths
         run: node scripts/qa-bento-browser.js
