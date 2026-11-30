@@ -1099,3 +1099,49 @@ body.dark .mc-footer{background:#080808;border-top-color:#29231b}
   .nav .navactions :is(.aerlon-camera-link, #menuBtn, #bagBtn) { min-width: 42px; width: 42px; height: 44px; }
   .nav .aerlon-header-search > button { padding-inline: 12px; }
 }
+
+/* Collection tiles share the existing product renderer and pricing. */
+#shop .tools { grid-template-columns: repeat(2,minmax(0,1fr)); }
+#shop .tools select { min-height: 44px; min-width: 0; }
+#products:has(.product-card-clickable) {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  grid-auto-rows: 158px;
+  gap: 10px;
+}
+#products .card {
+  display: grid;
+  grid-template-rows: minmax(0,1fr) auto;
+  overflow: hidden;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--cream);
+  color: var(--ink);
+}
+#products .pic { height: 100%; width: 100%; aspect-ratio: auto; background: transparent; }
+#products .pic img { object-fit: contain; }
+#products .pinfo { padding: 6px 12px 10px; min-width: 0; }
+#products h3 { margin: 0 0 4px; font-size: 12px; line-height: 1.2; overflow-wrap: anywhere; }
+#products .product-card-price { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; font-size: 12px; }
+#products .price > :first-child { padding: 3px 8px; border-radius: 999px; background: #2b2724; color: #e5c69e; }
+#products .sale-original-price { color: inherit; opacity: 1; }
+#products .sale-discount { display: none; }
+#products .product-heart { min-width: 44px; min-height: 44px; }
+#products .card:nth-child(6n + 4) { grid-row: span 2; }
+#products .card:nth-child(6n + 1) {
+  grid-column: span 2;
+  grid-row: span 2;
+  grid-template: "copy photo" 1fr / 48% 52%;
+  background: #2b2724;
+  color: white;
+}
+#products .card:nth-child(6n + 1) .pic { grid-area: photo; }
+#products .card:nth-child(6n + 1) .pinfo { grid-area: copy; align-self: center; padding: clamp(14px,3vw,30px); }
+#products .card:nth-child(6n + 1) h3 { font-size: clamp(21px,3vw,32px); line-height: 1.07; letter-spacing: -.03em; color: white; margin: 10px 0 14px; }
+#products .card:nth-child(6n + 1) .price { color: white; }
+#products .card:nth-child(6n + 1) .price > :first-child { color: #211d19; background: #e5c69e; }
+#products .bento-eyebrow { font-size: 10px; line-height: 1.4; letter-spacing: .15em; text-transform: uppercase; color: #e5c69e; }
+@media (min-width: 768px) {
+  #products:has(.product-card-clickable) { grid-template-columns: repeat(4,minmax(0,1fr)); grid-auto-rows: clamp(165px,16vw,230px); }
+}
