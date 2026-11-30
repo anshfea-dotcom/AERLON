@@ -22,3 +22,5 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Run real mobile and desktop checkout flows against mock API
         run: node scripts/qa-checkout-browser.js
+      - name: Verify RACK on LIVE aerlon.in at 390px and 1280px (read-only)
+        run: node scripts/qa-rack-live-smoke.js
