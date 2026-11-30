@@ -45,10 +45,15 @@ check('Page JavaScript and linked storefront assets load from their assigned dir
     new vm.Script(fs.readFileSync(path, 'utf8'), { filename: path });
   }
   includesAll(html, ['href="/assets/css/storefront.css"', 'src="/assets/js/storefront.js"']);
-  assert.ok(home.includes('src="/aerlon-concierge.js"'), 'Concierge script is not loaded');
-  const concierge = fs.readFileSync('public/assets/js/aerlon-concierge.js', 'utf8');
-  try { new vm.Script(concierge, { filename: 'public/assets/js/aerlon-concierge.js' }); } catch (error) { throw new Error('Concierge script: ' + error.stack); }
-  includesAll(concierge, ['Contact Customer Agent', 'wa.me/919648629929', 'ac-quick', 'ac-typing', 'Step-by-Step Guide', '/api/orders/track']);
+  assert.ok(!home.includes('src="/aerlon-concierge.js"'), 'Storefront chatbot must not load');
+  const trackPage = fs.readFileSync('public/track-order.html', 'utf8');
+  const trackJS = fs.readFileSync('public/assets/js/order-tracking.js', 'utf8');
+  const trackCSS = fs.readFileSync('public/assets/css/order-tracking.css', 'utf8');
+  includesAll(trackPage, ['src="/store-header.js"', 'id="tracking-form"', 'id="tracking-result"', '/customer-care.html']);
+  includesAll(trackJS, ["method:'POST'", '/api/orders/track', 'aria-current', 'replaceChildren', 'Not available yet']);
+  includesAll(trackCSS, ['@media(max-width:720px)', 'prefers-reduced-motion', '@keyframes tracking-enter']);
+  includesAll(home, ["location.assign('/track-order.html')"]);
+  includesAll(server, ['app.post("/api/orders/track", trackLimit, trackOrder)', 'Cache-Control', 'history.map(event => ({ status: event.status, at: event.at }))']);
 });
 check('AERLON account V2 responsive pages and reset lifecycle', () => {
   const pages = [];
