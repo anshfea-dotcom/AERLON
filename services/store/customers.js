@@ -274,10 +274,9 @@ module.exports = function registerCustomers(app, { cleanText, pool, hashPassword
   async function trackOrder(req, res, next) {
     res.set("Cache-Control", "no-store, max-age=0");
     try {
-      const input = req.method === "POST" ? req.body : req.query;
-      const orderId = cleanText(input?.orderId, 100);
-      const phone = cleanText(input?.phone, 10);
-      if (!orderId || !/^\d{10}$/.test(phone)) return res.status(400).json({ error: "Enter the order ID and the 10-digit phone number used at checkout." });
+      const orderId = typeof req.body?.orderId === "string" ? req.body.orderId.trim() : "";
+      const phone = req.body?.phone;
+      if (!orderId || orderId.length > 100 || typeof phone !== "string" || !/^\d{10}$/.test(phone)) return res.status(400).json({ error: "Enter the order ID and the 10-digit phone number used at checkout." });
       const order = await getOrder(orderId);
       if (!order || order.customer?.phone !== phone) return res.status(404).json({ error: "No order found for those details." });
       const shipment = order.shipment || {};
@@ -292,7 +291,6 @@ module.exports = function registerCustomers(app, { cleanText, pool, hashPassword
       } });
     } catch (error) { next(error); }
   }
-  app.get("/api/orders/track", trackLimit, trackOrder);
   app.post("/api/orders/track", trackLimit, trackOrder);
 
   app.get("/api/products/:id/reviews", async (req, res, next) => {

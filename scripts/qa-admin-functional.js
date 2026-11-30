@@ -1,4 +1,5 @@
 "use strict";
+process.env.SESSION_SECRET = require("node:crypto").randomBytes(32).toString("hex");
 const assert=require("node:assert/strict");
 const {Writable}=require("node:stream");
 function appRecorder(){

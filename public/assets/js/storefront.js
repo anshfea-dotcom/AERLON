@@ -407,42 +407,6 @@ function showLoginSuccess(isSignup){
   byId('loginSuccessMessage').textContent=isSignup?'Welcome to AERLON. Your account was created successfully.':'Welcome back. You can now continue exploring your saved styles and orders.';
   openModal('loginSuccessModal');
 }
-function renderTrackResult(result,orderId){
-  const root=byId('trackResult');root.replaceChildren();
-  const order=result?.order||result||{};
-  const rawStatus=order.orderStatus||order.status||result?.orderStatus||result?.status||'received';
-  const normalized=String(rawStatus).toLowerCase().replaceAll('_',' ');
-  const statusLabel=String(rawStatus).replaceAll('_',' ');
-  const steps=['Order placed','Confirmed','Processing','Shipped','Delivered'];
-  const stageMap={received:0,confirmed:1,processing:2,shipped:3,delivered:4};
-  const active=Object.prototype.hasOwnProperty.call(stageMap,String(rawStatus).toLowerCase())?stageMap[String(rawStatus).toLowerCase()]:0;const paymentPending=String(order.paymentStatus||'').toLowerCase()==='pending'&&String(order.paymentMethod||'').toLowerCase().includes('online');
-  const card=document.createElement('section');card.className='track-result-card';
-  const head=document.createElement('div');head.className='track-result-head';
-  const eyebrow=document.createElement('div');eyebrow.className='track-result-eyebrow';eyebrow.textContent='TRACKING RESULT';
-  const row=document.createElement('div');row.className='track-result-title';
-  const title=document.createElement('h3');title.textContent=orderId||order.orderId||order.id||'Your order';
-  const pill=document.createElement('span');pill.className='track-status-pill';pill.textContent=statusLabel;
-  if(normalized==='cancelled'){pill.style.background='#fff0ed';pill.style.color='#873c2e'}
-  row.append(title,pill);head.append(eyebrow,row);
-  const body=document.createElement('div');body.className='track-result-body';
-  const meta=document.createElement('div');meta.className='track-order-meta';
-  const payment=document.createElement('span');payment.textContent='Payment: '+String(order.paymentStatus||'pending').replaceAll('_',' ');
-  const method=document.createElement('span');method.textContent='Method: '+String(order.paymentMethod||'—');
-  const placed=document.createElement('span');placed.textContent='Placed: '+(order.createdAt?new Date(order.createdAt).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}):'—');
-  meta.append(payment,method,placed);body.append(meta);
-  const timeline=document.createElement('div');timeline.className='track-timeline';
-  steps.forEach((label,i)=>{const step=document.createElement('div');step.className='track-step'+(i<=active&&normalized!=='cancelled'?' done':'');const dot=document.createElement('div');dot.className='track-step-dot';dot.textContent=i<=active&&normalized!=='cancelled'?'✓':String(i+1);const text=document.createElement('div');text.textContent=label;step.append(dot,text);timeline.append(step)});
-  body.append(timeline);
-  if(normalized==='cancelled'){const cancel=document.createElement('div');cancel.className='track-message';cancel.textContent='This order has been cancelled. Contact customer support if you need help.';body.append(cancel)}else if(paymentPending){const pending=document.createElement('div');pending.className='track-message';pending.textContent='Online payment is still pending verification. Your order will move forward after the payment is confirmed. Do not make another payment unless the store confirms the first attempt failed.';body.append(pending)}
-  const items=Array.isArray(order.items)?order.items:[];
-  if(items.length){const section=document.createElement('div');section.className='track-items';const h=document.createElement('h4');h.textContent='Items in this order';section.append(h);items.forEach(item=>{const line=document.createElement('div');line.className='track-item-line';const name=document.createElement('span');name.textContent=(item.name||item.productName||'Product')+' × '+(Number(item.quantity)||1);const variant=document.createElement('small');variant.textContent=[item.color,item.size].filter(Boolean).join(' · ');line.append(name,variant);section.append(line)});body.append(section)}
-  const history=Array.isArray(order.statusHistory)?order.statusHistory:[];
-  if(history.length){const section=document.createElement('div');section.className='track-history';const h=document.createElement('h4');h.textContent='Latest status updates';section.append(h);history.slice(-5).reverse().forEach(entry=>{const line=document.createElement('div');line.className='track-history-row';const label=document.createElement('strong');label.textContent=String(entry.status||'Updated').replaceAll('_',' ');const when=document.createElement('small');when.textContent=entry.at?new Date(entry.at).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'}):'';line.append(label,when);if(entry.reason){const reason=document.createElement('p');reason.textContent=entry.reason;line.append(reason)}section.append(line)});body.append(section)}
-  const note=document.createElement('div');note.className='track-message';note.textContent='Status shown here is read from the latest order record. Refresh to check for new updates.';body.append(note);
-  const refresh=document.createElement('button');refresh.type='button';refresh.className='btn track-refresh';refresh.textContent='↻ Refresh status';refresh.addEventListener('click',async()=>{refresh.disabled=true;refresh.textContent='Checking…';try{const id=encodeURIComponent(byId('trackOrderId').value.trim()),phone=encodeURIComponent(byId('trackPhone').value.trim());const latest=await api('/api/orders/track?orderId='+id+'&phone='+phone);renderTrackResult(latest,byId('trackOrderId').value.trim())}catch(err){toast('Could not refresh status: '+err.message,true)}finally{const b=root.querySelector('.track-refresh');if(b){b.disabled=false;b.textContent='↻ Refresh status'}}});body.append(refresh);
-  card.append(head,body);root.append(card);
-}
-
 const aerlonImageCache=new Map();
 function aerlonPreloadImages(urls){urls.filter(Boolean).forEach(src=>{if(aerlonImageCache.has(src))return;const img=new Image();img.decoding='async';img.src=src;aerlonImageCache.set(src,img);if(aerlonImageCache.size>80)aerlonImageCache.delete(aerlonImageCache.keys().next().value)})}
 function aerlonSetGalleryImage(img,src){if(!src)return;img.decoding='async';img.style.opacity='.35';img.style.visibility='visible';const cached=aerlonImageCache.get(src);if(cached?.complete&&cached.naturalWidth){img.src=src;img.style.opacity='1';return}const loader=cached||new Image();if(!cached){loader.decoding='async';loader.src=src;aerlonImageCache.set(src,loader)}img.src=src;loader.addEventListener('load',()=>{if(img.getAttribute('src')===src){img.style.opacity='1';img.style.visibility='visible'}},{once:true});loader.addEventListener('error',()=>{if(img.getAttribute('src')===src){img.style.visibility='hidden'}},{once:true})}
@@ -690,7 +654,6 @@ if(resetTokenFromUrl){
 }
 byId('authForm').addEventListener('submit',async e=>{e.preventDefault();const btn=byId('authSubmit');btn.disabled=true;try{const payload={name:byId('authName').value.trim(),email:byId('authEmail').value.trim(),phone:byId('authPhone').value.trim(),password:byId('authPassword').value};let endpoint;if(authMode==='reset'){payload.token=resetTokenFromUrl;endpoint='/api/auth/reset-password'}else endpoint=authMode==='signup'?'/api/auth/signup':authMode==='forgot'?'/api/auth/forgot-password':'/api/auth/login';const result=await api(endpoint,payload);if(authMode==='forgot'){toast(result.message||'If the account exists, reset instructions will be sent.');return}if(authMode==='reset'){history.replaceState({},document.title,location.pathname+location.hash);byId('authPassword').value='';closeModal('accountModal');document.querySelector('.tabs').hidden=false;byId('authEmail').hidden=false;byId('authEmail').required=true;byId('authPassword').placeholder='Password';authMode='login';toast(result.message||'Password updated. You can now sign in.');return}if(result.user){currentCustomer=result.user;safeWrite('aerlon_session_v1',result.user);await syncWishlistWithAccount();byId('authPassword').value='';updateAuthUI();closeModal('accountModal');showLoginSuccess(authMode==='signup')}else{throw new Error('Unexpected authentication response.')}}catch(err){byId('authNote').textContent='Could not complete this request: '+err.message;}finally{btn.disabled=false}});
 byId('logoutBtn').onclick=async()=>{try{await api('/api/auth/logout',{});}catch(e){toast('Could not contact server; please try again.');return}currentCustomer=null;safeRemove('aerlon_session_v1');updateAuthUI();toast('You have been logged out.')};
-byId('trackForm').addEventListener('submit',async e=>{e.preventDefault();const btn=byId('trackSubmit'),root=byId('trackResult');root.replaceChildren();const loading=document.createElement('div');loading.className='track-result-card';loading.style.padding='22px';loading.textContent='Looking up your order securely…';root.append(loading);btn.disabled=true;btn.textContent='CHECKING ORDER…';try{const orderId=byId('trackOrderId').value.trim(),id=encodeURIComponent(orderId),phone=encodeURIComponent(byId('trackPhone').value.trim());const result=await api('/api/orders/track?orderId='+id+'&phone='+phone);renderTrackResult(result,orderId)}catch(err){root.replaceChildren();const error=document.createElement('div');error.className='track-error';error.textContent='We couldn’t retrieve this order right now. '+err.message+' Please check the order reference and mobile number, then try again.';root.append(error)}finally{btn.disabled=false;btn.innerHTML='TRACK MY ORDER <span aria-hidden="true">↗</span>'}});
 byId('reviewForm').addEventListener('submit',async e=>{
   e.preventDefault();if(!selectedProduct)return;
   if(!byId('reviewRating').value){toast('Please select a star rating before submitting.');return}
@@ -807,7 +770,7 @@ async function applyStorefrontFooter(){
         valid=parsed.protocol==='https:' && !parsed.username && !parsed.password && !parsed.port && hosts[link.dataset.social]?.includes(host) && parsed.pathname.length>1;
       } catch {}
       if (!valid) link.removeAttribute('href');link.hidden=!valid;if(valid){link.href=url;link.target='_blank';link.rel='noopener noreferrer';}});
-    if(Array.isArray(f.columns))applyFooterColumns(f.columns);
+    if(Array.isArray(f.columns)&&f.columns.length)applyFooterColumns(f.columns);
     const newsletter=byId('mcFooterNewsletter');if(newsletter)newsletter.hidden=f.newsletterEnabled===false;
     const setText=(id,value)=>{const el=byId(id);if(el&&typeof value==='string')el.textContent=value;};
     setText('mcFooterNewsletterKicker',f.newsletterKicker);setText('mcFooterNewsletterTitle',f.newsletterTitle);setText('mcFooterNewsletterDescription',f.newsletterDescription);setText('mcFooterNewsletterButtonText',f.newsletterButtonText);setText('mcFooterNewsletterConsentText',f.newsletterConsentText);

@@ -45,7 +45,8 @@ check('Page JavaScript and linked storefront assets load from their assigned dir
     new vm.Script(fs.readFileSync(path, 'utf8'), { filename: path });
   }
   includesAll(html, ['href="/assets/css/storefront.css"', 'src="/assets/js/storefront.js"']);
-  assert.ok(!home.includes('src="/aerlon-concierge.js"'), 'Storefront chatbot must not load');
+  assert.doesNotMatch(home, /aerlon-concierge|ac-launch|orders\/track\?/);
+  assert.equal(fs.existsSync("public/assets/js/aerlon-concierge.js"), false);
   const trackPage = fs.readFileSync('public/track-order.html', 'utf8');
   const trackJS = fs.readFileSync('public/assets/js/order-tracking.js', 'utf8');
   const trackCSS = fs.readFileSync('public/assets/css/order-tracking.css', 'utf8');

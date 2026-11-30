@@ -208,6 +208,13 @@ async function openCheckout(page,url){
    assert.equal(await page.locator("#couponPanel").getAttribute("open"),"");
    await page.locator("#placeOrder").click();
    await page.locator("#orderSuccessModal.show").waitFor({timeout:10000});
+   await page.locator("#successTrackBtn").click();
+   await page.waitForURL("**/track-order.html");
+   assert.equal(await page.locator("[name=orderId]").inputValue(),"TEST-1");
+   await page.goto(url);
+   await page.locator("#menuBtn").click();
+   await page.locator("#trackMenuBtn").click();
+   await page.waitForURL("**/track-order.html");
    assert.equal(data.orders.length,1);
    assert.equal(data.orders[0].items[0].size,"M");
    assert.equal(data.orders[0].customer.postalCode,"221001");
@@ -256,6 +263,10 @@ async function openCheckout(page,url){
    assert.ok(await dp.locator(".payment-icon-gift svg").isVisible());
    console.log("PASS browser/desktop: exact five-part order, genuine payment icons, accessible Place Order");
    assert.deepEqual(errors,[],"Unexpected browser runtime errors");
+   await dp.goto(url);
+   await dp.locator('[data-footer-action="track"]').click();
+   await dp.waitForURL("**/track-order.html");
+   assert.equal(await dp.locator("#ac-launch,#aerlon-concierge").count(),0);
    await desktop.close();await context.close();
    console.log("4/4 AERLON checkout Chromium browser smoke scenarios passed.");
  }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}
