@@ -269,17 +269,31 @@ module.exports = function registerCustomers(app, { cleanText, pool, hashPassword
     } catch (error) { next(error); }
   });
 
-  app.get("/api/orders/track", async (req, res, next) => {
+  // Limit public order lookups and never return staff identities or customer PII.
+  const trackLimit = require("express-rate-limit").rateLimit({ windowMs: 15 * 60 * 1000, limit: 25, message: { error: "Too many tracking attempts. Please try again later." } });
+  async function trackOrder(req, res, next) {
+    res.set("Cache-Control", "no-store, max-age=0");
     try {
-      const orderId = cleanText(req.query?.orderId, 100);
-      const phone = cleanText(req.query?.phone, 10);
+      const input = req.method === "POST" ? req.body : req.query;
+      const orderId = cleanText(input?.orderId, 100);
+      const phone = cleanText(input?.phone, 10);
       if (!orderId || !/^\d{10}$/.test(phone)) return res.status(400).json({ error: "Enter the order ID and the 10-digit phone number used at checkout." });
       const order = await getOrder(orderId);
       if (!order || order.customer?.phone !== phone) return res.status(404).json({ error: "No order found for those details." });
-      res.set("Cache-Control", "no-store, max-age=0");
-      res.json({ order: { id: order.id, orderStatus: order.orderStatus, paymentStatus: order.paymentStatus, paymentMethod: order.paymentMethod, createdAt: order.createdAt, statusHistory: order.statusHistory || [], items: order.items } });
+      const shipment = order.shipment || {};
+      const history = Array.isArray(order.statusHistory) ? order.statusHistory : [];
+      const items = Array.isArray(order.items) ? order.items : [];
+      res.json({ order: {
+        id: order.id, orderStatus: order.orderStatus, paymentStatus: order.paymentStatus,
+        paymentMethod: order.paymentMethod, createdAt: order.createdAt,
+        statusHistory: history.map(event => ({ status: event.status, at: event.at })),
+        items: items.map(item => ({ id: item.id, name: item.name, color: item.color, size: item.size, quantity: item.quantity })),
+        shipment: { carrier: shipment.carrier, trackingNumber: shipment.trackingNumber, estimatedDelivery: shipment.estimatedDelivery }
+      } });
     } catch (error) { next(error); }
-  });
+  }
+  app.get("/api/orders/track", trackLimit, trackOrder);
+  app.post("/api/orders/track", trackLimit, trackOrder);
 
   app.get("/api/products/:id/reviews", async (req, res, next) => {
     try {
