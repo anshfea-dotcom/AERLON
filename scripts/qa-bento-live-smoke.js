@@ -13,7 +13,7 @@ const {chromium}=require("playwright");
    const response=await page.goto("https://aerlon.in/",{waitUntil:"domcontentloaded",timeout:120000});
    assert.ok(response && response.status()<400,"Homepage HTTP status not healthy");
    await page.waitForFunction(()=>document.querySelectorAll("#products .product-card-clickable").length>0,
-     {timeout:120000}).catch(async()=>{throw new Error("Live products did not load: "+(await page.locator("#products").innerText()).slice(0,300));});
+     null,{timeout:120000}).catch(async()=>{throw new Error("Live products did not load: "+(await page.locator("#products").innerText()).slice(0,300));});
    await page.locator("#shop").scrollIntoViewIfNeeded();
    const result=await page.evaluate(()=>{
     const cards=[...document.querySelectorAll("#products .product-card-clickable")];
