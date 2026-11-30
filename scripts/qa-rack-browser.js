@@ -135,6 +135,8 @@ async function newPage(browser,url,width,height=850,delayed=false){
    }
    await page.locator("#aerlonHeaderSearchInput").fill("FindFive");
    await audit(page,"Search five matches",5);
+   await page.locator("#aerlonHeaderSearchInput").fill("Garment 8");
+   await audit(page,"Search one match",1);
    await page.locator("#aerlonHeaderSearchInput").fill("Extra Long Name");
    const count=await page.locator("#products .card").count();
    await audit(page,"Search specific matches",count);
@@ -149,6 +151,22 @@ async function newPage(browser,url,width,height=850,delayed=false){
    assert.ok(await page.locator("#cartItems .aerlon-price-tag").count());
    assert.ok(await page.locator("#checkoutItems .aerlon-price-tag").count());
    assert.equal(await page.locator("#checkoutItems .sale-discount").count(),1);
+   const style=await page.evaluate(()=>{
+     const selectors=["#products .rack-item .aerlon-price","#recentProducts .aerlon-price","#detailPrice .aerlon-price","#cartItems .aerlon-price","#checkoutItems .aerlon-price"];
+     return selectors.map(q=>{
+       const el=document.querySelector(q);
+       if(!el)return null;
+       const tag=el.querySelector(".aerlon-price-tag"),discount=el.querySelector(".sale-discount");
+       return {tagBackground:getComputedStyle(tag).backgroundColor,tagColor:getComputedStyle(tag).color,
+               discountBackground:getComputedStyle(discount).backgroundColor,
+               discountColor:getComputedStyle(discount).color};
+     });
+   });
+   assert.ok(style.every(Boolean),"Missing price surface "+JSON.stringify(style));
+   assert.ok(style.every(x=>x.tagBackground===style[0].tagBackground && x.tagColor===style[0].tagColor),"Inconsistent tag style "+JSON.stringify(style));
+   assert.ok(style.every(x=>x.discountBackground==="rgba(0, 0, 0, 0)"),"Legacy tan discount badge remains "+JSON.stringify(style));
+   console.log("PASS price parity: grid, recent, detail, cart, checkout");
+
    await context.close();
   }
   for(const n of [1,2,3,5,7]){
