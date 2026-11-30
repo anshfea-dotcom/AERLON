@@ -106,8 +106,8 @@ async function init(){
     renderWish();
     const query = new URLSearchParams(location.search).get('q');
     if (query !== null) {
-      byId('search').value = query;
-      byId('search').dispatchEvent(new Event('input', {bubbles:true}));
+      byId('aerlonHeaderSearchInput').value = query;
+      byId('aerlonHeaderSearchInput').dispatchEvent(new Event('input', {bubbles:true}));
     }
     const action = pendingStorefrontPanel;
     pendingStorefrontPanel = null;
@@ -118,7 +118,7 @@ async function init(){
     if (matchedProduct) openProduct(matchedProduct.id);
     if (panel === 'bag') showBag(true);
     if (panel === 'menu') byId('menuBtn').click();
-    if (panel === 'search') { byId('shop').scrollIntoView(); byId('search').focus(); }
+    if (panel === 'search') { byId('shop').scrollIntoView(); byId('aerlonHeaderSearchInput').focus(); }
     if (panel === 'wishlist-bag' && selectedProduct?.id === deepLinkedProduct) {
       const selection = JSON.parse(sessionStorage.getItem('aerlon_wishlist_selection') || 'null');
       sessionStorage.removeItem('aerlon_wishlist_selection');
@@ -169,7 +169,7 @@ function renderProducts(){
     return;
   }
   if(tools)tools.style.display="";
-  const q=($("#search")?.value||"").toLowerCase();
+  const q=($("#aerlonHeaderSearchInput")?.value||"").toLowerCase();
   const categorySelect=$("#category");
   const previousCategory=categorySelect?.value||"All categories";
   if(categorySelect){const categories=[...new Set(products.filter(p=>!isPreviewOnlyProduct(p)&&!p.isColorVariantChild).map(p=>String(p.category||"New Arrivals").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));categorySelect.replaceChildren(new Option('All Categories','All categories'));categories.forEach(category=>categorySelect.add(new Option(category,category)));if([...categorySelect.options].some(o=>o.value.toLowerCase()===previousCategory.toLowerCase()))categorySelect.value=[...categorySelect.options].find(o=>o.value.toLowerCase()===previousCategory.toLowerCase()).value;else categorySelect.value='All categories';}
@@ -185,7 +185,7 @@ function renderProducts(){
   if(sort==="high")list.sort((a,b)=>effectivePrice(b)-effectivePrice(a));
   root.replaceChildren();
   if(!list.length){root.innerHTML='<p class="empty">No products found. Try another search.</p>';return;}
-  list.forEach(p=>{
+  list.forEach((p, index)=>{
     const card=document.createElement("article");
     card.className="card product-card-clickable";
     card.tabIndex=0;
@@ -201,6 +201,12 @@ function renderProducts(){
     const info=document.createElement("div");info.className="pinfo";
     const h=document.createElement("h3");h.textContent=p.name||"Product";
     const price=makePriceElement(p,"price product-card-price");
+    if (index % 6 === 0) {
+      const eyebrow = document.createElement("span");
+      eyebrow.className = "bento-eyebrow";
+      eyebrow.textContent = "Pick of the week";
+      info.append(eyebrow);
+    }
     info.append(h,price);
     const offerLabel=productOfferLabel(p);
     if(offerLabel){const offer=document.createElement("span");offer.className="product-offer-badge";offer.textContent=offerLabel;offer.setAttribute("aria-label","Offer: "+offerLabel);pic.append(offer);}
@@ -375,7 +381,7 @@ function renderCheckoutItems(){
 }
 function payload(){return{customer:{name:$("#name").value.trim(),email:$("#email").value.trim(),phone:$("#phone").value.trim(),address:$("#address").value.trim(),house:$("#house").value.trim(),state:$("#state").value.trim(),landmark:$("#landmark").value.trim(),addressType:$("#addressType").value,city:$("#city").value.trim(),postalCode:$("#pin").value.trim()},items:cart.map(i=>({id:i.id,quantity:i.quantity,color:i.color||'',size:i.size||''})),couponCode:appliedCoupon?.code||""}}
 $("#bagBtn").onclick=()=>showBag(true);$("#closeBag").onclick=()=>showBag(false);$("#shade").onclick=()=>showBag(false);$("#checkoutBtn").onclick=()=>{if(!cart.length)return toast("Your bag is empty");updateCheckoutSummary();showBag(false);showCheckout(true)};$("#closeCheckout").onclick=()=>showCheckout(false);
-$("#search").oninput=renderProducts;$("#category").onchange=renderProducts;$("#sort").onchange=renderProducts;$("#year").textContent=new Date().getFullYear();
+$("#aerlonHeaderSearchInput").oninput=renderProducts;$("#category").onchange=renderProducts;$("#sort").onchange=renderProducts;$("#year").textContent=new Date().getFullYear();
 // Extra storefront features: wishlist/recently viewed/theme are stored on this device.
 // Upgrade browser data saved before the storefront rename.
 try {
@@ -865,8 +871,8 @@ prepareFooterAccordions();
 setCollectionFromHash();
 init();
 ;
-/* International Pro header search: reuse existing catalog filter. */
-(function(){const form=document.getElementById('aerlonHeaderSearch'),input=document.getElementById('aerlonHeaderSearchInput');if(!form||!input)return;form.addEventListener('submit',function(event){event.preventDefault();const catalog=document.getElementById('search');if(!catalog)return;catalog.value=input.value;catalog.dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('shop')?.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});});})();
-;
-/* Keep storefront collection search clear button and header search in sync. */
-(function(){const field=document.getElementById('search'),clear=document.getElementById('clearCollectionSearch'),header=document.getElementById('aerlonHeaderSearchInput');if(!field||!clear)return;const sync=()=>{clear.hidden=!field.value;if(header&&header!==document.activeElement)header.value=field.value};field.addEventListener('input',sync);clear.addEventListener('click',()=>{field.value='';field.dispatchEvent(new Event('input',{bubbles:true}));field.focus()});sync()})();
+document.getElementById('aerlonHeaderSearch').addEventListener('submit', event => {
+  event.preventDefault();
+  renderProducts();
+  byId('shop').scrollIntoView({block: 'start'});
+});
