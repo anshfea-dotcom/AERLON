@@ -1100,49 +1100,122 @@ body.dark .mc-footer{background:#080808;border-top-color:#29231b}
   .nav .aerlon-header-search > button { padding-inline: 12px; }
 }
 
-/* Collection tiles share the existing product renderer and pricing. */
-#shop .tools { grid-template-columns: repeat(2,minmax(0,1fr)); }
-#shop .tools select { min-height: 44px; min-width: 0; }
-#products:has(.product-card-clickable) {
-  display: grid;
-  grid-template-columns: repeat(2,minmax(0,1fr));
-  grid-auto-rows: 158px;
-  gap: 10px;
+/* Collection Bento: six cards per set, content-sized rows, no row spans.
+   Retain existing .card/.pic/.pinfo/.price and wishlist hooks. */
+#shop .tools { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+#shop .tools select { display:block; min-width:0; width:100%; min-height:44px; }
+#products {
+  display:flex; flex-direction:column; align-items:stretch;
+  gap:12px; width:100%; max-width:1280px; margin:0 auto;
+}
+#products .bento-group,
+#products .bento-simple {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+  align-items:stretch; gap:12px; min-width:0;
 }
 #products .card {
-  animation: none;
-  display: grid;
-  grid-template-rows: minmax(0,1fr) auto;
-  overflow: hidden;
-  min-width: 0;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: var(--cream);
-  color: var(--ink);
+  animation:none; transform:none; transition:box-shadow .24s ease;
+  display:flex; flex-direction:column; min-width:0;
+  border:1px solid var(--line); border-radius:16px;
+  overflow:hidden; background:var(--cream); color:var(--ink);
 }
-#products .pic { height: 100%; width: 100%; aspect-ratio: auto; background: transparent; }
-#products .pic img { object-fit: contain; }
-#products .pinfo { padding: 6px 12px 10px; min-width: 0; }
-#products h3 { margin: 0 0 4px; font-size: 12px; line-height: 1.2; overflow-wrap: anywhere; }
-#products .product-card-price { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; font-size: 12px; }
-#products .price > :first-child { padding: 3px 8px; border-radius: 999px; background: #2b2724; color: #e5c69e; }
-#products .sale-original-price { color: inherit; opacity: 1; }
-#products .sale-discount { display: none; }
-#products .product-heart { min-width: 44px; min-height: 44px; }
-#products .card:nth-child(6n + 4) { grid-row: span 2; }
-#products .card:nth-child(6n + 1) {
-  grid-column: span 2;
-  grid-row: span 2;
-  grid-template: "copy photo" 1fr / 48% 52%;
-  background: #2b2724;
-  color: white;
+#products .card:hover { transform:none; }
+#products .card:focus-visible { outline:3px solid var(--accent-dark); outline-offset:3px; }
+#products .pic {
+  position:relative; flex:none; width:100%; height:auto;
+  aspect-ratio:4 / 5; overflow:hidden; background:transparent;
 }
-#products .card:nth-child(6n + 1) .pic { grid-area: photo; }
-#products .card:nth-child(6n + 1) .pinfo { grid-area: copy; align-self: center; padding: clamp(14px,3vw,30px); }
-#products .card:nth-child(6n + 1) h3 { font-size: clamp(21px,3vw,32px); line-height: 1.07; letter-spacing: -.03em; color: white; margin: 10px 0 14px; }
-#products .card:nth-child(6n + 1) .price { color: white; }
-#products .card:nth-child(6n + 1) .price > :first-child { color: #211d19; background: #e5c69e; }
-#products .bento-eyebrow { font-size: 10px; line-height: 1.4; letter-spacing: .15em; text-transform: uppercase; color: #e5c69e; }
-@media (min-width: 768px) {
-  #products:has(.product-card-clickable) { grid-template-columns: repeat(4,minmax(0,1fr)); grid-auto-rows: clamp(165px,16vw,230px); }
+/* Safari 14 fallback: intrinsic media height without aspect-ratio support. */
+#products .pic::before { content:""; display:block; padding-top:125%; }
+@supports (aspect-ratio:4 / 5) {
+  #products .pic::before { display:none; }
+}
+#products .pic img {
+  position:absolute; inset:0; display:block;
+  width:100%; height:100%; object-fit:cover;
+}
+#products .pinfo {
+  display:flex; flex-direction:column; align-items:flex-start;
+  min-width:0; padding:10px 12px 12px;
+}
+#products .pinfo > * + * { margin-top:6px; }
+#products h3 {
+  font-size:12px; line-height:1.4; font-weight:650;
+  margin:0; min-width:0; max-width:100%;
+  word-break:break-word; overflow-wrap:anywhere; white-space:normal;
+}
+#products .price.product-card-price {
+  display:flex; flex-wrap:wrap; align-items:center;
+  gap:5px; margin:0; font-size:12px; line-height:1.4;
+  min-width:0; max-width:100%;
+}
+#products .price > :first-child {
+  padding:4px 8px; border-radius:999px;
+  color:#e5c69e; background:#2b2724;
+}
+#products .sale-original-price { color:inherit; opacity:1; text-decoration:line-through; }
+#products .sale-discount { display:none; }
+#products .product-heart { min-width:44px; min-height:44px; }
+#products .bento-feature {
+  grid-column:1 / -1; display:grid;
+  grid-template-columns:minmax(0,48%) minmax(0,52%);
+  grid-template-areas:"copy photo"; background:#2b2724; color:#fff;
+}
+#products .bento-feature .pic {
+  grid-area:photo; width:100%; height:100%;
+  min-height:0; aspect-ratio:auto;
+}
+#products .bento-feature .pic::before { display:none; }
+#products .bento-feature .pinfo {
+  grid-area:copy; align-self:center;
+  padding:clamp(12px,3vw,30px); min-width:0;
+}
+#products .bento-feature h3 {
+  font-size:clamp(16px,5.5vw,29px); line-height:1.12;
+  letter-spacing:-.03em; color:#fff;
+}
+#products .bento-feature .price { color:#fff; }
+#products .bento-feature .price > :first-child {
+  color:#211d19; background:#e5c69e;
+}
+#products .bento-eyebrow {
+  font-size:10px; line-height:1.4; letter-spacing:.15em;
+  text-transform:uppercase; color:#e5c69e;
+}
+#products .bento-ending {
+  grid-column:1 / -1; min-width:0;
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+  align-items:stretch; gap:12px;
+}
+#products .bento-tall { align-self:stretch; min-height:0; }
+#products .bento-tall .pic {
+  flex:1 1 auto; min-height:0; height:auto; aspect-ratio:auto;
+}
+#products .bento-tall .pic::before { display:none; }
+#products .bento-stack {
+  display:flex; flex-direction:column; min-width:0;
+}
+/* Margin fallback instead of flex gap for early iOS Safari 14. */
+#products .bento-stack > .card + .card { margin-top:12px; }
+#products .bento-simple .card { align-self:stretch; }
+@media (max-width:360px) {
+  #products .bento-feature h3 { font-size:clamp(16px,5.1vw,19px); }
+  #products .bento-feature .pinfo { padding:12px; }
+  #shop .tools { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #shop .tools select { padding-inline:8px; font-size:12px; }
+}
+@media (min-width:768px) {
+  #products { gap:16px; }
+  #products .bento-group,
+  #products .bento-simple { grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; }
+  #products .bento-feature { grid-column:span 2; }
+  #products .bento-feature h3 { font-size:clamp(21px,2.4vw,32px); }
+  #products .bento-ending {
+    grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px;
+  }
+  /* Same DOM: wide tile at right, two equal small tiles at left. */
+  #products .bento-tall { grid-column:3 / span 2; }
+  #products .bento-stack { display:contents; }
+  #products .bento-stack > .card:first-child { grid-column:1; }
+  #products .bento-stack > .card:last-child { grid-column:2; margin-top:0; }
 }
