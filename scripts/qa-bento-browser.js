@@ -7,7 +7,7 @@ const types={".html":"text/html",".css":"text/css",".js":"application/javascript
 const all=Array.from({length:13},(_,i)=>({
   id:"qa-product-"+(i+1),
   name:i===3?"Storm Eagle Oversized Midnight Grey Hoodie":i%2?"AERLON Fine Cotton Navy and White Shirt Regular Fit":"AERLON Forest Green Ultra Comfortable Daily Wear Hoodie",
-  category:i%2?"Shirts":"Hoodies",price:1000+i*73,originalPrice:1600+i*83,
+  category:i%2?"Shirts":"Hoodies",price:1000+i*73,salePrice:750+i*53,
   image:"/favicon.png",images:["/favicon.png"],active:true,stock:10,
   sizes:["M","L"],colors:["Black"]
 }));
@@ -39,6 +39,7 @@ async function audit(page,n,width){
     const a=rects[i],c=a.cap,r=c.getBoundingClientRect();
     if(r.bottom>a.rect.bottom+1||c.scrollHeight>c.clientHeight+1)issues.push("caption clipped #"+i);
     if(!a.tile.querySelector(".price"))issues.push("price missing #"+i);
+    if(!a.tile.querySelector(".sale-original-price"))issues.push("old price missing #"+i);
     for(let j=i+1;j<rects.length;j++){
       const b=rects[j].rect;
       if(Math.min(a.rect.right,b.right)-Math.max(a.rect.left,b.left)>1&&
