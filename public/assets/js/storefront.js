@@ -609,7 +609,7 @@ byId('settingsModal')?.addEventListener('click',event=>{
     closeModal('settingsModal');
     byId('menuBtn').setAttribute('aria-expanded','false');
   }
-});byId('profileMenuBtn').onclick=()=>{closeModal('settingsModal');byId('menuBtn').setAttribute('aria-expanded','false');if(currentCustomer){openModal('accountModal');updateAuthUI()}else{location.assign('/login.html')}};byId('trackMenuBtn').onclick=()=>{closeModal('settingsModal');byId('menuBtn').setAttribute('aria-expanded','false');openModal('trackModal')};
+});byId('profileMenuBtn').onclick=()=>{closeModal('settingsModal');byId('menuBtn').setAttribute('aria-expanded','false');if(currentCustomer){openModal('accountModal');updateAuthUI()}else{location.assign('/login.html')}};byId('trackMenuBtn').onclick=()=>{closeModal('settingsModal');byId('menuBtn').setAttribute('aria-expanded','false');location.assign('/track-order.html')};
 
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{closeModal(b.dataset.close);if(b.dataset.close==='settingsModal')byId('menuBtn').setAttribute('aria-expanded','false')});
 document.querySelectorAll('[data-auth]').forEach(b=>b.onclick=()=>{authMode=b.dataset.auth;document.querySelectorAll('[data-auth]').forEach(x=>x.classList.toggle('active',x===b));const signup=authMode==='signup',forgot=authMode==='forgot';byId('accountTitle').textContent=forgot?'Reset your password':signup?'Create your account':'Welcome back';byId('authName').hidden=!signup;byId('authNameLabel').hidden=!signup;byId('authName').required=signup;byId('authPhone').hidden=!signup;byId('authPhoneLabel').hidden=!signup;byId('authPhone').required=signup;byId('authPassword').hidden=forgot;byId('authPasswordLabel').hidden=forgot;byId('authPassword').required=!forgot;byId('authPassword').autocomplete=signup?'new-password':'current-password';byId('authSubmit').textContent=forgot?'SEND RESET LINK':signup?'CREATE ACCOUNT':'LOGIN';byId('authNote').textContent='This form needs matching server-side authentication routes; no password is stored in this browser.'});
@@ -855,7 +855,7 @@ applySalesBanners();
 cart=safeRead('aerlon_cart_v1',[]).filter(item=>item&&item.id&&Number.isInteger(Number(item.quantity))&&Number(item.quantity)>0&&Number(item.quantity)<=10).map(item=>({id:String(item.id),color:String(item.color||''),size:String(item.size||''),quantity:Number(item.quantity)}));safeWrite('aerlon_cart_v1',cart);renderCart();refreshCustomerSession();
 
 byId('successContinueBtn').addEventListener('click',()=>closeModal('orderSuccessModal'));
-byId('successTrackBtn').addEventListener('click',()=>{const id=byId('successOrderId').textContent;closeModal('orderSuccessModal');byId('trackOrderId').value=id==='Reference unavailable'?'':id;byId('trackResult').replaceChildren();openModal('trackModal');});
+byId('successTrackBtn').addEventListener('click',()=>{const id=byId('successOrderId').textContent;closeModal('orderSuccessModal');try{if(id&&id!=='Reference unavailable')sessionStorage.setItem('aerlon_track_ref',id)}catch{}location.assign('/track-order.html');});
 byId('loginSuccessContinue').addEventListener('click',()=>closeModal('loginSuccessModal'));
 
 // Luxury puzzle entry: show once per tab; skip for reduced-motion users.
@@ -895,7 +895,7 @@ if(footerNewsletterForm){
     finally{submit.disabled=false;}
   });
 }
-byId('siteFooter')?.addEventListener('click',event=>{const track=event.target.closest('[data-footer-action="track"]');if(track){openModal('trackModal');return;}const link=event.target.closest('.mc-footer-links a');if(link&&['#men','#women','#jackets','#sneakers'].includes(link.getAttribute('href'))){setTimeout(()=>byId('shop')?.scrollIntoView({behavior:'smooth',block:'start'}),0);}});
+byId('siteFooter')?.addEventListener('click',event=>{const track=event.target.closest('[data-footer-action="track"]');if(track){location.assign('/track-order.html');return;}const link=event.target.closest('.mc-footer-links a');if(link&&['#men','#women','#jackets','#sneakers'].includes(link.getAttribute('href'))){setTimeout(()=>byId('shop')?.scrollIntoView({behavior:'smooth',block:'start'}),0);}});
 byId('mcFooterBackTop')?.addEventListener('click',event=>{event.preventDefault();window.scrollTo({top:0,behavior:'smooth'});});
 
 prepareFooterAccordions();
