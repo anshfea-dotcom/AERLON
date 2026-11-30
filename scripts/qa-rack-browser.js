@@ -159,11 +159,11 @@ async function newPage(browser,url,width,height=850,delayed=false){
        const tag=el.querySelector(".aerlon-price-tag"),discount=el.querySelector(".sale-discount");
        return {tagBackground:getComputedStyle(tag).backgroundColor,tagColor:getComputedStyle(tag).color,
                discountBackground:getComputedStyle(discount).backgroundColor,
-               discountColor:getComputedStyle(discount).color};
+               discountColor:getComputedStyle(discount).color,oldColor:getComputedStyle(el.querySelector('.sale-original-price')).color};
      });
    });
    assert.ok(style.every(Boolean),"Missing price surface "+JSON.stringify(style));
-   assert.ok(style.every(x=>x.tagBackground===style[0].tagBackground && x.tagColor===style[0].tagColor),"Inconsistent tag style "+JSON.stringify(style));
+   assert.ok(style.every(x=>x.tagBackground===style[0].tagBackground && x.tagColor===style[0].tagColor && x.oldColor===style[0].oldColor && x.discountColor===style[0].discountColor),"Inconsistent tag style "+JSON.stringify(style));
    assert.ok(style.every(x=>x.discountBackground==="rgba(0, 0, 0, 0)"),"Legacy tan discount badge remains "+JSON.stringify(style));
    console.log("PASS price parity: grid, recent, detail, cart, checkout");
 
