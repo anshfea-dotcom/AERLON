@@ -5,7 +5,24 @@ const rupeeFormatter = new Intl.NumberFormat("en-IN", {
 });
 const money = value => rupeeFormatter.format(value);
 function effectivePrice(p){const original=Number(p?.price)||0,sale=Number(p?.salePrice);return p?.salePrice!==null&&p?.salePrice!==undefined&&p?.salePrice!==""&&Number.isFinite(sale)&&sale>0&&sale<original?sale:original}
-function makePriceElement(p,className="price"){const el=document.createElement("div");el.className=className;const original=Number(p?.price)||0,current=effectivePrice(p);const currentEl=document.createElement("span");currentEl.textContent=money(current);el.append(currentEl);if(current<original){const old=document.createElement("del");old.className="sale-original-price";old.textContent=money(original);const discount=document.createElement("span");discount.className="sale-discount";discount.textContent=`${Math.round((1-current/original)*100)}% OFF`;el.append(old,discount)}return el}
+function makePriceElement(p,className="price",quantity=1){
+  const el=document.createElement("div");
+  el.className=className;
+  el.classList.add("aerlon-price");
+  if(!el.classList.contains("aerlon-price--sm")&&!el.classList.contains("aerlon-price--md")&&!el.classList.contains("aerlon-price--lg"))el.classList.add("aerlon-price--sm");
+  const multiplier=Math.max(1,Number(quantity)||1);
+  const original=Math.max(0,Number(p?.price)||0);
+  const current=effectivePrice(p);
+  const tag=document.createElement("span");tag.className="aerlon-price-tag";tag.textContent=money(current*multiplier);
+  el.append(tag);
+  if(original>current && original>0){
+    const old=document.createElement("del");old.className="sale-original-price";old.textContent=money(original*multiplier);
+    const discount=document.createElement("span");discount.className="sale-discount";
+    discount.textContent=Math.round((original-current)/original*100)+"% off";
+    el.append(old,discount);
+  }
+  return el;
+}
 function catalogueProducts(records) {
   return records
       .filter(item => item && typeof item === "object" && item.active !== false)
