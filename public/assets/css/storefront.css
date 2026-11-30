@@ -1113,7 +1113,7 @@ body.dark .mc-footer{background:#080808;border-top-color:#29231b}
  border:1px solid #d6cbb9;border-radius:999px;
  background:#faf9f6;color:#51473a;
  padding:9px 14px;min-height:44px;min-width:44px;
- font:600 12px/1.2 inherit;cursor:pointer;
+ font:600 12px/1.2 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;cursor:pointer;
 }
 #shop .rack-chip[aria-pressed="true"] {
  background:#2b2724;border-color:#2b2724;color:#e8d3a8;
@@ -1238,7 +1238,7 @@ body.dark .mc-footer{background:#080808;border-top-color:#29231b}
 #products .rack-clear {
  align-self:flex-start;min-height:44px;border:1px solid #2b2724;border-radius:999px;
  color:#2b2724;background:transparent;padding:10px 18px;
- font:600 12px/1.2 inherit;cursor:pointer;
+ font:600 12px/1.2 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;cursor:pointer;
 }
 #products .empty{margin:0;color:#6b6560;font-size:14px;}
 /* Reuse the same price DOM in Recently viewed, related products and the bag. */
@@ -1251,7 +1251,7 @@ body.dark .mc-footer{background:#080808;border-top-color:#29231b}
 #recentProducts .pinfo {display:flex;flex-direction:column;flex:1 1 auto;}
 #recentProducts .pinfo .aerlon-price {margin-top:8px;}
 #recentProducts .pinfo .add {
- align-self:flex-start;width:auto;min-height:36px;
+ align-self:flex-start;width:auto;min-height:44px;
  border:1px solid #141414;border-radius:999px;
  background:transparent;color:#141414;
  padding:8px 16px;letter-spacing:.12em;font-weight:650;
