@@ -1,0 +1,25 @@
+name: AERLON tracking release gate
+on:
+  pull_request:
+    paths:
+      - 'public/**'
+      - 'services/store/**'
+      - 'scripts/**'
+      - '.github/workflows/tracking-browser-qa.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tracking:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run check
+      - run: npm install --no-save --package-lock=false --ignore-scripts playwright
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/qa-tracking-browser.js
