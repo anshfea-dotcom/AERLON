@@ -1,7 +1,7 @@
 "use strict";
 /* Temporary staging-only Bento layout browser check; never contacts the live store. */
 const fs=require("node:fs"),path=require("node:path"),http=require("node:http"),assert=require("node:assert/strict");
-const {chromium}=require("playwright");
+const {chromium,firefox,webkit}=require("playwright");
 const root=path.resolve(__dirname,"../public");
 const types={".html":"text/html",".css":"text/css",".js":"application/javascript",".png":"image/png",".json":"application/json",".svg":"image/svg+xml"};
 const all=Array.from({length:13},(_,i)=>({
@@ -114,6 +114,39 @@ async function audit(page,n,width){
    await audit(page,13,w);
    await context.close();
   }
-  console.log("PASS staging Chromium Bento matrix: all widths, counts, category filters, sorts, empty state and rotation");
+  // Slow product image delivery must not shift tile geometry.
+  for(const width of [390,1280]){
+   const context=await browser.newContext({viewport:{width,height:840},reducedMotion:"reduce"});
+   const page=await context.newPage();
+   await page.route("**/favicon.png",async route=>{await new Promise(r=>setTimeout(r,600));await route.continue();});
+   await page.addInitScript(()=>sessionStorage.setItem("aerlon-puzzle-entry-v1","1"));
+   await page.goto(base,{waitUntil:"domcontentloaded"});
+   await page.waitForFunction(()=>document.querySelectorAll("#products .card").length===13);
+   const boxes=()=>page.locator("#products .card").evaluateAll(cards=>cards.map(t=>{const r=t.getBoundingClientRect();return [r.top,r.left,r.width,r.height]}));
+   const before=await boxes();
+   await page.waitForFunction(()=>[...document.querySelectorAll("#products img")].every(img=>img.complete));
+   const after=await boxes();
+   assert.ok(before.every((b,i)=>b.every((n,j)=>Math.abs(n-after[i][j])<=2)),"Layout shift on delayed image load at "+width);
+   await audit(page,13,width);
+   console.log("PASS slow image load "+width+"px");
+   await context.close();
+  }
+  // Cross-engine smoke: Firefox and WebKit cover browser-specific grid/flex behavior.
+  for(const [name,engine] of [["Firefox",firefox],["WebKit",webkit]]){
+   const alternate=await engine.launch({headless:true});
+   try{
+    for(const width of [390,1280]){
+     const ctx=await alternate.newContext({viewport:{width,height:840},reducedMotion:"reduce"});
+     const pg=await ctx.newPage();
+     await pg.addInitScript(()=>sessionStorage.setItem("aerlon-puzzle-entry-v1","1"));
+     await pg.goto(base,{waitUntil:"domcontentloaded"});
+     await pg.waitForFunction(()=>document.querySelectorAll("#products .card").length===13);
+     await audit(pg,13,width);
+     console.log("PASS "+name+" "+width+"px");
+     await ctx.close();
+    }
+   }finally{await alternate.close();}
+  }
+  console.log("PASS staging cross-engine Bento matrix: all widths, counts, filters, sorts, empty state, rotation, slow images, Firefox and WebKit");
  }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e.stack||e);process.exitCode=1;});
