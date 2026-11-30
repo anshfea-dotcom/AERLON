@@ -160,76 +160,141 @@ async function init(){
   }
 
 }
+// RACK cards reuse the legacy .card, .pic, .pinfo, pricing and wishlist hooks.
+function rackCategoryOrder(label){
+  const name=String(label||"").toLowerCase();
+  if(/hoodie/.test(name))return 0;
+  if(/shirt/.test(name))return 1;
+  if(/kurti/.test(name))return 2;
+  return 3;
+}
+function rackBackdrop(p,img,pic){
+  const candidate=p.imageBackgroundColor||p.backgroundColor||p.imageBackdrop||p.photoBackground;
+  if(typeof candidate==="string" && /^#[0-9a-f]{3,8}$/i.test(candidate)) {
+    pic.style.backgroundColor=candidate;return;
+  }
+  // A cross-origin or tainted canvas is never read: safe neutral fallback remains.
+  img.addEventListener("load",()=>{
+    try{
+      if(!img.naturalWidth||!img.naturalHeight)return;
+      const canvas=document.createElement("canvas");canvas.width=1;canvas.height=1;
+      const ctx=canvas.getContext("2d",{willReadFrequently:true});if(!ctx)return;
+      ctx.drawImage(img,0,0,1,1,0,0,1,1);
+      const rgba=ctx.getImageData(0,0,1,1).data;
+      if(rgba[3]>230)pic.style.backgroundColor="rgb("+rgba[0]+","+rgba[1]+","+rgba[2]+")";
+    }catch(_ignored){/* cross-origin images keep the neutral fallback */}
+  },{once:true});
+}
+function rackProductCard(p,index,feature=false){
+  const card=document.createElement("article");
+  card.className="card product-card-clickable"+(feature?" rack-feature":"");
+  card.tabIndex=0;card.setAttribute("role","button");
+  card.setAttribute("aria-label","Open "+p.name+" product details");
+  card.addEventListener("click",event=>{if(!event.target.closest("button,a"))openProduct(p.id)});
+  card.addEventListener("keydown",event=>{
+    if(event.target===card&&(event.key==="Enter"||event.key===" ")){event.preventDefault();openProduct(p.id)}
+  });
+  const pic=document.createElement("div");pic.className="pic rack-media";
+  const img=document.createElement("img");
+  img.src=productImages(p)[0]||p.image||"";
+  img.alt=p.name||"AERLON product";img.width=800;img.height=1000;
+  img.loading=index<4?"eager":"lazy";img.decoding="async";
+  img.onerror=()=>{img.style.display="none";pic.classList.add("image-unavailable")};
+  rackBackdrop(p,img,pic);pic.append(img,productHeart(p));
+  const label=productOfferLabel(p);
+  if(label){const offer=document.createElement("span");offer.className="product-offer-badge";offer.textContent=label;offer.setAttribute("aria-label","Offer: "+label);pic.append(offer)}
+  const info=document.createElement("div");info.className="pinfo rack-caption";
+  if(feature){const eyebrow=document.createElement("span");eyebrow.className="bento-eyebrow rack-eyebrow";eyebrow.textContent="PICK OF THE WEEK";info.append(eyebrow)}
+  const name=document.createElement("h3");name.textContent=p.name||"Product";
+  const price=makePriceElement(p,"price product-card-price "+(feature?"aerlon-price--lg":"aerlon-price--sm"));
+  info.append(name,price);card.append(pic,info);return card;
+}
+function rackSection(name,items,number,firstIndex){
+  const section=document.createElement("section");section.className="rack-section";
+  section.dataset.rackCategory=name;
+  const heading=document.createElement("div");heading.className="rack-heading";
+  const numeral=document.createElement("span");numeral.className="rack-number";numeral.textContent=String(number).padStart(2,"0");
+  const title=document.createElement("h3");title.textContent=name;
+  const count=document.createElement("span");count.className="rack-count";count.textContent=items.length+" piece"+(items.length===1?"":"s");
+  heading.append(numeral,title,count);
+  const rail=document.createElement("div");rail.className="rack-rail";rail.setAttribute("aria-hidden","true");
+  const grid=document.createElement("div");grid.className="rack-grid";
+  items.forEach((p,i)=>{
+    const holder=document.createElement("div");holder.className="rack-item";
+    holder.append(rackProductCard(p,firstIndex+i));grid.append(holder);
+  });
+  section.append(heading,rail,grid);return section;
+}
 function renderProducts(){
-  const root=$("#products");
-  const tools=document.querySelector("#shop .tools");
+  const root=$("#products"),tools=document.querySelector("#shop .tools");
+  const chips=document.getElementById("rackCategoryChips");
   if(activeCollection==="sneakers"){
-    if(tools)tools.style.display="none";
+    if(tools)tools.style.display="none";if(chips)chips.hidden=true;
     root.innerHTML='<section class="sneaker-coming-simple" aria-label="Sneakers coming soon"><span class="sneaker-coming-mark">A.</span><p class="sneaker-coming-label">THE NEXT DROP</p><h3> sneakers <span>coming soon.</span></h3><p>We’re working on something fresh. Stay tuned.</p></section>';
     return;
   }
-  if(tools)tools.style.display="";
-  const q=($("#aerlonHeaderSearchInput")?.value||"").toLowerCase();
-  const categorySelect=$("#category");
+  if(tools)tools.style.display="";if(chips)chips.hidden=false;
+  const q=($("#aerlonHeaderSearchInput")?.value||"").toLowerCase().trim();
+  const categorySelect=$("#category"),sortSelect=$("#sort");
   const previousCategory=categorySelect?.value||"All categories";
-  if(categorySelect){const categories=[...new Set(products.filter(p=>!isPreviewOnlyProduct(p)&&!p.isColorVariantChild).map(p=>String(p.category||"New Arrivals").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));categorySelect.replaceChildren(new Option('All Categories','All categories'));categories.forEach(category=>categorySelect.add(new Option(category,category)));if([...categorySelect.options].some(o=>o.value.toLowerCase()===previousCategory.toLowerCase()))categorySelect.value=[...categorySelect.options].find(o=>o.value.toLowerCase()===previousCategory.toLowerCase()).value;else categorySelect.value='All categories';}
-  const cat=categorySelect?.value||"All categories";
-  const sort=$("#sort")?.value||"featured";
-  // Never show demo/preview-only products in the customer-facing catalog.
-  let list=products.filter(p=>!isPreviewOnlyProduct(p)
-    &&!p.isColorVariantChild
-    &&collectionMatches(p,activeCollection)
+  const allCatalog=products.filter(p=>!isPreviewOnlyProduct(p)&&!p.isColorVariantChild);
+  const categories=[...new Set(allCatalog.map(p=>String(p.category||"New Arrivals").trim()).filter(Boolean))].sort((a,b)=>rackCategoryOrder(a)-rackCategoryOrder(b)||a.localeCompare(b));
+  if(categorySelect){
+    categorySelect.replaceChildren(new Option("All Categories","All categories"));
+    categories.forEach(name=>categorySelect.add(new Option(name,name)));
+    const previous=[...categorySelect.options].find(o=>o.value.toLowerCase()===previousCategory.toLowerCase());
+    categorySelect.value=previous?previous.value:"All categories";
+  }
+  const cat=categorySelect?.value||"All categories",sort=sortSelect?.value||"featured";
+  if(chips){
+    chips.replaceChildren();
+    [["All","All categories"],...categories.map(name=>[name,name])].forEach(([label,value])=>{
+      const button=document.createElement("button");button.type="button";button.className="rack-chip";
+      button.textContent=label;button.dataset.category=value;
+      button.setAttribute("aria-pressed",String(cat.toLowerCase()===value.toLowerCase()));
+      button.addEventListener("click",()=>{
+        if(categorySelect){categorySelect.value=value;categorySelect.dispatchEvent(new Event("change",{bubbles:true}))}
+      });
+      chips.append(button);
+    });
+  }
+  let list=allCatalog.filter(p=>collectionMatches(p,activeCollection)
     &&String(p.name||"").toLowerCase().includes(q)
     &&(cat.toLowerCase()==="all categories"||String(p.category||"New Arrivals").trim().toLowerCase()===cat.trim().toLowerCase()));
   if(sort==="low")list.sort((a,b)=>effectivePrice(a)-effectivePrice(b));
   if(sort==="high")list.sort((a,b)=>effectivePrice(b)-effectivePrice(a));
   root.replaceChildren();
-  if(!list.length){root.innerHTML='<p class="empty">No products found. Try another search.</p>';return;}
-  const cards=[];
-  list.forEach((p, index)=>{
-    const card=document.createElement("article");
-    card.className="card product-card-clickable";
-    card.tabIndex=0;
-    card.setAttribute("role","button");
-    card.setAttribute("aria-label",`Open ${p.name} product details`);
-    card.addEventListener("click",event=>{if(!event.target.closest("button,a"))openProduct(p.id)});
-    card.addEventListener("keydown",event=>{
-      if(event.target===card&&(event.key==="Enter"||event.key===" ")){event.preventDefault();openProduct(p.id);}
+  if(!list.length){
+    const message=document.createElement("p");message.className="empty";message.textContent="No products found. Try another category or search.";
+    const clear=document.createElement("button");clear.type="button";clear.className="rack-clear";clear.textContent="Clear filters";
+    clear.addEventListener("click",()=>{
+      if(categorySelect)categorySelect.value="All categories";
+      if(sortSelect)sortSelect.value="featured";
+      const search=$("#aerlonHeaderSearchInput");if(search)search.value="";
+      renderProducts();
     });
-    const pic=document.createElement("div");pic.className="pic";
-    const img=document.createElement("img");img.src=(productImages(p)[0]||p.image||"");img.alt=p.name||"AERLON product";img.loading="lazy";img.width=800;img.height=1000;img.onerror=()=>{img.style.display="none";pic.classList.add("image-unavailable");};
-    pic.append(img,productHeart(p));
-    const info=document.createElement("div");info.className="pinfo";
-    const h=document.createElement("h3");h.textContent=p.name||"Product";
-    const price=makePriceElement(p,"price product-card-price");
-    if (index % 6 === 0 && list.length - index >= 6) {
-      const eyebrow = document.createElement("span");
-      eyebrow.className = "bento-eyebrow";
-      eyebrow.textContent = index === 0 ? "Pick of the week" : String(p.category || "New Arrivals").trim();
-      info.append(eyebrow);
-    }
-    info.append(h,price);
-    const offerLabel=productOfferLabel(p);
-    if(offerLabel){const offer=document.createElement("span");offer.className="product-offer-badge";offer.textContent=offerLabel;offer.setAttribute("aria-label","Offer: "+offerLabel);pic.append(offer);}
-    card.append(pic,info);cards.push(card);
-  });
-  // Six products form one self-contained, row-span-free Bento set.
-  // Incomplete sets stay in the original order as equal cards.
-  for (let start=0; start<cards.length; start+=6) {
-    const chunk=cards.slice(start,start+6);
-    const set=document.createElement("div");
-    set.className=chunk.length===6?"bento-group":"bento-simple";
-    if (chunk.length===6) {
-      chunk[0].classList.add("bento-feature");
-      chunk[3].classList.add("bento-tall");
-      const ending=document.createElement("div");ending.className="bento-ending";
-      const stack=document.createElement("div");stack.className="bento-stack";
-      stack.append(chunk[4],chunk[5]);
-      ending.append(chunk[3],stack);
-      set.append(chunk[0],chunk[1],chunk[2],ending);
-    } else set.append(...chunk);
-    root.append(set);
+    root.append(message,clear);return;
   }
+  const resultsMode=!!q||sort!=="featured";
+  const allCategories=cat.toLowerCase()==="all categories";
+  let position=0;
+  if(!resultsMode&&allCategories){
+    const featured=list[0],card=rackProductCard(featured,position++,true);
+    root.append(card);
+    list=list.slice(1);
+  }
+  if(!list.length)return;
+  if(resultsMode){root.append(rackSection("Results",list,1,position));return;}
+  const groups=new Map();
+  list.forEach(p=>{
+    const group=String(p.category||"New Arrivals").trim()||"New Arrivals";
+    if(!groups.has(group))groups.set(group,[]);
+    groups.get(group).push(p);
+  });
+  const keys=[...groups.keys()].sort((a,b)=>rackCategoryOrder(a)-rackCategoryOrder(b)||categories.indexOf(a)-categories.indexOf(b));
+  keys.forEach((name,i)=>{
+    const items=groups.get(name);root.append(rackSection(name,items,i+1,position));position+=items.length;
+  });
 }
 function isPreviewOnlyProduct(p){
   if(!p||typeof p!=="object")return true;
@@ -348,7 +413,7 @@ $("#couponInput").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDe
 function cartKey(item){return [item.id,item.color||'',item.size||''].join('::')}
 function add(id,color='',size=''){const key=cartKey({id,color,size});const i=cart.find(x=>cartKey(x)===key);if(i&&i.quantity>=10){toast('Maximum 10 units per product variant.');return}clearAppliedCoupon();if(i)i.quantity++;else cart.push({id,color,size,quantity:1});renderCart();toast("Added to your bag")}
 function change(key,d){const i=cart.find(x=>cartKey(x)===key);if(!i)return;if(d>0&&i.quantity>=10){toast('Maximum 10 units per product variant.');return}clearAppliedCoupon();i.quantity+=d;if(i.quantity<1)cart=cart.filter(x=>cartKey(x)!==key);renderCart()}
-function renderCart(){const itemCount=cart.reduce((n,i)=>n+i.quantity,0);$("#count").textContent=itemCount;$("#bagBtn").setAttribute("aria-label",`Open shopping bag, ${itemCount} item${itemCount===1?"":"s"}`);const root=$("#cartItems");root.replaceChildren();if(!cart.length){const p=document.createElement("p");p.className="muted";p.textContent="Your bag is empty. Explore the collection.";root.append(p)}cart.forEach(i=>{const p=products.find(x=>x.id===i.id);if(!p)return;const key=cartKey(i),row=document.createElement("div");row.className="cartrow";const img=document.createElement("img");img.src=p.image;img.alt=p.name;const details=document.createElement("div"),title=document.createElement("strong");title.textContent=p.name;const price=document.createElement("p");price.textContent=money(effectivePrice(p)*i.quantity);const variant=document.createElement("p");variant.className="muted";variant.textContent=[i.color,i.size].filter(Boolean).join(" · ");const qty=document.createElement("div");qty.className="qty";const minus=document.createElement("button");minus.textContent="−";minus.onclick=()=>change(key,-1);const num=document.createElement("span");num.textContent=i.quantity;const plus=document.createElement("button");plus.textContent="+";plus.onclick=()=>change(key,1);const remove=document.createElement("button");remove.className="remove";remove.textContent="Remove";remove.onclick=()=>{clearAppliedCoupon();cart=cart.filter(x=>cartKey(x)!==key);renderCart()};qty.append(minus,num,plus);details.append(title,variant,price,qty,remove);row.append(img,details);root.append(row)});$("#subtotal").textContent=money(total())}
+function renderCart(){const itemCount=cart.reduce((n,i)=>n+i.quantity,0);$("#count").textContent=itemCount;$("#bagBtn").setAttribute("aria-label",`Open shopping bag, ${itemCount} item${itemCount===1?"":"s"}`);const root=$("#cartItems");root.replaceChildren();if(!cart.length){const p=document.createElement("p");p.className="muted";p.textContent="Your bag is empty. Explore the collection.";root.append(p)}cart.forEach(i=>{const p=products.find(x=>x.id===i.id);if(!p)return;const key=cartKey(i),row=document.createElement("div");row.className="cartrow";const img=document.createElement("img");img.src=p.image;img.alt=p.name;const details=document.createElement("div"),title=document.createElement("strong");title.textContent=p.name;const price=makePriceElement(p,"price aerlon-price--md",i.quantity);const variant=document.createElement("p");variant.className="muted";variant.textContent=[i.color,i.size].filter(Boolean).join(" · ");const qty=document.createElement("div");qty.className="qty";const minus=document.createElement("button");minus.textContent="−";minus.onclick=()=>change(key,-1);const num=document.createElement("span");num.textContent=i.quantity;const plus=document.createElement("button");plus.textContent="+";plus.onclick=()=>change(key,1);const remove=document.createElement("button");remove.className="remove";remove.textContent="Remove";remove.onclick=()=>{clearAppliedCoupon();cart=cart.filter(x=>cartKey(x)!==key);renderCart()};qty.append(minus,num,plus);details.append(title,variant,price,qty,remove);row.append(img,details);root.append(row)});$("#subtotal").textContent=money(total())}
 function total(){return cart.reduce((s,i)=>s+effectivePrice(products.find(p=>p.id===i.id)||{})*i.quantity,0)}
 function showBag(show){$("#drawer").classList.toggle("show",show);$("#shade").classList.toggle("show",show)}
 function showCheckout(show){if(show){refreshCheckoutMethods();renderCheckoutItems();updateCheckoutSummary()}$("#checkout").classList.toggle("show",show)}
@@ -381,7 +446,7 @@ function renderCheckoutItems(){
       warning.append(note,fix);copy.append(warning);
     }
     const price=document.createElement('strong');price.className='checkout-line-price';
-    price.textContent=money(effectivePrice(p)*quantity);
+    price.append(makePriceElement(p,'price aerlon-price--md',quantity));
     row.append(img,copy,price);root.append(row);
   }
   if(!count){
@@ -472,7 +537,7 @@ window.addEventListener('pageshow', event => {
   }
 });
 function rememberProduct(id){let a=safeRead(STORE.recent,[]).filter(x=>String(x)!==String(id));a.unshift(id);safeWrite(STORE.recent,a.slice(0,8));renderRecent()}
-function renderMiniGrid(rootId,items){const root=byId(rootId);if(!root)return;root.replaceChildren();if(!items.length){root.innerHTML='<p class="muted">Nothing to show yet.</p>';return}items.forEach(p=>{const card=document.createElement('article');card.className='card';const pic=document.createElement('div');pic.className='pic';const img=document.createElement('img');img.src=(productImages(p)[0]||'');img.alt=p.name;img.loading='lazy';pic.append(img);pic.onclick=()=>openProduct(p.id);const info=document.createElement('div');info.className='pinfo';const h=document.createElement('h3');h.textContent=p.name;const price=makePriceElement(p,"price");const row=document.createElement('div');row.style.display='flex';row.style.gap='8px';const view=document.createElement('button');view.className='add';view.textContent='VIEW';view.onclick=()=>openProduct(p.id);pic.append(productHeart(p));row.append(view);info.append(h,price,row);card.append(pic,info);root.append(card)})}
+function renderMiniGrid(rootId,items){const root=byId(rootId);if(!root)return;root.replaceChildren();if(!items.length){root.innerHTML='<p class="muted">Nothing to show yet.</p>';return}items.forEach(p=>{const card=document.createElement('article');card.className='card';const pic=document.createElement('div');pic.className='pic';const img=document.createElement('img');img.src=(productImages(p)[0]||'');img.alt=p.name;img.loading='lazy';pic.append(img);pic.onclick=()=>openProduct(p.id);const info=document.createElement('div');info.className='pinfo';const h=document.createElement('h3');h.textContent=p.name;const price=makePriceElement(p,"price aerlon-price--sm");const row=document.createElement('div');row.style.display='flex';row.style.gap='8px';const view=document.createElement('button');view.className='add';view.textContent='VIEW';view.onclick=()=>openProduct(p.id);pic.append(productHeart(p));row.append(view);info.append(h,price,row);card.append(pic,info);root.append(card)})}
 function renderWish(){
 const w=safeRead(STORE.wish,[]),items=w.map(id=>products.find(p=>String(p.id)===String(id))).filter(Boolean);
 const menuCount=byId('menuWishCount');if(menuCount)menuCount.textContent=String(items.length);
@@ -504,7 +569,7 @@ function renderRelatedProducts(product){
   related.forEach(p=>{
     const card=document.createElement('article');card.className='card related-product-card';card.tabIndex=0;card.setAttribute('role','button');card.setAttribute('aria-label','View '+(p.name||'product'));card.addEventListener('click',()=>openProduct(p.id));card.addEventListener('keydown',e=>{if(e.target===card&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openProduct(p.id)}});
     const pic=document.createElement('div');pic.className='pic';const img=document.createElement('img');img.src=productImages(p)[0]||'';img.alt=p.name||'Related product';img.loading='lazy';pic.append(img,productHeart(p));
-    const info=document.createElement('div');info.className='pinfo';const name=document.createElement('h3');name.textContent=p.name||'AERLON product';const price=makePriceElement(p,'price');info.append(name,price);card.append(pic,info);root.append(card);
+    const info=document.createElement('div');info.className='pinfo';const name=document.createElement('h3');name.textContent=p.name||'AERLON product';const price=makePriceElement(p,'price aerlon-price--sm');info.append(name,price);card.append(pic,info);root.append(card);
   });section.hidden=false;
   const prev=byId('relatedPrev'),next=byId('relatedNext');if(prev&&!prev.dataset.bound){prev.dataset.bound='1';prev.addEventListener('click',()=>root.scrollBy({left:-root.clientWidth*.8,behavior:'smooth'}))}if(next&&!next.dataset.bound){next.dataset.bound='1';next.addEventListener('click',()=>root.scrollBy({left:root.clientWidth*.8,behavior:'smooth'}))}
 }
@@ -541,7 +606,7 @@ function openProduct(id){const p=products.find(x=>String(x.id)===String(id));if(
   if(!sizes.length){const msg=document.createElement('p');msg.className='muted';msg.textContent='No sizes are configured for this colour.';sizeOptions.append(msg);return}
   sizes.forEach(size=>{const button=document.createElement('button');button.type='button';button.className='size-option';button.textContent=size;button.setAttribute('aria-pressed','false');button.onclick=()=>{sizeOptions.querySelectorAll('.size-option').forEach(x=>x.setAttribute('aria-pressed','false'));button.setAttribute('aria-pressed','true');byId('detailSize').value=size;byId('detailSizeWarning').hidden=true;sizeOptions.classList.remove('needs-size-selection');byId('detailAdd').disabled=false;byId('detailBuyNow').disabled=false};sizeOptions.append(button)});
 }
-byId('detailTitle').textContent=p.name;byId('detailCategory').textContent=p.category||'AERLON';const detailPrice=byId('detailPrice');detailPrice.replaceChildren(makePriceElement(p,'price detail-price-display'));const detailOffer=byId('detailOffer');detailOffer.textContent=productOfferLabel(p);detailOffer.hidden=!detailOffer.textContent;byId('detailDescription').textContent=p.description||p.shortDescription||'A considered everyday essential. Check product details and sizing before ordering.';let activeColorProduct=p;let imgs=productImages(p);let activeImageIndex=0;const detailImage=byId('detailImage'),detailHero=detailImage.closest('.detailhero');function showProductImage(index){if(!imgs.length){detailImage.removeAttribute('src');byId('detailThumbs').replaceChildren();return}activeImageIndex=((index%imgs.length)+imgs.length)%imgs.length;if(detailHero)detailHero.dataset.imageIndex=String(activeImageIndex);detailImage.style.opacity='.35';aerlonSetGalleryImage(detailImage,imgs[activeImageIndex]);detailImage.alt=(p.name||'Product')+' image '+(activeImageIndex+1)+' of '+imgs.length;const dots=byId('detailThumbs');dots.querySelectorAll('button').forEach((dot,i)=>{dot.classList.toggle('active',i===activeImageIndex);dot.setAttribute('aria-current',String(i===activeImageIndex));dot.setAttribute('aria-label','Show image '+(i+1)+' of '+imgs.length)});const counter=byId('detailImageCounter');if(counter)counter.textContent=imgs.length>1?`${activeImageIndex+1} / ${imgs.length}`:''}detailImage.onerror=()=>{detailImage.style.visibility='hidden';};detailImage.onload=()=>{detailImage.style.visibility='visible';detailImage.style.opacity='1'};detailImage.style.visibility='visible';const dotsRoot=byId('detailThumbs');function renderColorGallery(){imgs=productImages(activeColorProduct);activeImageIndex=0;aerlonPreloadImages(imgs);dotsRoot.replaceChildren();imgs.forEach((src,i)=>{const b=document.createElement('button');b.type='button';b.className='slider-dot';b.setAttribute('aria-label','Show image '+(i+1)+' of '+imgs.length);b.onclick=()=>showProductImage(i);dotsRoot.append(b)});showProductImage(0);const counter=byId('detailImageCounter');if(counter)counter.textContent=imgs.length>1?`1 / ${imgs.length}`:'';}renderColorGallery();if(detailHero&&!detailHero.dataset.sliderBound){detailHero.dataset.sliderBound='true';let touchStartX=0,touchStartY=0;detailHero.addEventListener('touchstart',e=>{const t=e.changedTouches[0];touchStartX=t.clientX;touchStartY=t.clientY},{passive:true});detailHero.addEventListener('touchend',e=>{const liveImages=selectedColorProduct?productImages(selectedColorProduct):[];if(!liveImages.length)return;const t=e.changedTouches[0],dx=t.clientX-touchStartX,dy=t.clientY-touchStartY;if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy)){const current=Number(detailHero.dataset.imageIndex||0);const next=dx<0?current+1:current-1;detailHero.dataset.imageIndex=String(((next%liveImages.length)+liveImages.length)%liveImages.length);if(selectedProduct){const image=byId('detailImage');aerlonSetGalleryImage(image,liveImages[((next%liveImages.length)+liveImages.length)%liveImages.length]);image.alt=(selectedProduct.name||'Product')+' image '+((((next%liveImages.length)+liveImages.length)%liveImages.length)+1)+' of '+liveImages.length;byId('detailThumbs').querySelectorAll('button').forEach((dot,i)=>{dot.classList.toggle('active',i===(((next%liveImages.length)+liveImages.length)%liveImages.length));dot.setAttribute('aria-current',String(i===(((next%liveImages.length)+liveImages.length)%liveImages.length)))});const counter=byId('detailImageCounter');if(counter)counter.textContent=liveImages.length>1?`${(((next%liveImages.length)+liveImages.length)%liveImages.length)+1} / ${liveImages.length}`:''}}},{passive:true});detailHero.addEventListener('keydown',e=>{if(!selectedProduct||!['ArrowRight','ArrowLeft'].includes(e.key))return;e.preventDefault();const live=productImages(selectedColorProduct||selectedProduct);if(!live.length)return;const current=Number(detailHero.dataset.imageIndex||0),next=e.key==='ArrowRight'?current+1:current-1,idx=((next%live.length)+live.length)%live.length;detailHero.dataset.imageIndex=String(idx);aerlonSetGalleryImage(byId('detailImage'),live[idx]);byId('detailImage').alt=(selectedProduct.name||'Product')+' image '+(idx+1)+' of '+live.length;byId('detailThumbs').querySelectorAll('button').forEach((dot,i)=>{dot.classList.toggle('active',i===idx);dot.setAttribute('aria-current',String(i===idx))});const counter=byId('detailImageCounter');if(counter)counter.textContent=live.length>1?`${idx+1} / ${live.length}`:''});detailHero.tabIndex=0;detailHero.setAttribute('aria-label','Product image carousel. Swipe or use left and right arrow keys to change images.')}const sliderCounter=byId('detailImageCounter');if(sliderCounter)sliderCounter.textContent=imgs.length>1?`1 / ${imgs.length}`:'';swatches.replaceChildren();let initialColorSet=false;colors.forEach((name,i)=>{const match=palette.find(x=>x[0].toLowerCase()===String(name).toLowerCase()),hex=match?match[1]:'#b8b0a5',b=document.createElement('button');b.type='button';b.className='colour-swatch';b.style.backgroundColor=hex;b.style.setProperty('--swatch-check',hex.toLowerCase()==='#ffffff'?'#171717':'#fff');b.setAttribute('aria-label','Select colour '+name);b.title=name;b.setAttribute('aria-pressed','false');const linkedId=p.colorVariants&&p.colorVariants[name]?String(p.colorVariants[name]):'';const linkedProduct=linkedId?products.find(x=>String(x.id)===linkedId):null;const familyKey=x=>[String(x?.category||'').trim().toLowerCase(),String(x?.productType||x?.category||'').trim().toLowerCase()].join('::');const validLinkedProduct=!linkedId||(linkedProduct&&familyKey(linkedProduct)===familyKey(p));if(linkedId&&!validLinkedProduct){b.disabled=true;b.title=name+' — linked product is unavailable or belongs to another product type';b.setAttribute('aria-label',name+' unavailable');}b.onclick=()=>{if(b.disabled)return;swatches.querySelectorAll('.colour-swatch').forEach(x=>x.setAttribute('aria-pressed','false'));b.setAttribute('aria-pressed','true');byId('detailColour').value=name;const linkedId=p.colorVariants&&p.colorVariants[name]?String(p.colorVariants[name]):'';activeColorProduct=linkedId&&validLinkedProduct?linkedProduct:p;selectedColorProduct=activeColorProduct;renderColorGallery();const activePrice=byId('detailPrice');activePrice.replaceChildren(makePriceElement(activeColorProduct,'price detail-price-display'));const activeOffer=byId('detailOffer');activeOffer.textContent=productOfferLabel(activeColorProduct);activeOffer.hidden=!activeOffer.textContent;renderSizes(name)};swatches.append(b);if(!b.disabled&&!initialColorSet){initialColorSet=true;b.click()}});byId('detailWish').textContent=isWished(id)?'♥ WISHLISTED':'♡ WISHLIST';const rr=byId('reviewList');rr.textContent='Loading customer reviews…';openModal('productModal');if(byId('sizeGuidePanel'))byId('sizeGuidePanel').hidden=true;if(byId('sizeGuideToggle'))byId('sizeGuideToggle').textContent='SIZE GUIDE';if(byId('deliveryDropdown'))byId('deliveryDropdown').open=false;if(byId('deliveryPin'))byId('deliveryPin').value='';if(byId('deliveryEstimate'))byId('deliveryEstimate').textContent='Estimated delivery is confirmed after address and courier serviceability checks.';renderRelatedProducts(p);resetInteractiveRating();loadProductReviews(p.id)}
+byId('detailTitle').textContent=p.name;byId('detailCategory').textContent=p.category||'AERLON';const detailPrice=byId('detailPrice');detailPrice.replaceChildren(makePriceElement(p,'price detail-price-display aerlon-price--lg'));const detailOffer=byId('detailOffer');detailOffer.textContent=productOfferLabel(p);detailOffer.hidden=!detailOffer.textContent;byId('detailDescription').textContent=p.description||p.shortDescription||'A considered everyday essential. Check product details and sizing before ordering.';let activeColorProduct=p;let imgs=productImages(p);let activeImageIndex=0;const detailImage=byId('detailImage'),detailHero=detailImage.closest('.detailhero');function showProductImage(index){if(!imgs.length){detailImage.removeAttribute('src');byId('detailThumbs').replaceChildren();return}activeImageIndex=((index%imgs.length)+imgs.length)%imgs.length;if(detailHero)detailHero.dataset.imageIndex=String(activeImageIndex);detailImage.style.opacity='.35';aerlonSetGalleryImage(detailImage,imgs[activeImageIndex]);detailImage.alt=(p.name||'Product')+' image '+(activeImageIndex+1)+' of '+imgs.length;const dots=byId('detailThumbs');dots.querySelectorAll('button').forEach((dot,i)=>{dot.classList.toggle('active',i===activeImageIndex);dot.setAttribute('aria-current',String(i===activeImageIndex));dot.setAttribute('aria-label','Show image '+(i+1)+' of '+imgs.length)});const counter=byId('detailImageCounter');if(counter)counter.textContent=imgs.length>1?`${activeImageIndex+1} / ${imgs.length}`:''}detailImage.onerror=()=>{detailImage.style.visibility='hidden';};detailImage.onload=()=>{detailImage.style.visibility='visible';detailImage.style.opacity='1'};detailImage.style.visibility='visible';const dotsRoot=byId('detailThumbs');function renderColorGallery(){imgs=productImages(activeColorProduct);activeImageIndex=0;aerlonPreloadImages(imgs);dotsRoot.replaceChildren();imgs.forEach((src,i)=>{const b=document.createElement('button');b.type='button';b.className='slider-dot';b.setAttribute('aria-label','Show image '+(i+1)+' of '+imgs.length);b.onclick=()=>showProductImage(i);dotsRoot.append(b)});showProductImage(0);const counter=byId('detailImageCounter');if(counter)counter.textContent=imgs.length>1?`1 / ${imgs.length}`:'';}renderColorGallery();if(detailHero&&!detailHero.dataset.sliderBound){detailHero.dataset.sliderBound='true';let touchStartX=0,touchStartY=0;detailHero.addEventListener('touchstart',e=>{const t=e.changedTouches[0];touchStartX=t.clientX;touchStartY=t.clientY},{passive:true});detailHero.addEventListener('touchend',e=>{const liveImages=selectedColorProduct?productImages(selectedColorProduct):[];if(!liveImages.length)return;const t=e.changedTouches[0],dx=t.clientX-touchStartX,dy=t.clientY-touchStartY;if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy)){const current=Number(detailHero.dataset.imageIndex||0);const next=dx<0?current+1:current-1;detailHero.dataset.imageIndex=String(((next%liveImages.length)+liveImages.length)%liveImages.length);if(selectedProduct){const image=byId('detailImage');aerlonSetGalleryImage(image,liveImages[((next%liveImages.length)+liveImages.length)%liveImages.length]);image.alt=(selectedProduct.name||'Product')+' image '+((((next%liveImages.length)+liveImages.length)%liveImages.length)+1)+' of '+liveImages.length;byId('detailThumbs').querySelectorAll('button').forEach((dot,i)=>{dot.classList.toggle('active',i===(((next%liveImages.length)+liveImages.length)%liveImages.length));dot.setAttribute('aria-current',String(i===(((next%liveImages.length)+liveImages.length)%liveImages.length)))});const counter=byId('detailImageCounter');if(counter)counter.textContent=liveImages.length>1?`${(((next%liveImages.length)+liveImages.length)%liveImages.length)+1} / ${liveImages.length}`:''}}},{passive:true});detailHero.addEventListener('keydown',e=>{if(!selectedProduct||!['ArrowRight','ArrowLeft'].includes(e.key))return;e.preventDefault();const live=productImages(selectedColorProduct||selectedProduct);if(!live.length)return;const current=Number(detailHero.dataset.imageIndex||0),next=e.key==='ArrowRight'?current+1:current-1,idx=((next%live.length)+live.length)%live.length;detailHero.dataset.imageIndex=String(idx);aerlonSetGalleryImage(byId('detailImage'),live[idx]);byId('detailImage').alt=(selectedProduct.name||'Product')+' image '+(idx+1)+' of '+live.length;byId('detailThumbs').querySelectorAll('button').forEach((dot,i)=>{dot.classList.toggle('active',i===idx);dot.setAttribute('aria-current',String(i===idx))});const counter=byId('detailImageCounter');if(counter)counter.textContent=live.length>1?`${idx+1} / ${live.length}`:''});detailHero.tabIndex=0;detailHero.setAttribute('aria-label','Product image carousel. Swipe or use left and right arrow keys to change images.')}const sliderCounter=byId('detailImageCounter');if(sliderCounter)sliderCounter.textContent=imgs.length>1?`1 / ${imgs.length}`:'';swatches.replaceChildren();let initialColorSet=false;colors.forEach((name,i)=>{const match=palette.find(x=>x[0].toLowerCase()===String(name).toLowerCase()),hex=match?match[1]:'#b8b0a5',b=document.createElement('button');b.type='button';b.className='colour-swatch';b.style.backgroundColor=hex;b.style.setProperty('--swatch-check',hex.toLowerCase()==='#ffffff'?'#171717':'#fff');b.setAttribute('aria-label','Select colour '+name);b.title=name;b.setAttribute('aria-pressed','false');const linkedId=p.colorVariants&&p.colorVariants[name]?String(p.colorVariants[name]):'';const linkedProduct=linkedId?products.find(x=>String(x.id)===linkedId):null;const familyKey=x=>[String(x?.category||'').trim().toLowerCase(),String(x?.productType||x?.category||'').trim().toLowerCase()].join('::');const validLinkedProduct=!linkedId||(linkedProduct&&familyKey(linkedProduct)===familyKey(p));if(linkedId&&!validLinkedProduct){b.disabled=true;b.title=name+' — linked product is unavailable or belongs to another product type';b.setAttribute('aria-label',name+' unavailable');}b.onclick=()=>{if(b.disabled)return;swatches.querySelectorAll('.colour-swatch').forEach(x=>x.setAttribute('aria-pressed','false'));b.setAttribute('aria-pressed','true');byId('detailColour').value=name;const linkedId=p.colorVariants&&p.colorVariants[name]?String(p.colorVariants[name]):'';activeColorProduct=linkedId&&validLinkedProduct?linkedProduct:p;selectedColorProduct=activeColorProduct;renderColorGallery();const activePrice=byId('detailPrice');activePrice.replaceChildren(makePriceElement(activeColorProduct,'price detail-price-display'));const activeOffer=byId('detailOffer');activeOffer.textContent=productOfferLabel(activeColorProduct);activeOffer.hidden=!activeOffer.textContent;renderSizes(name)};swatches.append(b);if(!b.disabled&&!initialColorSet){initialColorSet=true;b.click()}});byId('detailWish').textContent=isWished(id)?'♥ WISHLISTED':'♡ WISHLIST';const rr=byId('reviewList');rr.textContent='Loading customer reviews…';openModal('productModal');if(byId('sizeGuidePanel'))byId('sizeGuidePanel').hidden=true;if(byId('sizeGuideToggle'))byId('sizeGuideToggle').textContent='SIZE GUIDE';if(byId('deliveryDropdown'))byId('deliveryDropdown').open=false;if(byId('deliveryPin'))byId('deliveryPin').value='';if(byId('deliveryEstimate'))byId('deliveryEstimate').textContent='Estimated delivery is confirmed after address and courier serviceability checks.';renderRelatedProducts(p);resetInteractiveRating();loadProductReviews(p.id)}
 
 byId('sizeGuideToggle')?.addEventListener('click',()=>{const panel=byId('sizeGuidePanel');panel.hidden=!panel.hidden;byId('sizeGuideToggle').textContent=panel.hidden?'SIZE GUIDE':'HIDE SIZE GUIDE'});
 byId('shareProductBtn')?.addEventListener('click',async()=>{if(!selectedProduct)return;const url=selectedProduct.slug?new URL('/product/'+encodeURIComponent(selectedProduct.slug),location.origin):new URL('/',location.origin);if(!selectedProduct.slug)url.searchParams.set('product',String(selectedProduct.id));const data={title:selectedProduct.name||'AERLON product',text:'Discover this AERLON product.',url:url.toString()};try{if(navigator.share)await navigator.share(data);else if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(data.url);toast('Product link copied.')}else{const field=document.createElement('textarea');field.value=data.url;document.body.append(field);field.select();document.execCommand('copy');field.remove();toast('Product link copied.')}}catch(err){if(err.name!=='AbortError')toast('Could not share this product link.',true)}});
