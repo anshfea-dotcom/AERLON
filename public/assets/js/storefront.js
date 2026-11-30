@@ -185,6 +185,7 @@ function renderProducts(){
   if(sort==="high")list.sort((a,b)=>effectivePrice(b)-effectivePrice(a));
   root.replaceChildren();
   if(!list.length){root.innerHTML='<p class="empty">No products found. Try another search.</p>';return;}
+  const cards=[];
   list.forEach((p, index)=>{
     const card=document.createElement("article");
     card.className="card product-card-clickable";
@@ -196,22 +197,39 @@ function renderProducts(){
       if(event.target===card&&(event.key==="Enter"||event.key===" ")){event.preventDefault();openProduct(p.id);}
     });
     const pic=document.createElement("div");pic.className="pic";
-    const img=document.createElement("img");img.src=(productImages(p)[0]||p.image||"");img.alt=p.name||"AERLON product";img.loading="lazy";img.onerror=()=>{img.style.display="none";pic.classList.add("image-unavailable");};
+    const img=document.createElement("img");img.src=(productImages(p)[0]||p.image||"");img.alt=p.name||"AERLON product";img.loading="lazy";img.width=800;img.height=1000;img.onerror=()=>{img.style.display="none";pic.classList.add("image-unavailable");};
     pic.append(img,productHeart(p));
     const info=document.createElement("div");info.className="pinfo";
     const h=document.createElement("h3");h.textContent=p.name||"Product";
     const price=makePriceElement(p,"price product-card-price");
-    if (index % 6 === 0) {
+    if (index % 6 === 0 && list.length - index >= 6) {
       const eyebrow = document.createElement("span");
       eyebrow.className = "bento-eyebrow";
-      eyebrow.textContent = "Pick of the week";
+      eyebrow.textContent = index === 0 ? "Pick of the week" : String(p.category || "New Arrivals").trim();
       info.append(eyebrow);
     }
     info.append(h,price);
     const offerLabel=productOfferLabel(p);
     if(offerLabel){const offer=document.createElement("span");offer.className="product-offer-badge";offer.textContent=offerLabel;offer.setAttribute("aria-label","Offer: "+offerLabel);pic.append(offer);}
-    card.append(pic,info);root.append(card);
+    card.append(pic,info);cards.push(card);
   });
+  // Six products form one self-contained, row-span-free Bento set.
+  // Incomplete sets stay in the original order as equal cards.
+  for (let start=0; start<cards.length; start+=6) {
+    const chunk=cards.slice(start,start+6);
+    const set=document.createElement("div");
+    set.className=chunk.length===6?"bento-group":"bento-simple";
+    if (chunk.length===6) {
+      chunk[0].classList.add("bento-feature");
+      chunk[3].classList.add("bento-tall");
+      const ending=document.createElement("div");ending.className="bento-ending";
+      const stack=document.createElement("div");stack.className="bento-stack";
+      stack.append(chunk[4],chunk[5]);
+      ending.append(chunk[3],stack);
+      set.append(chunk[0],chunk[1],chunk[2],ending);
+    } else set.append(...chunk);
+    root.append(set);
+  }
 }
 function isPreviewOnlyProduct(p){
   if(!p||typeof p!=="object")return true;
