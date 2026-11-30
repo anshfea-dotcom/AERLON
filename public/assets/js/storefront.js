@@ -179,7 +179,7 @@ function rackBackdrop(p,img,pic){
       if(!img.naturalWidth||!img.naturalHeight)return;
       const canvas=document.createElement("canvas");canvas.width=1;canvas.height=1;
       const ctx=canvas.getContext("2d",{willReadFrequently:true});if(!ctx)return;
-      ctx.drawImage(img,0,0,1,1);
+      ctx.drawImage(img,0,0,1,1,0,0,1,1);
       const rgba=ctx.getImageData(0,0,1,1).data;
       if(rgba[3]>230)pic.style.backgroundColor="rgb("+rgba[0]+","+rgba[1]+","+rgba[2]+")";
     }catch(_ignored){/* cross-origin images keep the neutral fallback */}

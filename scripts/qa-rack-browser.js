@@ -6,7 +6,7 @@ const root=path.resolve(__dirname,"../public");
 const type={".html":"text/html",".css":"text/css",".js":"application/javascript",".png":"image/png",".svg":"image/svg+xml",".json":"application/json"};
 const mk=(category,n,i)=>({
  id:"qa-"+category.toLowerCase()+"-"+i,
- name:"AERLON "+category+" Collection Garment "+i+" "+(i===2?"An Extra Long Name That Must Never Truncate":i<=5&&category==="Shirts"?"FindFive":"Everyday Essential"),
+ name:"AERLON "+category+" Collection Garment "+i+" "+(category==="Shirts"&&i<=5?"FindFive":i===2?"An Extra Long Name That Must Never Truncate":"Everyday Essential"),
  category,price:1000+i*85,salePrice:750+i*45,active:true,stock:12,
  image:"/favicon.png",images:["/favicon.png"],sizesByColor:{Black:["M","L"]},colors:["Black"],
  inventoryVariants:[{color:"Black",size:"M",quantity:10},{color:"Black",size:"L",quantity:10}]

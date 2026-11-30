@@ -1133,7 +1133,9 @@ body.dark .mc-footer{background:#080808;border-top-color:#29231b}
 }
 #products .rack-feature:hover,#products .rack-item .card:hover {transform:none!important}
 #products .rack-feature:focus-visible,
-#products .rack-item .card:focus-visible {outline:3px solid #b08d57;outline-offset:3px}
+#products .rack-item .card:focus-visible,
+#products .rack-feature:focus,
+#products .rack-item .card:focus {outline:3px solid #b08d57;outline-offset:3px}
 #products .rack-feature {
  display:grid;grid-template:"copy photo" auto / minmax(0,48%) minmax(0,52%);
  background:#2b2724;color:#fff;border-color:#2b2724;align-items:stretch;
@@ -1234,7 +1236,7 @@ body.dark .mc-footer{background:#080808;border-top-color:#29231b}
  width:44px;height:44px;padding:0;
 }
 #products .product-heart svg {width:19px;height:19px;}
-#products .rack-item .product-offer-badge {max-width:calc(100% - 50px);}
+#products .rack-item .product-offer-badge {max-width:calc(100% - 50px);font-size:12px;}
 #products .rack-clear {
  align-self:flex-start;min-height:44px;border:1px solid #2b2724;border-radius:999px;
  color:#2b2724;background:transparent;padding:10px 18px;
