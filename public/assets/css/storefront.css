@@ -1110,6 +1110,7 @@ body.dark .mc-footer{background:#080808;border-top-color:#29231b}
   gap: 10px;
 }
 #products .card {
+  animation: none;
   display: grid;
   grid-template-rows: minmax(0,1fr) auto;
   overflow: hidden;
