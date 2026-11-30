@@ -75,7 +75,7 @@ async function audit(page,width){
    await page.locator("#products .rack-item .card").first().click();
    await page.locator("#detailPrice .aerlon-price-tag").first().waitFor();
    await page.locator("#recentProducts .aerlon-price-tag").first().waitFor();
-   await page.evaluate(()=>{add(products[0].id,"Black","M");renderCheckoutItems();});
+   await page.evaluate(()=>{add(products[0].id,"Black","M");showCheckout(true);});
    await page.locator("#cartItems .aerlon-price-tag").first().waitFor();
    await page.locator("#checkoutItems .aerlon-price-tag").first().waitFor();
    const styles=await page.evaluate(()=>{
