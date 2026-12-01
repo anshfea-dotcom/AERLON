@@ -171,7 +171,24 @@ module.exports = function registerProductManagement(app, { requireAdmin, require
       const previous = new Map(existing.rows.map(row => [row.color.toLowerCase() + "\0" + row.size.toLowerCase(), row]));
       for (const [key, row] of previous) {
         if (!seen.has(key) && Number(row.quantity) > 0) {
-          const error = new Error("Move remaining stock to zero before removing a colour or size."); error.status = 409; throw error;
+          throw publicError("A removed colour or size still has stock. Set those units to zero before removing it.", 409);
+        }
+      }
+      // Rebase untouched fields onto live inventory. A customer order may have
+      // changed one size while the admin edited another; never restore those sold units.
+      // Explicit edits to the same changed size still require review (HTTP 409).
+      for (const row of entries) {
+        const old = previous.get(row.color.toLowerCase() + "\0" + row.size.toLowerCase());
+        if (old) {
+          if (row.expectedQuantity === null) {
+            throw publicError("A stock variant was added while this editor was open. Reopen the product.", 409);
+          }
+          if (Number(old.quantity) !== row.expectedQuantity) {
+            if (row.quantity === row.expectedQuantity) row.quantity = Number(old.quantity);
+            else throw publicError("Stock for " + row.color + " / " + row.size + " changed while editing. Reopen and review this size before saving.", 409);
+          }
+        } else if (row.expectedQuantity !== null) {
+          throw publicError("A stock variant was removed while this editor was open. Reopen the product.", 409);
         }
       }
       product.stock = entries.reduce((sum, row) => sum + row.quantity, 0);
@@ -180,17 +197,11 @@ module.exports = function registerProductManagement(app, { requireAdmin, require
         const key = row.color.toLowerCase() + "\0" + row.size.toLowerCase();
         const old = previous.get(key);
         if (old) {
-          if (row.expectedQuantity === null || Number(old.quantity) !== row.expectedQuantity) {
-            const error = new Error("Stock changed since this form opened. Reopen the product to see current units."); error.status = 409; throw error;
-          }
           await client.query(
             "UPDATE inventory_variants SET quantity=$2,updated_at=NOW() WHERE id=$1",
             [old.id, row.quantity]
           );
         } else {
-          if (row.expectedQuantity !== null) {
-            const error = new Error("Stock changed since this form opened. Reopen to reload."); error.status = 409; throw error;
-          }
           const id = "inv_" + crypto.randomBytes(12).toString("hex");
           await client.query(
             "INSERT INTO inventory_variants(id,product_id,color,size,sku,quantity) VALUES ($1,$2,$3,$4,$5,$6)",
