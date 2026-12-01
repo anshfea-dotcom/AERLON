@@ -74,5 +74,41 @@ async function main(){
  assert.match(checkout,/order\.stockReservations = \[\]/);
  assert.match(checkout,/quantity >= \$4 RETURNING id/);
  console.log("PASS Round 4: safe one-time cancellation return and oversell guard");
+ // Round 5: a 40-row product save must not conflict with an order affecting
+ // a size the editor never changed. Live sold quantities must be preserved.
+ let savedProduct=null,stockOps=[];
+ const shadeNames=["Black","White","Navy","Green","Red"];
+ const sizeNames=["XS","S","M","L","XL","XXL","XXXL","Free Size"];
+ const shades=Object.fromEntries(shadeNames.map(c=>[c,sizeNames]));
+ const fortyRows=shadeNames.flatMap(color=>sizeNames.map(size=>({color,size,quantity:10,expectedQuantity:10})));
+ const currentRows=fortyRows.map((line,i)=>({id:"inv_"+i,color:line.color,size:line.size,quantity:i===0?9:10}));
+ const stockClient={release(){},async query(sql,args=[]){
+   stockOps.push([sql,args]);
+   if(sql.startsWith("SELECT id,color,size,quantity FROM inventory_variants"))return {rows:currentRows,rowCount:currentRows.length};
+   return {rows:[],rowCount:1};
+ }};
+ const many=routes();
+ const product={id:"p40",name:"40-row shirt",category:"Shirts",productType:"Shirts",colors:shadeNames,sizesByColor:shades,colorVariants:{},stock:400,price:999,createdAt:"2026-11-28T00:00:00Z"};
+ require("../services/store/products")(many.app,{requireAdmin:()=>{},requirePermission:()=>()=>{},getProducts:async()=>[],normalizeProductFamilyValue:x=>x,cleanText,
+   putProduct:async(p,db)=>{savedProduct={...p};await db.query("PUT_PRODUCT",[p]);},
+   audit:async()=>{},getProduct:async()=>({...product}),pool:{connect:async()=>stockClient}});
+ const saveMany=many.handlers["PATCH /api/admin/products/:id"];
+ problem=null;stockOps=[];savedProduct=null;
+ const manyResponse=response();
+ await saveMany({params:{id:"p40"},body:{stockGrid:fortyRows},adminSession:{username:"owner"}},manyResponse,e=>{problem=e});
+ assert.equal(problem,null);assert.equal(manyResponse.statusCode,200);
+ assert.equal(savedProduct.stock,399,"The unsaved customer order must remain deducted");
+ assert.equal(stockOps.filter(([sql])=>sql.startsWith("UPDATE inventory_variants")).length,0,"Untouched fields must not rewrite stock");
+ assert.ok(stockOps.some(([sql])=>sql==="COMMIT"));
+ console.log("PASS Round 5: 40 unchanged rows save with a concurrent order; 399 real units retained");
+ // Round 6: a genuinely edited, now-stale row must still fail safely.
+ problem=null;stockOps=[];savedProduct=null;
+ const edited=fortyRows.map((r,i)=>i===0?{...r,quantity:15}:r);
+ await saveMany({params:{id:"p40"},body:{stockGrid:edited},adminSession:{username:"owner"}},response(),e=>{problem=e});
+ assert.equal(problem?.status,409);
+ assert.equal(savedProduct,null,"Stale edits must not mutate the product");
+ assert.ok(stockOps.some(([sql])=>sql==="ROLLBACK"));
+ assert.ok(!stockOps.some(([sql])=>sql==="COMMIT"));
+ console.log("PASS Round 6: concurrent sale protects a truly changed stock quantity");
 }
 main().catch(err=>{console.error(err);process.exitCode=1});
