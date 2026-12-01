@@ -356,5 +356,28 @@ module.exports = async function initDatabase(pool) {
     }
   }
 
+  // Seed the persistent category registry once, retaining existing product assignments.
+  await pool.query(`
+    DO $categories$
+    BEGIN
+      IF to_regclass('product_categories') IS NULL THEN
+        CREATE TABLE product_categories (
+          name TEXT NOT NULL CHECK (length(btrim(name)) BETWEEN 1 AND 80)
+        );
+        CREATE UNIQUE INDEX product_categories_name_idx ON product_categories (lower(name));
+        INSERT INTO product_categories(name)
+        SELECT DISTINCT ON (lower(name)) name
+        FROM (
+          SELECT btrim(data->>'category') AS name FROM products
+          UNION ALL SELECT unnest(ARRAY['T-Shirts','Hoodies','Jackets','Shirts','Kurti','Bottomwear','Sneakers','Accessories','New Arrivals'])
+        ) AS existing
+        WHERE name IS NOT NULL AND length(name) BETWEEN 1 AND 80
+        ORDER BY lower(name),name
+        ON CONFLICT DO NOTHING;
+      END IF;
+    END
+    $categories$;
+  `);
+
   console.log("AERLON database initialized.");
 };
