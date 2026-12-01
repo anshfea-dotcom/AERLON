@@ -46,6 +46,38 @@ async function main(){
  await f.handlers["PATCH /api/admin/products/:id"]({params:{id:"p_existing"},body:{stockGrid:[{color:"Black",size:"XS",quantity:5,expectedQuantity:2},{color:"Black",size:"M",quantity:7,expectedQuantity:7}]},adminSession:{username:"owner"}},response(),e=>{problem=e});
  assert.equal(problem?.status,409);assert.ok(ops.find(([sql])=>sql==="ROLLBACK"));assert.ok(!ops.find(([sql])=>sql==="COMMIT"));
  console.log("PASS Round 3: stale quantity rejected with rollback");
+ // Round 3b: untouched stale sizes preserve the live stock; other edited sizes save.
+ ops=[];
+ const rebased=response(); problem=null;
+ await f.handlers["PATCH /api/admin/products/:id"](
+   {params:{id:"p_existing"},body:{stockGrid:[
+     {color:"Black",size:"XS",quantity:2,expectedQuantity:2},
+     {color:"Black",size:"M",quantity:9,expectedQuantity:7}
+   ]},adminSession:{username:"owner"}},
+   rebased,e=>{problem=e});
+ assert.equal(problem,null);
+ assert.equal(rebased.statusCode,200);
+ assert.equal(rebased.body.product.stock,10,"Live XS=1 plus edited M=9, never stale 2+9");
+ const persisted=ops.find(([sql])=>sql==="PUT_PRODUCT");
+ assert.equal(persisted[1][0].stock,10);
+ assert.ok(ops.some(([sql,args])=>sql.startsWith("UPDATE inventory_variants SET quantity")&&args[0]==="inv_one"&&args[1]===1));
+ console.log("PASS Round 3b: untouched stale stock safely rebased to current quantity");
+
+ // Round 3c: admin and storefront totals use live variant stock; legacy totals stay untouched.
+ const catalogue=require("../services/catalogue/catalogue");
+ const reported=await catalogue.getProducts({query:async sql=>{
+   assert.match(sql,/SUM\\(quantity\\)/);
+   return {rows:[
+     {data:{id:"live",stock:100},variant_count:4,total_units:40},
+     {data:{id:"legacy",stock:100},variant_count:0,total_units:0}
+   ]};
+ }});
+ assert.equal(reported.find(p=>p.id==="live").stock,40);
+ assert.equal(reported.find(p=>p.id==="legacy").stock,100);
+ const wh=source("services/store/warehouses.js");
+ assert.match(wh,/SUM\\(v.quantity\\) OVER \\(PARTITION BY v.product_id\\)/);
+ assert.match(wh,/SUM\\(quantity\\).*AS n FROM inventory_variants WHERE product_id=\\$1/);
+ console.log("PASS Round 3c: warehouse/catalogue totals follow variants without zeroing legacy products");
  // Round 4: cancellation restores a recorded reservation only once, including on repeated status clicks.
  let row={id:"order_demo",orderStatus:"received",paymentStatus:"pending",statusHistory:[],stockReservations:[{kind:"variant",id:"inv_one",quantity:2}]},returns=0,releaseEvents=[];
  const orderClient={
