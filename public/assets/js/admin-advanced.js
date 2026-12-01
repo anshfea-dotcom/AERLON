@@ -26,12 +26,34 @@ reload("affiliates",affiliatesView);
 async function automationsView(){
   const d=await api("/api/admin/automations");rules=d.rules||[];
   by("advRuleList").innerHTML=rules.map(a=>'<div><span><strong>'+esc(a.name)+'</strong><small style="display:block">'+esc(a.type)+' · threshold '+esc(a.threshold)+' · '+(a.active?"Active":"Paused")+'</small></span><button class="btn small ruleToggle" data-id="'+esc(a.id)+'">'+(a.active?"Pause":"Enable")+'</button></div>').join("")||'<p class="muted">No rules.</p>';
-  by("advAlertList").innerHTML=(d.alerts||[]).map(a=>'<div><span><strong>'+esc(a.rule_name)+'</strong><small style="display:block">'+esc(a.entity_key)+' · '+esc(a.detail)+' · '+esc(a.period)+' · '+(a.acknowledged?"Acknowledged":"New")+'</small></span>'+(a.acknowledged?"":'<button class="btn small ackAlert" data-id="'+esc(a.id)+'">Acknowledge</button>')+'</div>').join("")||'<p class="muted">No alerts.</p>';
+  by("advAlertList").innerHTML=(d.alerts||[]).map(a=>{
+    const stock=a.rule_type==="low_stock",linked=stock&&a.product_id;
+    const title=linked?(a.product_name||"Product"):(stock?"Inventory item no longer available":a.entity_key);
+    const details=linked?[a.color,a.size,a.sku?("SKU "+a.sku):null,Number(a.quantity)===0?"Out of stock":("Stock "+a.quantity)].filter(Boolean).join(" · "):[a.detail,a.period].filter(Boolean).join(" · ");
+    return '<div class="automation-alert-row"><span class="automation-alert-copy"><strong>'+esc(title)+'</strong><small>'+esc(a.rule_name)+' · '+esc(details)+'</small><small class="muted">'+esc(a.period)+(a.acknowledged?" · Acknowledged":" · Needs review")+'</small></span><span class="automation-alert-actions">'+(linked?'<button type="button" class="btn small viewAlertProduct" data-product-id="'+esc(a.product_id)+'">View Product</button>':'')+(a.acknowledged?'<span class="pill good">Acknowledged</span>':'<button type="button" class="btn small ackAlert" data-id="'+esc(a.id)+'">Acknowledge</button>')+'</span></div>';
+  }).join("")||'<p class="muted">No alerts.</p>';
 }
 onForm("advAutomationCreate",async(v,f)=>{await api("/api/admin/automations",{method:"POST",body:JSON.stringify(v)});f.reset();await automationsView();});
 action("advRunAutomation",async()=>{const x=await api("/api/admin/automations/run",{method:"POST",body:"{}"});await automationsView();toast(x.created+" new alerts.");});
 by("advRuleList")?.addEventListener("click",e=>safe(async()=>{const b=e.target.closest(".ruleToggle");if(!b)return;const a=rules.find(x=>x.id===b.dataset.id);if(!a)return;await api("/api/admin/automations/"+encodeURIComponent(a.id),{method:"PATCH",body:JSON.stringify({active:!a.active})});await automationsView();}));
-by("advAlertList")?.addEventListener("click",e=>safe(async()=>{const b=e.target.closest(".ackAlert");if(!b)return;await api("/api/admin/automations/alerts/"+encodeURIComponent(b.dataset.id),{method:"PATCH",body:"{}"});await automationsView();}));
+by("advAlertList")?.addEventListener("click",e=>safe(async()=>{
+  const view=e.target.closest(".viewAlertProduct");
+  if(view){
+    const id=view.dataset.productId;
+    navigate("products");
+    await loadProducts();
+    const product=products.find(p=>String(p.id)===String(id));
+    if(!product)return toast("Product no longer available.",true);
+    if(has("products.manage"))productModal(product);
+    else {
+      const row=[...document.querySelectorAll("#productsGrid [data-product-id]")].find(el=>el.dataset.productId===id);
+      row?.scrollIntoView({block:"center",behavior:"smooth"});
+    }
+    return;
+  }
+  const b=e.target.closest(".ackAlert");if(!b)return;
+  await api("/api/admin/automations/alerts/"+encodeURIComponent(b.dataset.id),{method:"PATCH",body:"{}"});await automationsView();
+}));
 reload("automations",automationsView);
 async function seoView(){const d=await api("/api/admin/seo"),f=by("advSEOForm");for(const [k,v] of Object.entries(d.profile||{}))if(f.elements.namedItem(k))f.elements.namedItem(k).value=String(v||"");}
 onForm("advSEOForm",async(v)=>{await api("/api/admin/seo",{method:"PUT",body:JSON.stringify(v)});await seoView();});
