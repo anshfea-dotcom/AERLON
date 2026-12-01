@@ -312,6 +312,7 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
           const row = found.rows[0];
           if (row.fingerprint !== fingerprint) throw reject(409, "This attempt belongs to a different order.");
           if (!row.data) throw reject(409, "This order is being confirmed. Keep your bag and retry shortly.");
+          if (row.data.orderStatus==="cancelled") throw reject(409,"This checkout attempt was cancelled. Refresh checkout to start a new order.");
           if (row.data.paymentStatus === "paid" && method !== "GIFT") throw reject(409, "This order is already paid.");
           res.json(receipt(row.data));
           return true;
@@ -372,7 +373,7 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
               [item.id, String(item.color || ""), String(item.size || ""), quantity]
             );
             if (!taken.rowCount) throw reject(409, "Some selected sizes are no longer in stock. Refresh the bag and retry.");
-            order.stockReservations.push({ kind: "variant", id: taken.rows[0].id, quantity });
+            order.stockReservations.push({ kind: "variant", id: taken.rows[0].id, quantity, productId:item.id, color:item.color, size:item.size });
           } else {
             const taken = await client.query(
               "UPDATE products SET data=jsonb_set(data,'{stock}',to_jsonb((data->>'stock')::int-$2)),updated_at=NOW() WHERE id=$1 AND COALESCE((data->>'stock')::int,0)>=$2 RETURNING id",

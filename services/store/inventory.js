@@ -100,6 +100,28 @@ module.exports = function registerInventory(app, { pool, requireAdmin, requireOw
     } catch (error) { next(error); }
   });
 
+  // Relative adjustments are safer than overwriting a stale absolute stock total.
+  app.post("/api/admin/inventory/:id/adjust",requireAdmin,requirePermission("products.manage"),async(req,res,next)=>{
+    let db;
+    try{
+      const requestId=String(req.body?.requestId||""),delta=req.body?.delta,reason=cleanText(req.body?.reason,160),actor=req.adminSession.username;
+      if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(requestId)||!Number.isSafeInteger(delta)||!delta||Math.abs(delta)>1000000||!reason)return res.status(400).json({error:"Enter a non-zero whole-unit adjustment and a reason."});
+      db=await pool.connect();await db.query("BEGIN");
+      await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",[requestId]);
+      const prior=(await db.query("SELECT * FROM inventory_adjustment_requests WHERE request_id=$1",[requestId])).rows[0];
+      if(prior){
+        if(prior.variant_id!==req.params.id||prior.delta!==delta||prior.reason!==reason||prior.actor!==actor)throw Object.assign(new Error("This adjustment reference was already used."),{status:409});
+        await db.query("COMMIT");return res.json({ok:true,quantity:prior.resulting_quantity,replayed:true});
+      }
+      await require("./stock-context").stockContext(db,reason,actor);
+      const result=await db.query("UPDATE inventory_variants SET quantity=quantity+$2,updated_at=NOW() WHERE id=$1 AND quantity+$2 BETWEEN 0 AND 1000000 RETURNING quantity",[req.params.id,delta]);
+      if(!result.rowCount)throw Object.assign(new Error("Variant unavailable or adjustment would exceed valid stock limits."),{status:409});
+      const quantity=result.rows[0].quantity;
+      await db.query("INSERT INTO inventory_adjustment_requests(request_id,variant_id,delta,reason,actor,resulting_quantity) VALUES($1,$2,$3,$4,$5,$6)",[requestId,req.params.id,delta,reason,actor,quantity]);
+      await db.query("COMMIT");res.json({ok:true,quantity});
+    }catch(e){if(db)await db.query("ROLLBACK").catch(()=>{});next(e);}finally{db?.release();}
+  });
+
   app.post("/api/admin/inventory", requireAdmin, requirePermission("products.manage"), async (req, res, next) => {
     try {
       const productId = cleanText(req.body?.productId, 120);
