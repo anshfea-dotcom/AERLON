@@ -47,11 +47,14 @@ async function main(){
  assert.equal(problem?.status,409);assert.ok(ops.find(([sql])=>sql==="ROLLBACK"));assert.ok(!ops.find(([sql])=>sql==="COMMIT"));
  console.log("PASS Round 3: stale quantity rejected with rollback");
  // Round 4: cancellation restores a recorded reservation only once, including on repeated status clicks.
- let row={id:"order_demo",orderStatus:"received",paymentStatus:"pending",statusHistory:[],stockReservations:[{kind:"variant",id:"inv_one",quantity:2}]},returns=0;
+ let row={id:"order_demo",orderStatus:"received",paymentStatus:"pending",statusHistory:[],stockReservations:[{kind:"variant",id:"inv_one",quantity:2}]},returns=0,releaseEvents=[];
  const orderClient={
    async query(sql,args=[]){
      if(sql==="BEGIN"||sql==="COMMIT"||sql==="ROLLBACK")return {rows:[],rowCount:0};
      if(sql.startsWith("SELECT data FROM orders WHERE id=$1 FOR UPDATE"))return {rows:[{data:{...row}}],rowCount:1};
+     if(sql.startsWith("SELECT set_config("))return {rows:[],rowCount:1};
+     if(sql.startsWith("SELECT line_index,quantity,operation_id,reason FROM inventory_release_events"))return {rows:releaseEvents,rowCount:releaseEvents.length};
+     if(sql.startsWith("INSERT INTO inventory_release_events")){releaseEvents.push({operation_id:args[1],line_index:args[2],quantity:args[3],reason:args[4]});return {rowCount:1};}
      if(sql.startsWith("UPDATE inventory_variants SET quantity=quantity+$2")){returns++;return {rowCount:1,rows:[{id:"inv_one"}]}};
      if(sql.startsWith("UPDATE orders SET data=$2::jsonb")){row=JSON.parse(args[1]);return {rowCount:1}};
      throw Error("Unexpected SQL in order test: "+sql);

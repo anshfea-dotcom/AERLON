@@ -81,9 +81,12 @@ async function readCatalogue(pool) {
     safeLinksByParent.set(parentId, safeLinks);
   }
 
+  const rawThreshold=Number(process.env.INVENTORY_LOW_STOCK_THRESHOLD??3);
+  const lowStockThreshold=Number.isInteger(rawThreshold)&&rawThreshold>=1&&rawThreshold<=100?rawThreshold:3;
   const categories = (await pool.query("SELECT name FROM product_categories ORDER BY name")).rows.map(row => row.name);
   return {
     categories,
+    lowStockThreshold,
     products: activeProducts.map(product => ({
       ...product,
       colorVariants: safeLinksByParent.get(String(product.id)) || {},

@@ -38,6 +38,7 @@ async function checkoutTest(){
       return {
         async query(sql,args=[]){
           if(sql==="BEGIN")return{rows:[],rowCount:0};
+          if(sql.startsWith("SELECT set_config(")){changes.stockContext=args;return{rows:[],rowCount:1};}
           if(sql==="ROLLBACK"){rollbacks++;return{rows:[],rowCount:0};}
           if(sql==="COMMIT"){
             commits++;
@@ -69,7 +70,7 @@ async function checkoutTest(){
             changes.stockDebit+=qty;return{rowCount:1,rows:[{id:"inv-test"}]};
           }
           if(sql.startsWith("INSERT INTO orders(id,data)")){
-            changes.order=JSON.parse(args[1]);return{rowCount:1};
+            changes.order=JSON.parse(args[1]);assert.equal(changes.stockContext[2],changes.order.id,"Stock ledger must identify the order");return{rowCount:1};
           }
           throw Error("Unexpected transactional checkout query: "+sql.slice(0,100));
         },

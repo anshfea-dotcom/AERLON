@@ -281,6 +281,8 @@ app.use((error, req, res, next) => {
 async function start() {
   await initDatabase(pool);
   const stopAutomations=automations.start(pool);
+  const stopPaymentReservations=require("./services/store/payment-reservations").start(pool);
+  process.once("SIGTERM",stopPaymentReservations);
   process.once("SIGTERM",stopAutomations);
   catalogue.start();
   media.start();

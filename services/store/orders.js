@@ -128,6 +128,7 @@ module.exports = function registerOrderManagement(app, { requireAdmin, requirePe
         const order = locked.rows[0]?.data || null;
 
         if (!order) {
+          await client.query("ROLLBACK");
           return res.status(404).json({ error: "Order not found." });
         }
 
@@ -135,6 +136,7 @@ module.exports = function registerOrderManagement(app, { requireAdmin, requirePe
           ["delivered", "cancelled"].includes(order.orderStatus) &&
           status !== order.orderStatus
         ) {
+          await client.query("ROLLBACK");
           return res.status(409).json({
             error: "Delivered or cancelled orders cannot be reopened."
           });
@@ -151,33 +153,13 @@ module.exports = function registerOrderManagement(app, { requireAdmin, requirePe
           at: new Date().toISOString()
         });
 
+        if(status==="shipped"||order.orderStatus==="shipped"||order.orderStatus==="delivered")order.shipmentDispatched=true;
         order.orderStatus = status;
         if (status === "cancelled") order.cancellationReason = reason;
         order.updatedAt = new Date().toISOString();
 
 
-        // Only orders created with reservations can be restored. Legacy orders were not debited.
-        if (status === "cancelled" && Array.isArray(order.stockReservations) && !order.stockReleased) {
-          for (const line of order.stockReservations) {
-            const quantity = Number(line.quantity);
-            if (!Number.isSafeInteger(quantity) || quantity <= 0) throw new Error("Invalid recorded stock reservation.");
-            const result = line.kind === "variant"
-              ? await client.query(
-                  "UPDATE inventory_variants SET quantity=quantity+$2,updated_at=NOW() WHERE id=$1 RETURNING id",
-                  [line.id, quantity]
-                )
-              : line.kind === "product"
-                ? await client.query(
-                    "UPDATE products SET data=jsonb_set(data,'{stock}',to_jsonb(COALESCE((data->>'stock')::int,0)+$2)),updated_at=NOW() WHERE id=$1 RETURNING id",
-                    [line.id, quantity]
-                  )
-                : { rowCount: 0 };
-            if (!result.rowCount) {
-              const error = new Error("Unable to restore reserved stock. Check the product's inventory."); error.status = 409; throw error;
-            }
-          }
-          order.stockReleased = true;
-        }
+        if (status==="cancelled" && !order.shipmentDispatched) await require("./stock-restoration").restoreStock(client,order,{operationId:"full-cancel",reason:"order_cancelled",actor:req.adminSession.username});
         await client.query("UPDATE orders SET data=$2::jsonb,updated_at=NOW() WHERE id=$1", [order.id, JSON.stringify(order)]);
         await client.query("COMMIT");
         client.release(); client = null;
@@ -198,6 +180,38 @@ module.exports = function registerOrderManagement(app, { requireAdmin, requirePe
       } finally { client?.release(); }
     }
   );
+
+  // Explicitly receive sellable merchandise back into inventory. A delivery
+  // failure alone does not prove the parcel has physically returned.
+  app.post("/api/admin/orders/:id/restore-stock",requireAdmin,requirePermission("orders.cancel"),async(req,res,next)=>{
+    let db;
+    try{
+      const operationId=cleanText(req.body?.operationId,80),reason=cleanText(req.body?.reason,40);
+      const items=Array.isArray(req.body?.items)?req.body.items:null;
+      if(!/^[a-zA-Z0-9_-]{8,80}$/.test(operationId)||!["partial_cancellation","return_received","rto_received"].includes(reason)||!items?.length||items.length>100||req.body?.confirmed!==true)return res.status(400).json({error:"Confirm the stock restoration and provide its unique reference and item quantities."});
+      db=await pool.connect();await db.query("BEGIN");
+      const order=(await db.query("SELECT data FROM orders WHERE id=$1 FOR UPDATE",[req.params.id])).rows[0]?.data;
+      if(!order)throw Object.assign(new Error("Order not found."),{status:404});
+      if(!Array.isArray(order.stockReservations)||!order.stockReservations.length)throw Object.assign(new Error("This order has no recorded stock reservation."),{status:409});
+      if(reason==="partial_cancellation"&&!["received","confirmed","processing"].includes(order.orderStatus))throw Object.assign(new Error("Only unshipped orders can be partially cancelled."),{status:409});
+      if(reason!=="partial_cancellation"&&!["shipped","delivered","cancelled"].includes(order.orderStatus))throw Object.assign(new Error("Only dispatched merchandise can be received as a return."),{status:409});
+      const result=await require("./stock-restoration").restoreStock(db,order,{operationId,reason,actor:req.adminSession.username,items:items.map(item=>({lineIndex:item.lineIndex,quantity:item.quantity}))});
+      if(!result.replayed){
+        for(const line of items){const item=order.items?.[line.lineIndex];if(item){const key=reason==="partial_cancellation"?"cancelledQuantity":"returnedQuantity";item[key]=(Number(item[key])||0)+line.quantity;}}
+        order.updatedAt=new Date().toISOString();await db.query("UPDATE orders SET data=$2::jsonb,updated_at=NOW() WHERE id=$1",[order.id,JSON.stringify(order)]);}
+      await db.query("COMMIT");res.json({ok:true,...result});
+    }catch(e){if(db)await db.query("ROLLBACK").catch(()=>{});next(e);}finally{db?.release();}
+  });
+
+  app.get("/api/admin/orders/:id/stock-restoration",requireAdmin,requirePermission("orders.cancel"),async(req,res,next)=>{
+    try{
+      const order=await getOrder(req.params.id);if(!order)return res.status(404).json({error:"Order not found."});
+      const sums=(await pool.query("SELECT line_index,COALESCE(SUM(quantity),0)::int AS restored FROM inventory_release_events WHERE order_id=$1 GROUP BY line_index",[order.id])).rows;
+      const restored=new Map(sums.map(row=>[row.line_index,row.restored]));
+      const reservations=(order.stockReservations||[]).map((line,index)=>({lineIndex:index,quantity:line.quantity,remaining:order.stockReleased?0:Math.max(0,line.quantity-(restored.get(index)||0)),item:order.items?.[index]||null}));
+      res.set("Cache-Control","no-store");res.json({reservations});
+    }catch(e){next(e);}
+  });
 
   app.patch(
     "/api/admin/orders/:id/payment",
