@@ -116,20 +116,35 @@ const server=http.createServer((req,res)=>{
      }
 
      if(width===390||width===1366){
+       let categories=[{name:"Shirts",count:2},{name:"Hoodies",count:0}],deleteRequests=0;
+       await page.route("**/api/admin/catalogue/taxonomy",route=>route.fulfill({json:{products:[],categories,brands:[]}}));
+       await page.route("**/api/admin/catalogue/categories",async route=>{
+         const body=route.request().postDataJSON(),method=route.request().method();
+         if(method==="POST")categories.push({name:body.name,count:0});
+         if(method==="PATCH")categories.find(c=>c.name===body.from).name=body.to;
+         if(method==="DELETE"){deleteRequests++;categories=categories.filter(c=>c.name!==body.name);}
+         await route.fulfill({status:method==="POST"?201:200,json:{ok:true,updated:method==="PATCH"?2:0}});
+       });
        await page.evaluate(()=>navigate("categories"));
        await page.getByRole("button",{name:"Category actions for Shirts"}).click();
        await page.locator('[data-rename-category="0"]').click();
        assert.equal(await page.locator('#v3CategoryRename input[name="to"]').inputValue(),"Shirts");
-       await page.locator("#v3CategoryCancel").click();
-       let deleteRequests=0;
-       await page.route("**/api/admin/catalogue/categories",async route=>{if(route.request().method()==="DELETE")deleteRequests++;await route.fulfill({status:200,contentType:"application/json",body:'{"ok":true,"updated":0}'});});
+       await page.locator('#v3CategoryRename input[name="to"]').fill("Premium Shirts");
+       await page.locator('#v3CategoryRename button[type="submit"]').click();
+       await page.getByRole("button",{name:"Category actions for Premium Shirts"}).waitFor();
+       await page.getByRole("button",{name:"Category actions for Premium Shirts"}).click();
        await page.locator('[data-remove-category="0"]').click();
        assert.equal(deleteRequests,0,"Occupied categories must not send a deletion request");
+       await page.locator('#v3CategoryAdd input[name="name"]').fill("Kurtis");
+       await page.locator('#v3CategoryAdd button[type="submit"]').click();
+       await page.getByRole("button",{name:"Category actions for Kurtis"}).waitFor();
        await page.getByRole("button",{name:"Category actions for Hoodies"}).click();
        page.once("dialog",dialog=>dialog.accept());
        await page.locator('[data-remove-category="1"]').click();
-       await page.waitForFunction(()=>document.querySelector("#v3CategoryList")?.textContent.includes("Hoodies"));
+       await page.getByRole("button",{name:"Category actions for Hoodies"}).waitFor({state:"detached"});
        assert.equal(deleteRequests,1,"Empty category must allow confirmed deletion");
+       assert.equal(categories.find(c=>c.name==="Premium Shirts").count,2);
+       console.log("PASS category create, rename, occupied deletion guard and confirmed empty deletion at "+width+"px");
      }
      assert.deepEqual(errors,[],"Browser runtime errors at "+width+"px");
      await context.close();
