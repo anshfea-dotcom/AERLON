@@ -81,7 +81,9 @@ async function readCatalogue(pool) {
     safeLinksByParent.set(parentId, safeLinks);
   }
 
+  const categories = (await pool.query("SELECT name FROM product_categories ORDER BY name")).rows.map(row => row.name);
   return {
+    categories,
     products: activeProducts.map(product => ({
       ...product,
       colorVariants: safeLinksByParent.get(String(product.id)) || {},
