@@ -16,7 +16,7 @@ module.exports = function registerProductManagement(app, { requireAdmin, require
   );
 
   // A new hex overrides only that shade; legacy live shades retain their old data.
-  function validateColors(raw, hexes, previous = {}) {
+  function validateColors(raw, hexes, previous = {}, previousNames = []) {
     if (!Array.isArray(raw) || raw.length > 30) throw publicError("Choose up to 30 colours.");
     const colors = [], seen = new Set();
     for (const value of raw) {
@@ -30,7 +30,7 @@ module.exports = function registerProductManagement(app, { requireAdmin, require
     for (const name of colors) {
       const oldHex = Object.hasOwn(previous || {}, name) ? previous[name] : undefined;
       const incoming = hexes && Object.hasOwn(hexes, name) ? hexes[name] : undefined;
-      if (incoming === undefined && hexes !== undefined && oldHex === undefined) throw publicError("Every new colour needs a HEX code.");
+      if (incoming === undefined && hexes !== undefined && oldHex === undefined && !previousNames.includes(name)) throw publicError("Every new colour needs a HEX code.");
       const hex = incoming === undefined ? oldHex : incoming;
       if (hex === undefined) continue; // Existing legacy shade, intentionally not migrated.
       if (typeof hex !== "string" || !/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(hex)) throw publicError("Enter a valid 3- or 6-digit HEX code.");
@@ -365,7 +365,7 @@ module.exports = function registerProductManagement(app, { requireAdmin, require
           product.active = Boolean(req.body.active);
         }
         if (req.body?.colors !== undefined || req.body?.colorHexes !== undefined) {
-          Object.assign(product, validateColors(req.body?.colors ?? product.colors ?? [], req.body?.colorHexes, product.colorHexes));
+          Object.assign(product, validateColors(req.body?.colors ?? product.colors ?? [], req.body?.colorHexes, product.colorHexes, product.colors ?? []));
         }
         if (req.body?.sizesByColor !== undefined) {
           if (!req.body.sizesByColor || typeof req.body.sizesByColor !== "object" || Array.isArray(req.body.sizesByColor)) return res.status(400).json({ error: "Choose sizes for each selected colour." });
