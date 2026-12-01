@@ -316,10 +316,10 @@ module.exports = function registerStaff(app, { pool, cleanText, safeEqual, getSt
         if (req.body?.password !== undefined) {
           if (
             typeof req.body.password !== "string" ||
-            req.body.password.length < 10
+            req.body.password.length < 10 || req.body.password.length > 256
           ) {
             return res.status(400).json({
-              error: "New password must be at least 10 characters."
+              error: "New password must be between 10 and 256 characters."
             });
           }
 
@@ -334,8 +334,8 @@ module.exports = function registerStaff(app, { pool, cleanText, safeEqual, getSt
         if (!user.active || passwordChanged) {
           await pool.query(
             `DELETE FROM user_sessions
-             WHERE sess::text LIKE $1`,
-            [`%${user.id}%`]
+             WHERE sess::jsonb->'admin'->>'staffId' = $1`,
+            [user.id]
           );
         }
 
