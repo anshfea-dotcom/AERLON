@@ -171,30 +171,55 @@ module.exports = function registerProductManagement(app, { requireAdmin, require
       const previous = new Map(existing.rows.map(row => [row.color.toLowerCase() + "\0" + row.size.toLowerCase(), row]));
       for (const [key, row] of previous) {
         if (!seen.has(key) && Number(row.quantity) > 0) {
-          const error = new Error("Move remaining stock to zero before removing a colour or size."); error.status = 409; throw error;
+          throw publicError("A removed colour or size still has stock. Keep it selected or set its stock to zero in Inventory before removing it.", 409);
         }
       }
-      product.stock = entries.reduce((sum, row) => sum + row.quantity, 0);
-      await putProduct(product, client);
+      // Treat unchanged fields as no-ops, even when a customer order changed
+      // that stock after the editor opened. Never restore stale quantities.
+      // Only genuinely edited fields need an optimistic-lock match.
+      const changes = [];
+      let actualTotal = 0;
       for (const row of entries) {
         const key = row.color.toLowerCase() + "\0" + row.size.toLowerCase();
         const old = previous.get(key);
         if (old) {
-          if (row.expectedQuantity === null || Number(old.quantity) !== row.expectedQuantity) {
-            const error = new Error("Stock changed since this form opened. Reopen the product to see current units."); error.status = 409; throw error;
+          const currentQuantity = Number(old.quantity);
+          if (row.expectedQuantity !== null && row.quantity === row.expectedQuantity) {
+            actualTotal += currentQuantity;
+            continue;
           }
-          await client.query(
-            "UPDATE inventory_variants SET quantity=$2,updated_at=NOW() WHERE id=$1",
-            [old.id, row.quantity]
-          );
+          if (row.quantity === currentQuantity) {
+            actualTotal += currentQuantity;
+            continue;
+          }
+          if (row.expectedQuantity === null || currentQuantity !== row.expectedQuantity) {
+            throw publicError("This size's stock changed while you were editing. Reopen the product to refresh quantities, then save again.", 409);
+          }
+          actualTotal += row.quantity;
+          changes.push({ operation: "update", id: old.id, row });
         } else {
           if (row.expectedQuantity !== null) {
-            const error = new Error("Stock changed since this form opened. Reopen to reload."); error.status = 409; throw error;
+            throw publicError("A size was changed while this form was open. Reopen the product to refresh quantities, then save again.", 409);
           }
+          actualTotal += row.quantity;
+          changes.push({ operation: "insert", row });
+        }
+      }
+      // The product-level total must use live quantities of untouched rows,
+      // not stale values submitted by an editor opened before a sale.
+      product.stock = actualTotal;
+      await putProduct(product, client);
+      for (const change of changes) {
+        if (change.operation === "update") {
+          await client.query(
+            "UPDATE inventory_variants SET quantity=$2,updated_at=NOW() WHERE id=$1",
+            [change.id, change.row.quantity]
+          );
+        } else {
           const id = "inv_" + crypto.randomBytes(12).toString("hex");
           await client.query(
             "INSERT INTO inventory_variants(id,product_id,color,size,sku,quantity) VALUES ($1,$2,$3,$4,$5,$6)",
-            [id, product.id, row.color, row.size, "", row.quantity]
+            [id, product.id, change.row.color, change.row.size, "", change.row.quantity]
           );
         }
       }
