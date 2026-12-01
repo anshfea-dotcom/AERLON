@@ -171,7 +171,7 @@ module.exports = function registerProductManagement(app, { requireAdmin, require
       const previous = new Map(existing.rows.map(row => [row.color.toLowerCase() + "\0" + row.size.toLowerCase(), row]));
       for (const [key, row] of previous) {
         if (!seen.has(key) && Number(row.quantity) > 0) {
-          const error = new Error("Move remaining stock to zero before removing a colour or size."); error.status = 409; throw error;
+          throw publicError("A removed colour or size still has stock. Keep it selected or set its stock to zero in Inventory before removing it.", 409);
         }
       }
       product.stock = entries.reduce((sum, row) => sum + row.quantity, 0);
@@ -180,8 +180,13 @@ module.exports = function registerProductManagement(app, { requireAdmin, require
         const key = row.color.toLowerCase() + "\0" + row.size.toLowerCase();
         const old = previous.get(key);
         if (old) {
+          // An untouched row must not block the whole editor if its snapshot
+          // was unavailable, and must not generate an unnecessary ledger write.
+          if (Number(old.quantity) === row.quantity) continue;
+          // A real change still needs the exact originally observed quantity.
+          // Never overwrite inventory that may have changed through an order.
           if (row.expectedQuantity === null || Number(old.quantity) !== row.expectedQuantity) {
-            const error = new Error("Stock changed since this form opened. Reopen the product to see current units."); error.status = 409; throw error;
+            throw publicError("This size's stock changed or was not loaded. Close and reopen the product to refresh stock before saving.", 409);
           }
           await client.query(
             "UPDATE inventory_variants SET quantity=$2,updated_at=NOW() WHERE id=$1",
@@ -189,7 +194,7 @@ module.exports = function registerProductManagement(app, { requireAdmin, require
           );
         } else {
           if (row.expectedQuantity !== null) {
-            const error = new Error("Stock changed since this form opened. Reopen to reload."); error.status = 409; throw error;
+            throw publicError("A size was changed while this form was open. Close and reopen the product to refresh stock before saving.", 409);
           }
           const id = "inv_" + crypto.randomBytes(12).toString("hex");
           await client.query(
