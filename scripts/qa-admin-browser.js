@@ -16,7 +16,8 @@ const server=http.createServer((req,res)=>{
    if(pathname==="/api/admin/orders")return reply({orders:[{id:"QA-001",orderStatus:"processing",paymentStatus:"pending",createdAt:"2026-11-28T12:00:00Z",total:999,customer:{name:"Example Customer",phone:"9999999999",email:"qa@example.test"}}]});
    if(pathname==="/api/admin/inventory/alerts")return reply({alerts:[{id:"stock-1",productId:"test-product",productName:"Sample Shirt",quantity:2,color:"Black",size:"M"}]});
    if(pathname==="/api/admin/automations")return reply({alerts:[]});
-   if(pathname==="/api/admin/products")return reply({products:[]});
+   if(pathname==="/api/admin/products")return reply({products:[],categories:["Shirts","Hoodies"]});
+   if(pathname==="/api/admin/catalogue/taxonomy")return reply({products:[],categories:[{name:"Shirts",count:2},{name:"Hoodies",count:0}],brands:[]});
    if(pathname==="/api/admin/inventory")return reply({products:[],inventory:[],items:[]});
    return reply({products:[],orders:[],alerts:[],data:[],items:[],banners:[],warehouses:[]});
  }
@@ -93,21 +94,43 @@ const server=http.createServer((req,res)=>{
        await form.waitFor({state:"visible"});
        await form.locator('input[name="name"]').fill("AERLON browser stock test");
        await form.locator('input[name="price"]').fill("999");
-       await form.locator('input[name="productColor"][value="Black"]').check();
-       await form.locator('input[type="checkbox"][name="size_Black"][value="XS"]').check();
-       await form.locator('input[type="checkbox"][name="size_Black"][value="M"]').check();
-       await form.locator('input[data-stock-units][data-color="Black"][data-size="XS"]').fill("3");
-       await form.locator('input[data-stock-units][data-color="Black"][data-size="M"]').fill("8");
+       await form.locator('#productAddColor').click();
+       await form.getByRole('textbox',{name:'Colour name'}).fill('Coffee Brown');
+       await form.getByRole('textbox',{name:'Colour name'}).press('Tab');
+       await form.locator('input[type="color"]').fill('#6f4e37');
+       await form.locator('input[type="color"]').dispatchEvent('change');
+       await form.locator('input[type="checkbox"][name="size_Coffee Brown"][value="XS"]').check();
+       await form.locator('input[type="checkbox"][name="size_Coffee Brown"][value="M"]').check();
+       await form.locator('input[data-stock-units][data-color="Coffee Brown"][data-size="XS"]').fill("3");
+       await form.locator('input[data-stock-units][data-color="Coffee Brown"][data-size="M"]').fill("8");
        assert.equal(await form.locator('input[name="stock"]').inputValue(),"11");
        const dialog=await page.locator("#modalHost .modal").boundingBox();
        assert.ok(dialog && dialog.y>=0 && dialog.y+dialog.height<=844+2,"Product editor must stay within viewport");
        await form.locator('button[type="submit"]').click();
        await page.waitForFunction(()=>!document.querySelector("#productForm"),{timeout:10000});
-       assert.deepEqual(posted.stockGrid.map(({color,size,quantity})=>({color,size,quantity})),[{color:"Black",size:"XS",quantity:3},{color:"Black",size:"M",quantity:8}]);
+       assert.deepEqual(posted.stockGrid.map(({color,size,quantity})=>({color,size,quantity})),[{color:"Coffee Brown",size:"XS",quantity:3},{color:"Coffee Brown",size:"M",quantity:8}]);
        assert.equal(posted.stock,11);
-       console.log("PASS admin product browser: Black XS=3, M=8, responsive editor and atomic save payload at "+width+"px");
+       assert.deepEqual(posted.colors,["Coffee Brown"]);
+       assert.equal(posted.colorHexes["Coffee Brown"],"#6f4e37");
+       console.log("PASS admin product browser: Coffee Brown XS=3, M=8, responsive editor and atomic save payload at "+width+"px");
      }
 
+     if(width===390||width===1366){
+       await page.evaluate(()=>navigate("categories"));
+       await page.getByRole("button",{name:"Category actions for Shirts"}).click();
+       await page.locator('[data-rename-category="0"]').click();
+       assert.equal(await page.locator('#v3CategoryRename input[name="to"]').inputValue(),"Shirts");
+       await page.locator("#v3CategoryCancel").click();
+       let deleteRequests=0;
+       await page.route("**/api/admin/catalogue/categories",async route=>{if(route.request().method()==="DELETE")deleteRequests++;await route.fulfill({status:200,contentType:"application/json",body:'{"ok":true,"updated":0}'});});
+       await page.locator('[data-remove-category="0"]').click();
+       assert.equal(deleteRequests,0,"Occupied categories must not send a deletion request");
+       await page.getByRole("button",{name:"Category actions for Hoodies"}).click();
+       page.once("dialog",dialog=>dialog.accept());
+       await page.locator('[data-remove-category="1"]').click();
+       await page.waitForFunction(()=>document.querySelector("#v3CategoryList")?.textContent.includes("Hoodies"));
+       assert.equal(deleteRequests,1,"Empty category must allow confirmed deletion");
+     }
      assert.deepEqual(errors,[],"Browser runtime errors at "+width+"px");
      await context.close();
      console.log("PASS admin browser: bell, refresh, visibility, menu and dashboard navigation at "+width+"px");

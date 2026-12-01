@@ -314,7 +314,7 @@
       const result=await api("/api/admin/catalogue/taxonomy");
       categoryRows=result.categories;
       by("v3CategoryAdd").classList.toggle("hidden",!currentUser.isOwner);
-      by("v3CategoryList").innerHTML=categoryRows.map((row,i)=>'<div><strong>'+escapeHTML(row.name)+'</strong><span><small>'+escapeHTML(row.count)+' products</small> '+(currentUser.isOwner?'<button type="button" class="btn small danger" data-remove-category="'+i+'">Remove</button>':'')+'</span></div>').join("")||'<p class="muted">No product categories.</p>';
+      by("v3CategoryList").innerHTML=categoryRows.map((row,i)=>'<div style="flex-wrap:wrap;gap:8px"><strong>'+escapeHTML(row.name)+'</strong><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><small>'+escapeHTML(row.count)+' products</small> '+(currentUser.isOwner?'<button type="button" class="btn small" aria-label="Category actions for '+escapeHTML(row.name)+'" aria-expanded="false" aria-controls="category-actions-'+i+'" data-category-menu="'+i+'">⋯</button>':'')+'</span>'+(currentUser.isOwner?'<span class="hidden" id="category-actions-'+i+'" style="flex-basis:100%;text-align:right"><button type="button" class="btn small" data-rename-category="'+i+'">Rename / Edit</button> <button type="button" class="btn small danger" data-remove-category="'+i+'">Delete category</button></span>':'')+'</div>').join("")||'<p class="muted">No product categories.</p>';
       by("v3BrandList").innerHTML=result.brands.map(row=>'<div><strong>'+escapeHTML(row.name)+'</strong><small>'+escapeHTML(row.count)+' products</small></div>').join("")||'<p class="muted">No brands assigned.</p>';
       by("v3CategoryFrom").innerHTML=result.categories.map(row=>'<option value="'+escapeHTML(row.name)+'">'+escapeHTML(row.name)+'</option>').join("");
       by("v3BrandProduct").innerHTML=result.products.map(row=>'<option value="'+escapeHTML(row.id)+'">'+escapeHTML(row.name)+(row.brand?' · '+escapeHTML(row.brand):'')+'</option>').join("");
@@ -328,30 +328,38 @@
     catch(err){toast(err.message,true);}finally{button.disabled=false;}
   });
   by("v3CategoryList")?.addEventListener("click",async e=>{
-    const button=e.target.closest("[data-remove-category]");if(!button||!currentUser?.isOwner)return;
-    const row=categoryRows[Number(button.dataset.removeCategory)];if(!row)return;
-    let reassignTo="";
-    if(row.count){
-      const choices=categoryRows.filter(c=>c.name!==row.name);
-      if(!choices.length)return toast("Add another category before removing this one.",true);
-      const entered=prompt(row.name+" has "+row.count+" product(s). No products will be deleted. Type the category to move them to:\n"+choices.map(c=>c.name).join(", "));
-      if(entered===null)return;
-      const target=choices.find(c=>c.name.toLowerCase()===entered.trim().toLowerCase());
-      if(!target)return toast("Choose an existing category.",true);
-      reassignTo=target.name;
+    if(!currentUser?.isOwner)return;
+    const menu=e.target.closest("[data-category-menu]");
+    if(menu){
+      const wasOpen=menu.getAttribute("aria-expanded")==="true";
+      for(const item of by("v3CategoryList").querySelectorAll("[data-category-menu]")){
+        item.setAttribute("aria-expanded","false");by(item.getAttribute("aria-controls")).classList.add("hidden");
+      }
+      if(!wasOpen){menu.setAttribute("aria-expanded","true");by(menu.getAttribute("aria-controls")).classList.remove("hidden");}
+      return;
     }
-    if(!confirm("Remove "+row.name+"? "+row.count+" product(s) affected."+ (reassignTo?" Move them to "+reassignTo+".":"")))return;
+    const rename=e.target.closest("[data-rename-category]");
+    if(rename){
+      const row=categoryRows[Number(rename.dataset.renameCategory)];if(!row)return;
+      const form=by("v3CategoryRename");form.classList.remove("hidden");form.elements.from.value=row.name;form.elements.to.value=row.name;form.elements.to.focus();form.scrollIntoView({block:"nearest"});return;
+    }
+    const button=e.target.closest("[data-remove-category]");if(!button)return;
+    const row=categoryRows[Number(button.dataset.removeCategory)];if(!row)return;
+    if(row.count)return toast("This category contains "+row.count+" product(s). Move or delete the products separately first. No products were deleted.",true);
+    if(!confirm("Delete empty category "+row.name+"? No products will be deleted."))return;
     button.disabled=true;
-    try{await api("/api/admin/catalogue/categories",{method:"DELETE",body:JSON.stringify({name:row.name,reassignTo,confirmed:true,expectedCount:row.count})});toast("Category removed.");await loadTaxonomy();await loadProducts();}
+    try{await api("/api/admin/catalogue/categories",{method:"DELETE",body:JSON.stringify({name:row.name,confirmed:true,expectedCount:0})});toast("Category removed.");by("v3CategoryRename").classList.add("hidden");await loadTaxonomy();await loadProducts();}
     catch(err){toast(err.message,true);await loadTaxonomy();}finally{button.disabled=false;}
   });
+  by("v3CategoryCancel")?.addEventListener("click",()=>by("v3CategoryRename").classList.add("hidden"));
   by("v3ReloadCategories")?.addEventListener("click",loadTaxonomy);
   by("v3ReloadBrands")?.addEventListener("click",loadTaxonomy);
   by("v3CategoryRename")?.addEventListener("submit",async e=>{
     e.preventDefault();const form=e.currentTarget,body=Object.fromEntries(new FormData(form).entries());
+    if(!currentUser?.isOwner)return;
     const button=form.querySelector('button[type="submit"]');button.disabled=true;
     try{const result=await api("/api/admin/catalogue/categories",{method:"PATCH",body:JSON.stringify(body)});
-      toast(result.updated+" products updated.");form.reset();await loadTaxonomy();await loadProducts();
+      toast("Category renamed. "+result.updated+" products updated.");form.reset();form.classList.add("hidden");await loadTaxonomy();await loadProducts();
     }catch(err){toast(err.message,true);}finally{button.disabled=false;}
   });
   by("v3BrandAssign")?.addEventListener("submit",async e=>{

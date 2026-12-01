@@ -45,20 +45,15 @@ module.exports = function registerAdminCatalogue(app,{pool,requireAdmin,requireO
   });
   app.delete("/api/admin/catalogue/categories",requireAdmin,requireOwner,async(req,res,next)=>{
     try {
-      const name=categoryName(req.body?.name),to=categoryName(req.body?.reassignTo);
+      const name=categoryName(req.body?.name);
       if(!name)return res.status(400).json({error:"Choose a category."});
       const result=await categoryTransaction(async db=>{
         const categories=await categoryCounts(db),row=categories.find(c=>c.name.toLowerCase()===name.toLowerCase());
         if(!row)return {status:404,error:"Category not found."};
         if(req.body?.confirmed!==true||req.body?.expectedCount!==row.count)return {status:409,error:"Product count changed. Refresh and confirm again.",count:row.count};
-        let updated=0;
-        if(row.count){
-          const target=categories.find(c=>c.name.toLowerCase()===to.toLowerCase()&&c.name!==row.name);
-          if(!target)return {status:400,error:"Choose a different existing category to keep the affected products."};
-          updated=await moveProducts(db,row.name,target.name);
-        }
+        if(row.count)return {status:409,error:"Category contains products. Move or delete them separately before removing this category.",count:row.count};
         await db.query("DELETE FROM product_categories WHERE name=$1",[row.name]);
-        return {ok:true,updated};
+        return {ok:true,updated:0};
       });
       if(result.status)return res.status(result.status).json(result);
       await audit(req.adminSession,"catalogue.category.removed",{name,updated:result.updated});

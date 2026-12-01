@@ -130,12 +130,12 @@
 <section class="section" id="section-wallet"><article class="card"><div class="cardtitle"><div><h2>Wallet & Rewards</h2><p>Coming Soon.</p></div><button type="button" class="btn small" id="advReload-wallet">Refresh</button></div><p class="notice">Wallet & Rewards is reserved for a future release. No points, balances, rewards redemptions or wallet transactions are enabled.</p></article></section>
 <section class="section" id="section-categories"><article class="card"><div class="cardtitle"><div><h2>Product Categories</h2><p>Manage the real categories assigned to your products.</p></div><button class="btn small" id="v3ReloadCategories">↻ Refresh</button></div>
 <form id="v3CategoryAdd" class="formgrid"><div class="formfield"><label for="v3CategoryName">New category name</label><input id="v3CategoryName" name="name" required maxlength="80"></div><div class="formfield"><button type="submit" class="btn gold">Add</button></div></form>
-<div id="v3CategoryList" class="v3-taxonomy-list">Loading categories…</div></article>
-<article class="card"><div class="cardtitle"><h2>Rename Category</h2></div><form id="v3CategoryRename" class="formgrid">
-<div class="formfield"><label>Existing category</label><select name="from" id="v3CategoryFrom" required></select></div>
+<div id="v3CategoryList" class="v3-taxonomy-list">Loading categories…</div>
+<form id="v3CategoryRename" class="formgrid hidden">
+<div class="formfield full"><h3>Rename category</h3><label>Existing category</label><select name="from" id="v3CategoryFrom" required></select></div>
 <div class="formfield"><label>New category name</label><input name="to" required minlength="2" maxlength="80"></div>
-<div class="formfield full"><button type="submit" class="btn gold">Apply to all matching products</button></div></form>
-<p class="muted">To remove a category containing products, choose another category for those products. No products will be deleted.</p>
+<div class="formfield full"><button type="submit" class="btn gold">Save name</button><button type="button" class="btn small" id="v3CategoryCancel">Cancel</button></div></form>
+<p class="muted">Only empty categories can be deleted. Move or separately delete their products first. Category actions never delete products.</p>
 </article></section>
 <section class="section" id="section-brands"><article class="card"><div class="cardtitle"><div><h2>Brands</h2><p>Brand associations are stored against real products—not demo entries.</p></div><button class="btn small" id="v3ReloadBrands">↻ Refresh</button></div><div id="v3BrandList" class="v3-taxonomy-list">Loading brands…</div></article>
 <article class="card"><div class="cardtitle"><h2>Assign a Brand</h2></div><form id="v3BrandAssign" class="formgrid">
