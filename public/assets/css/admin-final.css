@@ -246,3 +246,7 @@
  }
  .app>.sidebar>.nav .nav-group button[data-section]{font-size:11px!important}
 }
+
+.admin-custom-color{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;margin-bottom:12px}.admin-custom-color input{width:110px;min-width:0}.admin-custom-color label{font-weight:650;font-size:13px}.admin-custom-color .btn{white-space:normal}
+:root[data-custom-accent] .btn.gold{background:var(--accent)!important;border-color:var(--accent)!important;color:var(--accent-on)!important;box-shadow:none}
+#advAlertList>div{display:flex;align-items:center;flex-wrap:wrap;gap:8px}#advAlertList>div>span:first-child{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}#advAlertList .alert-actions{display:flex;gap:6px;flex-wrap:wrap;max-width:100%}#advAlertList .alert-actions button{width:auto;min-width:0;max-width:100%;white-space:normal;height:auto;min-height:32px;line-height:1.2;padding:7px 10px}#productsGrid [data-product-id]:focus{outline:2px solid var(--accent);outline-offset:3px}

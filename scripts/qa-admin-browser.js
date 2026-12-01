@@ -146,6 +146,63 @@ const server=http.createServer((req,res)=>{
        assert.equal(categories.find(c=>c.name==="Premium Shirts").count,2);
        console.log("PASS category create, rename, occupied deletion guard and confirmed empty deletion at "+width+"px");
      }
+     if(width===390||width===1366){
+       await page.evaluate(()=>navigate("settings"));
+       const hex=page.locator("#customAdminColor");
+       await hex.fill("#F53");
+       assert.equal(await page.evaluate(()=>document.documentElement.style.getPropertyValue("--accent")),"#FF5533");
+       await hex.fill("#FFFFFF");
+       assert.equal(await page.evaluate(()=>document.documentElement.style.getPropertyValue("--accent-on")),"#000000");
+       await hex.fill("#12345");
+       assert.equal(await hex.getAttribute("aria-invalid"),"true");
+       assert.equal(await page.evaluate(()=>document.documentElement.style.getPropertyValue("--accent")),"#FFFFFF");
+       await page.reload({waitUntil:"domcontentloaded"});
+       await page.locator("#app:not(.hidden)").waitFor();
+       await page.evaluate(()=>navigate("settings"));
+       assert.equal(await hex.inputValue(),"#FFFFFF");
+       await page.locator("#resetAdminColor").click();
+       assert.equal(await hex.inputValue(),"");
+       assert.equal(await page.evaluate(()=>localStorage.getItem("aerlon-admin-accent")),null);
+       let quantity=2,acknowledged=false,resetRequests=[];
+       const product={id:"test-product",name:"Sample Shirt",category:"Shirts",stock:0,price:999,active:true};
+       const inventory=()=>({alerts:[{id:"stock-1",productId:product.id,productName:product.name,color:"Black",size:"M",quantity,updatedAt:new Date().toISOString()}]});
+       await page.route("**/api/admin/inventory/alerts",route=>route.fulfill({json:inventory()}));
+       await page.route("**/api/admin/products",route=>route.request().method()==="GET"?route.fulfill({json:{products:[product],categories:["Shirts"]}}):route.continue());
+       await page.route("**/api/admin/automations",route=>route.fulfill({json:{rules:[],alerts:quantity===0?[{id:"alert-1",rule_type:"low_stock",rule_name:"Out Of Stocks",product_id:product.id,product_name:product.name,detail:"0",quantity:0,created_at:"2026-12-01T00:00:00Z",acknowledged}]:[]}}));
+       await page.route("**/api/admin/automations/alerts/alert-1",route=>{assert.equal(route.request().method(),"PATCH");acknowledged=true;return route.fulfill({json:{ok:true}});});
+       await page.route("**/api/admin/staff",route=>route.fulfill({json:{staff:[{id:"staff-test",displayName:"Test Staff",username:"staff-qa",role:"staff",active:true},{id:"manager-test",displayName:"Test Manager",username:"manager-qa",role:"manager",active:true}]}}));
+       await page.route("**/api/admin/staff/*",route=>{assert.equal(route.request().method(),"PATCH");resetRequests.push({id:route.request().url().split("/").at(-1),body:route.request().postDataJSON()});return route.fulfill({json:{ok:true}});});
+       // A simulated stock change is picked up by the automatic bell refresh.
+       await page.locator("#adminNotificationToggle").click();
+       await page.locator("#adminNotificationItems").getByText("Low stock: Sample Shirt",{exact:true}).first().waitFor({timeout:12000});
+       quantity=0;
+       await page.locator("#adminNotificationItems").getByText("Out of Stock: Sample Shirt",{exact:true}).first().waitFor({timeout:40000});
+       await page.locator("#adminNotificationItems .admin-notification-item").filter({hasText:"Out of Stock: Sample Shirt"}).first().getByRole("button",{name:"View Out of Stock: Sample Shirt",exact:true}).click();
+       await page.locator('#productsGrid [data-product-id="test-product"]').waitFor({state:"visible"});
+       await page.evaluate(()=>navigate("automations"));
+       const card=page.locator("#advAlertList > div").filter({hasText:"Out of Stock: Sample Shirt"});
+       await card.waitFor();
+       assert.ok((await card.innerText()).includes("Current quantity: 0"));
+       assert.ok((await card.innerText()).includes("New"));
+       assert.ok((await card.innerText()).includes("Dec"));
+       const ack=card.getByRole("button",{name:"Acknowledge",exact:true});
+       const fits=await ack.evaluate(b=>b.scrollWidth<=b.clientWidth+1);
+       assert.ok(fits,"Acknowledge button must not overflow");
+       await card.getByRole("button",{name:"View Product",exact:true}).click();
+       await page.locator('#productsGrid [data-product-id="test-product"]').waitFor({state:"visible"});
+       await page.evaluate(()=>navigate("automations"));
+       await card.getByRole("button",{name:"Acknowledge",exact:true}).click();
+       await card.getByText("Acknowledged",{exact:true}).waitFor();
+       await page.evaluate(()=>navigate("staff"));
+       for(const id of ["staff-test","manager-test"]){
+         await page.locator('[data-password="'+id+'"]').click();
+         await page.locator("#newStaffPassword").fill("QA-password-1234");
+         await page.locator("#staffPasswordForm button[type=submit]").click();
+         await page.locator("#staffPasswordForm").waitFor({state:"detached"});
+       }
+       assert.deepEqual(resetRequests,[{id:"staff-test",body:{password:"QA-password-1234"}},{id:"manager-test",body:{password:"QA-password-1234"}}]);
+       console.log("PASS custom HEX persistence/reset, zero-stock notification, product links, acknowledgement and both reset dialogs at "+width+"px");
+     }
      assert.deepEqual(errors,[],"Browser runtime errors at "+width+"px");
      await context.close();
      console.log("PASS admin browser: bell, refresh, visibility, menu and dashboard navigation at "+width+"px");

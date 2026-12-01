@@ -76,12 +76,12 @@ module.exports = function registerInventory(app, { pool, requireAdmin, requireOw
       const raw = Number(req.query.threshold ?? process.env.INVENTORY_LOW_STOCK_THRESHOLD ?? 3);
       const threshold = Number.isInteger(raw) ? Math.max(0, Math.min(100, raw)) : 3;
       const result = await pool.query(
-        `SELECT v.id, v.product_id, p.data->>'name' AS product_name, v.color, v.size, v.sku, v.quantity
+        `SELECT v.id, v.product_id, p.data->>'name' AS product_name, v.color, v.size, v.sku, v.quantity, v.updated_at
          FROM inventory_variants v JOIN products p ON p.id=v.product_id
          WHERE v.quantity <= $1 ORDER BY v.quantity ASC, p.data->>'name' ASC, v.color, v.size`,
         [threshold]
       );
-      res.json({ threshold, count: result.rowCount, alerts: result.rows.map(row => ({ id: row.id, productId: row.product_id, productName: row.product_name || "Unknown product", color: row.color, size: row.size, sku: row.sku, quantity: row.quantity })) });
+      res.json({ threshold, count: result.rowCount, alerts: result.rows.map(row => ({ id: row.id, productId: row.product_id, productName: row.product_name || "Unknown product", color: row.color, size: row.size, sku: row.sku, quantity: row.quantity, updatedAt: row.updated_at })) });
     } catch (error) { next(error); }
   });
 

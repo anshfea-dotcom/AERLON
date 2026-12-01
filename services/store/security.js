@@ -85,7 +85,7 @@ module.exports = function createAccessControls({ getStaff, pool }) {
   }
   function requireAdmin(req, res, next) {
     res.set("Cache-Control", "no-store");
-    remainingSession(pool, req, "admin", req.path !== "/api/admin/me").then(remaining => {
+    remainingSession(pool, req, "admin", req.path !== "/api/admin/me" && !(req.method === "GET" && req.get("X-Admin-Passive") === "1")).then(remaining => {
       if (!remaining) return res.status(401).json({ error: "Your session has ended. Please sign in again." });
       res.set("X-Session-Remaining-Ms", String(remaining));
       verifyAdmin(req, res, next);

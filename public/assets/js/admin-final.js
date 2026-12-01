@@ -156,6 +156,7 @@
         readKeys.add(item.key);saveReadKeys();renderNotifications();closeNotifications();
         const permission=document.querySelector('#nav button[data-section="'+item.section+'"]:not(.hidden)');
         if(!permission)return;
+        if(item.productId){viewAdminProduct(item.productId);return;}
         navigate(item.section);
         if(item.orderId){
           const query=by("orderSearch");
@@ -206,10 +207,11 @@
       message.textContent="Checking orders, payments, stock and automation alerts…";
       notificationList.append(message);
     }
-    const checks=[{kind:"deleted",work:api("/api/admin/notifications/deleted")}];
-    if(currentUser.permissions?.includes("orders.view"))checks.push({kind:"orders",work:api("/api/admin/orders")});
-    if(currentUser.permissions?.includes("products.view"))checks.push({kind:"inventory",work:api("/api/admin/inventory/alerts")});
-    if(currentUser.isOwner)checks.push({kind:"automation",work:api("/api/admin/automations")});
+    const passive={headers:{"X-Admin-Passive":"1"}};
+    const checks=[{kind:"deleted",work:api("/api/admin/notifications/deleted",passive)}];
+    if(currentUser.permissions?.includes("orders.view"))checks.push({kind:"orders",work:api("/api/admin/orders",passive)});
+    if(currentUser.permissions?.includes("products.view"))checks.push({kind:"inventory",work:api("/api/admin/inventory/alerts",passive)});
+    if(currentUser.isOwner)checks.push({kind:"automation",work:api("/api/admin/automations",passive)});
     const results=await Promise.allSettled(checks.map(item=>item.work));
     const items=[];
     let failed=0, deletionStateLoaded=false;
@@ -239,16 +241,16 @@
           }
         }
       } else if(checks[i].kind==="inventory"){
-        for(const a of (data.alerts||[]).slice(0,15)){
-          items.push({key:"stock:"+String(a.id||a.productId)+":"+String(a.quantity),
-            title:"Low stock · "+String(a.productName||"Product"),
+        for(const a of (data.alerts||[]).sort((a,b)=>a.quantity-b.quantity||new Date(b.updatedAt||0)-new Date(a.updatedAt||0)).slice(0,35)){
+          items.push({key:"stock:"+String(a.id||a.productId)+":"+String(a.quantity)+":"+String(Date.parse(a.updatedAt)||0),
+            title:(Number(a.quantity)===0?"Out of Stock: ":"Low stock: ")+String(a.productName||"Product"),
             detail:[a.color,a.size,"Remaining "+a.quantity].filter(Boolean).join(" · "),
-            icon:"▤",section:"inventory",at:a.updatedAt});
+            icon:"▤",section:"products",productId:a.productId,at:a.updatedAt});
         }
       } else if(checks[i].kind==="automation"){
         for(const a of (data.alerts||[]).filter(x=>!x.acknowledged).slice(0,15)){
-          items.push({key:"automation:"+String(a.id),title:String(a.rule_name||"Automation alert"),
-            detail:String(a.detail||"Review rule"),icon:"⚡",section:"automations",at:a.created_at});
+          items.push({key:"automation:"+String(a.id),title:a.rule_type==="low_stock"?(Number(a.quantity??a.detail)===0?"Out of Stock: ":"Low stock: ")+String(a.product_name||"Unavailable product"):String(a.rule_name||"Automation alert"),
+            detail:a.rule_type==="low_stock"?"Current quantity: "+String(a.quantity??a.detail):String(a.detail||"Review rule"),icon:"⚡",section:a.product_id?"products":"automations",productId:a.product_id,at:a.created_at});
         }
       }
     }
@@ -262,7 +264,7 @@
       loadingNotices=false;
       return;
     }
-    items.sort((a,b)=>new Date(b.at||0)-new Date(a.at||0));
+    items.sort((a,b)=>Number(b.title.startsWith("Out of Stock:"))-Number(a.title.startsWith("Out of Stock:"))||new Date(b.at||0)-new Date(a.at||0));
     notices=items.filter(item=>!deletedKeys.has(item.key)).slice(0,60);
     readKeys=getReadKeys();
     renderNotifications();
@@ -273,6 +275,11 @@
     }
     loadingNotices=false;
   }
+  // The session deadline is absolute for passive reads; only explicit activity extends it.
+  document.addEventListener("aerlon:alerts-changed",loadNotifications);
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)loadNotifications();});
+  const refreshNotices=async()=>{try{if(currentUser&&!document.hidden&&Date.now()<sessionDeadline)await loadNotifications();}finally{setTimeout(refreshNotices,30000);}};
+  setTimeout(refreshNotices,30000);
   bell?.addEventListener("click",async()=>{
     if(!currentUser)return;
     const opening=notificationPanel.hidden;
