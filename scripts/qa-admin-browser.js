@@ -173,9 +173,10 @@ const server=http.createServer((req,res)=>{
        await page.route("**/api/admin/staff",route=>route.fulfill({json:{staff:[{id:"staff-test",displayName:"Test Staff",username:"staff-qa",role:"staff",active:true},{id:"manager-test",displayName:"Test Manager",username:"manager-qa",role:"manager",active:true}]}}));
        await page.route("**/api/admin/staff/*",route=>{assert.equal(route.request().method(),"PATCH");resetRequests.push({id:route.request().url().split("/").at(-1),body:route.request().postDataJSON()});return route.fulfill({json:{ok:true}});});
        // A simulated stock change is picked up by the automatic bell refresh.
-       quantity=0;
        await page.locator("#adminNotificationToggle").click();
-       await page.locator("#adminNotificationItems").getByText("Out of Stock: Sample Shirt",{exact:true}).first().waitFor({timeout:12000});
+       await page.locator("#adminNotificationItems").getByText("Low stock: Sample Shirt",{exact:true}).first().waitFor({timeout:12000});
+       quantity=0;
+       await page.locator("#adminNotificationItems").getByText("Out of Stock: Sample Shirt",{exact:true}).first().waitFor({timeout:40000});
        await page.locator("#adminNotificationItems .admin-notification-item").filter({hasText:"Out of Stock: Sample Shirt"}).first().getByRole("button",{name:"View",exact:true}).click();
        await page.locator('#productsGrid [data-product-id="test-product"]').waitFor({state:"visible"});
        await page.evaluate(()=>navigate("automations"));
