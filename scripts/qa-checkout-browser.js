@@ -59,10 +59,11 @@ async function checkCheckoutAboveHeader(page){
 }
 const product={
  id:"qa-shirt",name:"AERLON Test Shirt",category:"Shirts",active:true,price:1000,stock:20,
- colors:["Black"],sizesByColor:{Black:["M","L"]},
+ colors:["Black"],sizesByColor:{Black:["M","L","XL","S"]},
  image:"/favicon.png",images:["/favicon.png"],
- inventoryVariants:[{color:"Black",size:"M",quantity:10},{color:"Black",size:"L",quantity:10}]
+ inventoryVariants:[{color:"Black",size:"M",quantity:10},{color:"Black",size:"L",quantity:10},{color:"Black",size:"XL",quantity:0},{color:"Black",size:"S",quantity:3}]
 };
+const soldOutProduct={...product,id:"qa-sold-out",name:"AERLON Sold Out Shirt",stock:0,sizesByColor:{Black:["XL"]},inventoryVariants:[{color:"Black",size:"XL",quantity:0}]};
 const types={".html":"text/html",".js":"application/javascript",".css":"text/css",".png":"image/png",".svg":"image/svg+xml",".webp":"image/webp",".json":"application/json",".woff2":"font/woff2"};
 function reply(res,code,body){
  res.writeHead(code,{"Content-Type":"application/json","Cache-Control":"no-store"});
@@ -73,7 +74,7 @@ const server=http.createServer(async(req,res)=>{
  const pathname=decodeURIComponent(new URL(req.url,"http://127.0.0.1").pathname);
  if(pathname.startsWith("/api/")){
    const input=await body(req);
-   if(pathname==="/api/products")return reply(res,200,{products:[product]});
+   if(pathname==="/api/products")return reply(res,200,{products:[product,soldOutProduct],lowStockThreshold:3});
    if(pathname==="/api/config")return reply(res,200,{razorpayEnabled:false});
    if(pathname==="/api/auth/me")return reply(res,200,{authenticated:data.signedIn,user:data.signedIn?{id:"test-customer",name:"QA Buyer",email:"buyer@example.test",phone:"9876543210"}:null});
    if(pathname==="/api/customer/addresses"&&req.method==="GET")return reply(res,data.signedIn?200:401,data.signedIn?{addresses:data.addresses}:{error:"Sign in"});
@@ -118,9 +119,24 @@ const fill=async(page)=>{
 async function openCheckout(page,url){
  await page.goto(url,{waitUntil:"domcontentloaded"});
  await page.locator("#products .product-card-clickable").first().waitFor({timeout:30000});
+ const soldCard=page.locator("#products .product-card-clickable").filter({hasText:"AERLON Sold Out Shirt"});
+ assert.equal(await soldCard.locator(".stock-sold-out-tag").innerText(),"Sold out");
+ await soldCard.click();
+ assert.equal(await page.locator("#detailAdd").innerText(),"Currently unavailable");
+ assert.equal(await page.locator("#detailAdd").isDisabled(),true);
+ assert.equal(await page.locator("#detailBuyNow").isHidden(),true);
+ assert.equal(await page.locator("#detailSizeOptions .size-option").first().isDisabled(),true);
+ await page.locator("#restockSize").waitFor({state:"visible"});
+ await page.locator("#productModal [data-close=productModal]").click();
  await page.locator("#products .product-card-clickable").first().click();
  await page.locator("#detailAdd").waitFor({state:"visible"});
  assert.equal(await page.locator("#detailSize").inputValue(),"","Size must never be preselected");
+ assert.equal(await page.getByRole("button",{name:"XL sold out",exact:true}).isDisabled(),true);
+ await page.getByRole("button",{name:"S",exact:true}).click();
+ assert.equal(await page.locator(".stock-low-note").innerText(),"Only 3 left");
+ await page.locator("#detailColourSwatches button").first().click();
+ assert.equal(await page.locator("#detailSize").inputValue(),"","Changing colour resets size");
+ console.log("PASS browser inventory: sold-out listing and unavailable actions, disabled size and low stock at "+page.viewportSize().width+"px");
  await page.locator("#detailAdd").click();
  await page.locator("#detailSizeWarning").waitFor({state:"visible"});
  assert.match(await page.locator("#detailSizeWarning").innerText(),/select your size/i);
