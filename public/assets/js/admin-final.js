@@ -207,10 +207,11 @@
       message.textContent="Checking orders, payments, stock and automation alerts…";
       notificationList.append(message);
     }
-    const checks=[{kind:"deleted",work:api("/api/admin/notifications/deleted")}];
-    if(currentUser.permissions?.includes("orders.view"))checks.push({kind:"orders",work:api("/api/admin/orders")});
-    if(currentUser.permissions?.includes("products.view"))checks.push({kind:"inventory",work:api("/api/admin/inventory/alerts")});
-    if(currentUser.isOwner)checks.push({kind:"automation",work:api("/api/admin/automations")});
+    const passive={headers:{"X-Admin-Passive":"1"}};
+    const checks=[{kind:"deleted",work:api("/api/admin/notifications/deleted",passive)}];
+    if(currentUser.permissions?.includes("orders.view"))checks.push({kind:"orders",work:api("/api/admin/orders",passive)});
+    if(currentUser.permissions?.includes("products.view"))checks.push({kind:"inventory",work:api("/api/admin/inventory/alerts",passive)});
+    if(currentUser.isOwner)checks.push({kind:"automation",work:api("/api/admin/automations",passive)});
     const results=await Promise.allSettled(checks.map(item=>item.work));
     const items=[];
     let failed=0, deletionStateLoaded=false;
@@ -248,7 +249,7 @@
         }
       } else if(checks[i].kind==="automation"){
         for(const a of (data.alerts||[]).filter(x=>!x.acknowledged).slice(0,15)){
-          items.push({key:"automation:"+String(a.id),title:a.rule_type==="low_stock"?(Number(a.detail)===0?"Out of Stock: ":"Low stock: ")+String(a.product_name||"Unavailable product"):String(a.rule_name||"Automation alert"),
+          items.push({key:"automation:"+String(a.id),title:a.rule_type==="low_stock"?(Number(a.quantity??a.detail)===0?"Out of Stock: ":"Low stock: ")+String(a.product_name||"Unavailable product"):String(a.rule_name||"Automation alert"),
             detail:a.rule_type==="low_stock"?"Current quantity: "+String(a.quantity??a.detail):String(a.detail||"Review rule"),icon:"⚡",section:a.product_id?"products":"automations",productId:a.product_id,at:a.created_at});
         }
       }
