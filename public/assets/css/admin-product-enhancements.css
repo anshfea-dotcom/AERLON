@@ -69,7 +69,6 @@
 
 /* Compact, accessible colour and alert controls on phone and desktop. */
 #productForm .product-hex-input{font:inherit;font-variant-numeric:tabular-nums;letter-spacing:.035em;min-height:38px}
-#productForm #productColorPhoto{width:100%;min-height:38px}
 #advAlertList .automation-alert-row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0;padding:10px 4px;border-bottom:1px solid var(--border,rgba(128,128,128,.17))}
 #advAlertList .automation-alert-copy{min-width:0;overflow-wrap:anywhere;display:grid;gap:3px}
 #advAlertList .automation-alert-copy small{font-size:11px;line-height:1.35}
