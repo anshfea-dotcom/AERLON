@@ -97,15 +97,9 @@ const server=http.createServer((req,res)=>{
        await form.locator('#productAddColor').click();
        await form.getByRole('textbox',{name:'Colour name'}).fill('Coffee Brown');
        await form.getByRole('textbox',{name:'Colour name'}).press('Tab');
-       // A local photo must detect a HEX without uploading or saving the file.
-       const imageData=await page.evaluate(()=>{
-         const c=document.createElement("canvas");c.width=80;c.height=80;
-         const context=c.getContext("2d");context.fillStyle="#0044CC";context.fillRect(0,0,80,80);
-         return c.toDataURL("image/png").split(",")[1];
-       });
-       await form.locator("#productColorPhoto").setInputFiles({name:"shirt.png",mimeType:"image/png",buffer:Buffer.from(imageData,"base64")});
-       await page.waitForFunction(()=>document.querySelector("#productColorDetectionStatus")?.textContent.startsWith("Detected"),null,{timeout:10000});
-       assert.equal(await form.locator(".product-hex-input").inputValue(),"#0044CC");
+       // Manual HEX is now the only shade entry method; inaccurate auto detection was removed.
+       assert.equal(await form.locator("#productColorPhoto").count(),0);
+       assert.equal(await page.locator('script[src*="admin-color-detect.js"]').count(),0);
        await form.locator(".product-hex-input").fill("#abc");
        await form.locator(".product-hex-input").dispatchEvent("change");
        assert.equal(await form.locator(".product-hex-input").inputValue(),"#AABBCC");
