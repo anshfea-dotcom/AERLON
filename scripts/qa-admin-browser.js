@@ -177,7 +177,7 @@ const server=http.createServer((req,res)=>{
        await page.locator("#adminNotificationItems").getByText("Low stock: Sample Shirt",{exact:true}).first().waitFor({timeout:12000});
        quantity=0;
        await page.locator("#adminNotificationItems").getByText("Out of Stock: Sample Shirt",{exact:true}).first().waitFor({timeout:40000});
-       await page.locator("#adminNotificationItems .admin-notification-item").filter({hasText:"Out of Stock: Sample Shirt"}).first().getByRole("button",{name:"View",exact:true}).click();
+       await page.locator("#adminNotificationItems .admin-notification-item").filter({hasText:"Out of Stock: Sample Shirt"}).first().getByRole("button",{name:"View Out of Stock: Sample Shirt",exact:true}).click();
        await page.locator('#productsGrid [data-product-id="test-product"]').waitFor({state:"visible"});
        await page.evaluate(()=>navigate("automations"));
        const card=page.locator("#advAlertList > div").filter({hasText:"Out of Stock: Sample Shirt"});
