@@ -165,9 +165,11 @@ async function testWarehouseAllocation(){
     if(s==="BEGIN"||s==="COMMIT")return{rows:[],rowCount:0};
     if(s==="ROLLBACK"){rolledBack++;return{rows:[],rowCount:0};}
     if(s.startsWith("SELECT data FROM warehouses WHERE id="))return{rows:[{data:{active:true}}],rowCount:1};
+    if(s==="SELECT product_id FROM inventory_variants WHERE id=$1")return{rows:[{product_id:"prod-1"}],rowCount:1};
+    if(s==="SELECT id FROM products WHERE id=$1 FOR UPDATE")return{rows:[{id:"prod-1"}],rowCount:1};
     if(s.startsWith("SELECT quantity,product_id FROM inventory_variants"))return{rows:[{quantity:stock,product_id:"prod-1"}],rowCount:1};
+    if(s.includes("AS n FROM inventory_variants WHERE product_id=$1"))return{rows:[{n:productStock}],rowCount:1};
     if(s.startsWith("SELECT COALESCE(SUM(quantity)"))return{rows:[{n:assigned}],rowCount:1};
-    if(s.startsWith("SELECT data FROM products WHERE id="))return{rows:[{data:{stock:productStock}}],rowCount:1};
     if(s.includes("FROM warehouse_stock ws"))return{rows:[{n:productAllocated}],rowCount:1};
     if(s.startsWith("INSERT INTO warehouse_stock")){inserted++;return{rows:[],rowCount:1};}
     throw Error("Unexpected warehouse SQL: "+s);
