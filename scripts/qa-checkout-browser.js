@@ -122,7 +122,8 @@ async function openCheckout(page,url){
  const soldCard=page.locator("#products .product-card-clickable").filter({hasText:"AERLON Sold Out Shirt"});
  assert.equal(await soldCard.locator(".stock-sold-out-tag").innerText(),"Sold out");
  await soldCard.click();
- assert.equal(await page.locator("#detailAdd").innerText(),"Currently unavailable");
+ assert.equal(await page.locator("#detailAdd").textContent(),"Currently unavailable");
+ assert.equal((await page.locator("#detailAdd").innerText()).toLowerCase(),"currently unavailable");
  assert.equal(await page.locator("#detailAdd").isDisabled(),true);
  assert.equal(await page.locator("#detailBuyNow").isHidden(),true);
  assert.equal(await page.locator("#detailSizeOptions .size-option").first().isDisabled(),true);
