@@ -240,7 +240,7 @@
           }
         }
       } else if(checks[i].kind==="inventory"){
-        for(const a of (data.alerts||[]).slice(0,15)){
+        for(const a of (data.alerts||[]).sort((a,b)=>a.quantity-b.quantity||new Date(b.updatedAt||0)-new Date(a.updatedAt||0)).slice(0,35)){
           items.push({key:"stock:"+String(a.id||a.productId)+":"+String(a.quantity)+":"+String(Date.parse(a.updatedAt)||0),
             title:(Number(a.quantity)===0?"Out of Stock: ":"Low stock: ")+String(a.productName||"Product"),
             detail:[a.color,a.size,"Remaining "+a.quantity].filter(Boolean).join(" · "),
@@ -263,7 +263,7 @@
       loadingNotices=false;
       return;
     }
-    items.sort((a,b)=>new Date(b.at||0)-new Date(a.at||0));
+    items.sort((a,b)=>Number(b.title.startsWith("Out of Stock:"))-Number(a.title.startsWith("Out of Stock:"))||new Date(b.at||0)-new Date(a.at||0));
     notices=items.filter(item=>!deletedKeys.has(item.key)).slice(0,60);
     readKeys=getReadKeys();
     renderNotifications();
