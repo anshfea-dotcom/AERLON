@@ -97,8 +97,21 @@ const server=http.createServer((req,res)=>{
        await form.locator('#productAddColor').click();
        await form.getByRole('textbox',{name:'Colour name'}).fill('Coffee Brown');
        await form.getByRole('textbox',{name:'Colour name'}).press('Tab');
-       await form.locator('input[type="color"]').fill('#6f4e37');
-       await form.locator('input[type="color"]').dispatchEvent('change');
+       // A local photo must detect a HEX without uploading or saving the file.
+       const imageData=await page.evaluate(()=>{
+         const c=document.createElement("canvas");c.width=80;c.height=80;
+         const context=c.getContext("2d");context.fillStyle="#0044CC";context.fillRect(0,0,80,80);
+         return c.toDataURL("image/png").split(",")[1];
+       });
+       await form.locator("#productColorPhoto").setInputFiles({name:"shirt.png",mimeType:"image/png",buffer:Buffer.from(imageData,"base64")});
+       await page.waitForFunction(()=>document.querySelector("#productColorDetectionStatus")?.textContent.startsWith("Detected"),null,{timeout:10000});
+       assert.equal(await form.locator(".product-hex-input").inputValue(),"#0044CC");
+       await form.locator(".product-hex-input").fill("#abc");
+       await form.locator(".product-hex-input").dispatchEvent("change");
+       assert.equal(await form.locator(".product-hex-input").inputValue(),"#AABBCC");
+
+       await form.locator('.product-hex-input').fill('#6f4e37');
+       await form.locator('.product-hex-input').dispatchEvent('change');
        await form.locator('input[type="checkbox"][name="size_Coffee Brown"][value="XS"]').check();
        await form.locator('input[type="checkbox"][name="size_Coffee Brown"][value="M"]').check();
        await form.locator('input[data-stock-units][data-color="Coffee Brown"][data-size="XS"]').fill("3");
@@ -111,7 +124,7 @@ const server=http.createServer((req,res)=>{
        assert.deepEqual(posted.stockGrid.map(({color,size,quantity})=>({color,size,quantity})),[{color:"Coffee Brown",size:"XS",quantity:3},{color:"Coffee Brown",size:"M",quantity:8}]);
        assert.equal(posted.stock,11);
        assert.deepEqual(posted.colors,["Coffee Brown"]);
-       assert.equal(posted.colorHexes["Coffee Brown"],"#6f4e37");
+       assert.equal(posted.colorHexes["Coffee Brown"],"#6F4E37");
        console.log("PASS admin product browser: Coffee Brown XS=3, M=8, responsive editor and atomic save payload at "+width+"px");
      }
 

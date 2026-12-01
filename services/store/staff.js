@@ -190,10 +190,11 @@ module.exports = function registerStaff(app, { pool, cleanText, safeEqual, getSt
   app.get(
     "/api/admin/staff",
     requireAdmin,
-    requireOwner,
-    async (_req, res, next) => {
+    requirePermission("staff.password.reset"),
+    async (req, res, next) => {
       try {
-        res.json({ staff: (await getStaff()).map(publicStaff) });
+        const users = await getStaff();
+        res.json({ staff: users.filter(user => req.adminSession.role === "owner" || user.role === "staff").map(publicStaff) });
       } catch (error) {
         next(error);
       }
@@ -348,6 +349,35 @@ module.exports = function registerStaff(app, { pool, cleanText, safeEqual, getSt
       } catch (error) {
         next(error);
       }
+    }
+  );
+
+  // Separate privileged credential rotation from ordinary role/permission changes.
+  app.post(
+    "/api/admin/staff/:id/reset-password",
+    requireAdmin,
+    requirePermission("staff.password.reset"),
+    async (req, res, next) => {
+      try {
+        const user = (await getStaff()).find(item => item.id === req.params.id);
+        if (!user) return res.status(404).json({ error: "Staff account not found." });
+        if (req.adminSession.role !== "owner" &&
+            (user.role !== "staff" || req.adminSession.staffId === user.id)) {
+          return res.status(403).json({ error: "Only the owner can reset managers or your own account." });
+        }
+        const password = req.body?.password, confirmPassword = req.body?.confirmPassword;
+        if (typeof password !== "string" || password.length < 10 || password.length > 128 ||
+            typeof confirmPassword !== "string" || password !== confirmPassword) {
+          return res.status(400).json({ error: "Enter matching new passwords (10–128 characters)." });
+        }
+        const hashed = hashPassword(password);
+        user.salt = hashed.salt;
+        user.passwordHash = hashed.hash;
+        await putStaff(user);
+        await pool.query("DELETE FROM user_sessions WHERE sess::text LIKE $1", [`%${user.id}%`]);
+        await audit(req.adminSession, "staff.password_reset", { staffId: user.id });
+        res.set("Cache-Control", "no-store").json({ ok: true });
+      } catch (error) { next(error); }
     }
   );
 
