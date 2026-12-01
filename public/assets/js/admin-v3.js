@@ -307,23 +307,51 @@
       toast("Shipping tracking saved.");await loadShipping();
     }catch(e){toast(e.message,true);}finally{button.disabled=false;}
   });
+  let categoryRows=[];
   async function loadTaxonomy(){
     if(!currentUser?.permissions?.includes("products.view"))return;
     try{
       const result=await api("/api/admin/catalogue/taxonomy");
-      by("v3CategoryList").innerHTML=result.categories.map(row=>'<div><strong>'+escapeHTML(row.name)+'</strong><small>'+escapeHTML(row.count)+' products</small></div>').join("")||'<p class="muted">No product categories.</p>';
+      categoryRows=result.categories;
+      by("v3CategoryAdd").classList.toggle("hidden",!currentUser.isOwner);
+      by("v3CategoryList").innerHTML=categoryRows.map((row,i)=>'<div><strong>'+escapeHTML(row.name)+'</strong><span><small>'+escapeHTML(row.count)+' products</small> '+(currentUser.isOwner?'<button type="button" class="btn small danger" data-remove-category="'+i+'">Remove</button>':'')+'</span></div>').join("")||'<p class="muted">No product categories.</p>';
       by("v3BrandList").innerHTML=result.brands.map(row=>'<div><strong>'+escapeHTML(row.name)+'</strong><small>'+escapeHTML(row.count)+' products</small></div>').join("")||'<p class="muted">No brands assigned.</p>';
       by("v3CategoryFrom").innerHTML=result.categories.map(row=>'<option value="'+escapeHTML(row.name)+'">'+escapeHTML(row.name)+'</option>').join("");
       by("v3BrandProduct").innerHTML=result.products.map(row=>'<option value="'+escapeHTML(row.id)+'">'+escapeHTML(row.name)+(row.brand?' · '+escapeHTML(row.brand):'')+'</option>').join("");
     }catch(e){toast(e.message,true);}
   }
+  by("v3CategoryAdd")?.addEventListener("submit",async e=>{
+    e.preventDefault();const form=e.currentTarget,button=form.querySelector('button[type="submit"]'),name=form.elements.name.value.trim();
+    if(!name)return toast("Enter a category name.",true);
+    button.disabled=true;
+    try{await api("/api/admin/catalogue/categories",{method:"POST",body:JSON.stringify({name})});form.reset();toast("Category added.");await loadTaxonomy();await loadProducts();}
+    catch(err){toast(err.message,true);}finally{button.disabled=false;}
+  });
+  by("v3CategoryList")?.addEventListener("click",async e=>{
+    const button=e.target.closest("[data-remove-category]");if(!button||!currentUser?.isOwner)return;
+    const row=categoryRows[Number(button.dataset.removeCategory)];if(!row)return;
+    let reassignTo="";
+    if(row.count){
+      const choices=categoryRows.filter(c=>c.name!==row.name);
+      if(!choices.length)return toast("Add another category before removing this one.",true);
+      const entered=prompt(row.name+" has "+row.count+" product(s). No products will be deleted. Type the category to move them to:\n"+choices.map(c=>c.name).join(", "));
+      if(entered===null)return;
+      const target=choices.find(c=>c.name.toLowerCase()===entered.trim().toLowerCase());
+      if(!target)return toast("Choose an existing category.",true);
+      reassignTo=target.name;
+    }
+    if(!confirm("Remove "+row.name+"? "+row.count+" product(s) affected."+ (reassignTo?" Move them to "+reassignTo+".":"")))return;
+    button.disabled=true;
+    try{await api("/api/admin/catalogue/categories",{method:"DELETE",body:JSON.stringify({name:row.name,reassignTo,confirmed:true,expectedCount:row.count})});toast("Category removed.");await loadTaxonomy();await loadProducts();}
+    catch(err){toast(err.message,true);await loadTaxonomy();}finally{button.disabled=false;}
+  });
   by("v3ReloadCategories")?.addEventListener("click",loadTaxonomy);
   by("v3ReloadBrands")?.addEventListener("click",loadTaxonomy);
   by("v3CategoryRename")?.addEventListener("submit",async e=>{
     e.preventDefault();const form=e.currentTarget,body=Object.fromEntries(new FormData(form).entries());
     const button=form.querySelector('button[type="submit"]');button.disabled=true;
     try{const result=await api("/api/admin/catalogue/categories",{method:"PATCH",body:JSON.stringify(body)});
-      toast(result.updated+" products updated.");form.reset();await loadTaxonomy();
+      toast(result.updated+" products updated.");form.reset();await loadTaxonomy();await loadProducts();
     }catch(err){toast(err.message,true);}finally{button.disabled=false;}
   });
   by("v3BrandAssign")?.addEventListener("submit",async e=>{
