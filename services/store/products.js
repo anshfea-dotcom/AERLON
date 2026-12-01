@@ -111,7 +111,7 @@ module.exports = function registerProductManagement(app, { requireAdmin, require
 
   // Save the product and its entire selected colour/size stock grid in one transaction.
   // The expected quantity prevents an open admin form from overwriting new customer orders.
-  async function saveProductAndGrid(product, grid) {
+  async function saveProductAndGrid(product, grid, actor) {
     if (grid === undefined) {
       const client = await pool.connect();
       try {
@@ -156,6 +156,7 @@ module.exports = function registerProductManagement(app, { requireAdmin, require
     try {
       await client.query("BEGIN");
       await assertCategory(client, product);
+      await require("./stock-context").stockContext(client,"product_stock_edit",actor);
       // Serialise catalogue edits while customer transactions may reserve variants.
       await client.query("SELECT id FROM products WHERE id=$1 FOR UPDATE", [product.id]);
       const existing = await client.query(
@@ -262,7 +263,7 @@ module.exports = function registerProductManagement(app, { requireAdmin, require
         }
         await assertUniqueProductSlug(product.slug, product.id);
         await validateColorProductLinks(product, colorLinks, { isNew: true });
-        await saveProductAndGrid(product, req.body?.stockGrid);
+        await saveProductAndGrid(product, req.body?.stockGrid, req.adminSession.username);
         await audit(req.adminSession, "product.created", {
           productId: product.id
         });
@@ -383,7 +384,7 @@ module.exports = function registerProductManagement(app, { requireAdmin, require
 
         await assertUniqueProductSlug(product.slug, product.id);
         await validateColorProductLinks(product, product.colorVariants || {});
-        await saveProductAndGrid(product, req.body?.stockGrid);
+        await saveProductAndGrid(product, req.body?.stockGrid, req.adminSession.username);
 
         await audit(req.adminSession, "product.updated", {
           productId: product.id

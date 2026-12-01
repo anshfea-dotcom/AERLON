@@ -36,12 +36,13 @@ module.exports = function registerAdminOperations(app, {pool, requireAdmin, requ
       const unitPrice=product.salePrice!=="" && product.salePrice!==null && product.salePrice!==undefined && sale>0 && sale<normal?sale:normal;
       if(!Number.isFinite(unitPrice)||unitPrice<=0)throw Object.assign(new Error("Invalid product price."),{status:409});
       if(Number(v.quantity)<quantity)throw Object.assign(new Error("Insufficient stock for the chosen variant."),{status:409});
+      const id="POS-"+crypto.randomBytes(8).toString("hex").toUpperCase();
+      await require("./stock-context").stockContext(client,"pos_sale",req.adminSession.username,id);
       const dec=await client.query("UPDATE inventory_variants SET quantity=quantity-$2,updated_at=NOW() WHERE id=$1 AND quantity>=$2 RETURNING quantity",[v.id,quantity]);
       if(!dec.rowCount)throw Object.assign(new Error("Stock was changed by another sale; refresh stock."),{status:409});
       const total=Math.round(unitPrice*quantity*100)/100;
-      const id="POS-"+crypto.randomBytes(8).toString("hex").toUpperCase();
       const order={
-        id,source:"pos",customer:{name,phone,email:"",address:"Walk-in sale"},items:[{
+        id,source:"pos",stockReservations:[{kind:"variant",id:v.id,quantity}],customer:{name,phone,email:"",address:"Walk-in sale"},items:[{
           id:v.product_id,name:product.name,color:v.color,size:v.size,quantity,unitPrice,originalPrice:normal
         }],subtotal:total,discount:0,shipping:0,total,currency:"INR",
         paymentMethod:"Cash",paymentStatus:"paid",orderStatus:"delivered",

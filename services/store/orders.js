@@ -158,6 +158,7 @@ module.exports = function registerOrderManagement(app, { requireAdmin, requirePe
 
         // Only orders created with reservations can be restored. Legacy orders were not debited.
         if (status === "cancelled" && Array.isArray(order.stockReservations) && !order.stockReleased) {
+          await require("./stock-context").stockContext(client,"order_cancelled",req.adminSession.username,order.id);
           for (const line of order.stockReservations) {
             const quantity = Number(line.quantity);
             if (!Number.isSafeInteger(quantity) || quantity <= 0) throw new Error("Invalid recorded stock reservation.");

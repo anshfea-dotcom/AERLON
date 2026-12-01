@@ -2,7 +2,7 @@ const { sendSafeError } = require("./safe-errors");
 const crypto = require("node:crypto");
 const nodemailer = require("nodemailer");
 
-module.exports = function registerInventory(app, { pool, requireAdmin, requirePermission, cleanText, getProduct, audit }) {
+module.exports = function registerInventory(app, { pool, requireAdmin, requireOwner, requirePermission, cleanText, getProduct, audit }) {
   // Inventory variants: persisted independently in PostgreSQL; protected by existing product permissions.
   async function notifyRestockedVariant(productId, color, size) {
     try {
@@ -40,6 +40,34 @@ module.exports = function registerInventory(app, { pool, requireAdmin, requirePe
       await pool.query("DELETE FROM stock_notifications WHERE product_id=$1 AND LOWER(color)=LOWER($2) AND LOWER(size)=LOWER($3)", [productId, color, size]);
     } catch (error) { console.error("Back-in-stock notification failed."); }
   }
+
+  // Restricted exports: no PII is exposed to ordinary inventory-view staff.
+  const csvCell=value=>{let s=String(value??"");if(/^[\s]*[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
+  app.get("/api/admin/inventory/movements",requireAdmin,requirePermission("products.view"),async(req,res,next)=>{
+    try{
+      const productId=cleanText(req.query.productId,120),before=String(req.query.before||"");
+      if(before&&!/^\d{1,19}$/.test(before))return res.status(400).json({error:"Invalid history cursor."});
+      const rows=(await pool.query(`SELECT * FROM stock_movements WHERE ($1='' OR product_id=$1)
+        AND ($2='' OR id<NULLIF($2,'')::bigint) ORDER BY id DESC LIMIT 101`,[productId,before])).rows;
+      res.set("Cache-Control","no-store");res.json({movements:rows.slice(0,100),next:rows.length>100?String(rows[99].id):null});
+    }catch(error){next(error);}
+  });
+  app.get("/api/admin/inventory/restock-requests",requireAdmin,requireOwner,async(req,res,next)=>{
+    try{
+      const productId=cleanText(req.query.productId,120);
+      const rows=(await pool.query(`SELECT sn.id,sn.product_id,p.data->>'name' AS product_name,sn.color,sn.size,c.email,sn.created_at
+       FROM stock_notifications sn JOIN customers c ON c.id=sn.customer_id JOIN products p ON p.id=sn.product_id
+       WHERE ($1='' OR sn.product_id=$1) ORDER BY sn.id DESC LIMIT 10001`,[productId])).rows;
+      if(rows.length>10000)return res.status(400).json({error:"Select a specific product to narrow the export."});
+      res.set("Cache-Control","no-store");
+      if(req.query.format==="csv"){
+        const fields=["id","product_id","product_name","color","size","email","created_at"];
+        res.set({"Content-Type":"text/csv; charset=utf-8","Content-Disposition":'attachment; filename="aerlon-restock-requests.csv"'});
+        return res.send([fields.join(","),...rows.map(row=>fields.map(key=>csvCell(row[key])).join(","))].join("\r\n"));
+      }
+      res.json({requests:rows});
+    }catch(error){next(error);}
+  });
 
   app.get("/api/admin/inventory/alerts", requireAdmin, requirePermission("products.view"), async (req, res, next) => {
     try {

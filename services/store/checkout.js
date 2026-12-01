@@ -359,6 +359,7 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
 
         // Atomic stock reservation happens at order placement, never again on payment or delivery.
         // Any failed line rolls back all reservations and the order insert.
+        await require("./stock-context").stockContext(client,online?"online_order_reserved":"order_placed","customer_checkout",id);
         order.stockReservations = [];
         for (const item of order.items) {
           const quantity = Number(item.quantity);

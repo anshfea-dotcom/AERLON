@@ -1290,3 +1290,17 @@ body.dark .mc-footer{background:#080808;border-top-color:#29231b}
 @media (min-width:1600px) {
  #products .rack-grid{grid-template-columns:repeat(5,minmax(0,1fr));}
 }
+
+/* Inventory states: restrained AERLON palette, separate notification action. */
+.stock-sold-out .pic>img{filter:grayscale(.25);opacity:.76;transition:filter .2s,opacity .2s}
+.stock-sold-out-tag{position:absolute;z-index:2;left:10px;bottom:10px;padding:6px 10px;border:1px solid var(--line);border-radius:99px;background:var(--paper);color:var(--ink);font-size:10px;letter-spacing:.04em;line-height:1.3;pointer-events:none}
+.productbox .size-option.sold-out{position:relative;opacity:.72;border-style:solid!important;text-decoration:none;cursor:not-allowed;transform:none}
+.productbox .size-option.sold-out::after{content:"";position:absolute;left:8px;right:8px;top:50%;height:1px;background:currentColor;transform:rotate(-32deg);pointer-events:none}
+.stock-low-note{flex-basis:100%;font-size:12px;color:var(--accent-dark);margin:2px 0;line-height:1.5}
+.stock-notify{flex-basis:100%;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--line)}
+.stock-notify[hidden],.stock-low-note[hidden],#detailBuyNow[hidden]{display:none!important}
+.stock-notify label{flex-basis:100%;font-size:11px;color:var(--muted)}
+.stock-notify select,.stock-notify-button{min-height:44px;border:1px solid var(--line);background:var(--paper);color:var(--ink);padding:8px 12px;font-size:12px}
+.stock-notify-button{text-decoration:underline;text-underline-offset:3px}
+#detailAdd:disabled{background:var(--cream)!important;color:var(--muted)!important;cursor:not-allowed;box-shadow:none}
+@media(prefers-reduced-motion:reduce){.stock-sold-out .pic>img,.productbox .size-option{transition:none}}
