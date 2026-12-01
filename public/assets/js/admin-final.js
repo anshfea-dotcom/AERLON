@@ -156,6 +156,7 @@
         readKeys.add(item.key);saveReadKeys();renderNotifications();closeNotifications();
         const permission=document.querySelector('#nav button[data-section="'+item.section+'"]:not(.hidden)');
         if(!permission)return;
+        if(item.productId){viewAdminProduct(item.productId);return;}
         navigate(item.section);
         if(item.orderId){
           const query=by("orderSearch");
@@ -240,15 +241,15 @@
         }
       } else if(checks[i].kind==="inventory"){
         for(const a of (data.alerts||[]).slice(0,15)){
-          items.push({key:"stock:"+String(a.id||a.productId)+":"+String(a.quantity),
-            title:"Low stock · "+String(a.productName||"Product"),
+          items.push({key:"stock:"+String(a.id||a.productId)+":"+String(a.quantity)+":"+String(Date.parse(a.updatedAt)||0),
+            title:(Number(a.quantity)===0?"Out of Stock: ":"Low stock: ")+String(a.productName||"Product"),
             detail:[a.color,a.size,"Remaining "+a.quantity].filter(Boolean).join(" · "),
-            icon:"▤",section:"inventory",at:a.updatedAt});
+            icon:"▤",section:"products",productId:a.productId,at:a.updatedAt});
         }
       } else if(checks[i].kind==="automation"){
         for(const a of (data.alerts||[]).filter(x=>!x.acknowledged).slice(0,15)){
-          items.push({key:"automation:"+String(a.id),title:String(a.rule_name||"Automation alert"),
-            detail:String(a.detail||"Review rule"),icon:"⚡",section:"automations",at:a.created_at});
+          items.push({key:"automation:"+String(a.id),title:a.rule_type==="low_stock"?(Number(a.detail)===0?"Out of Stock: ":"Low stock: ")+String(a.product_name||"Unavailable product"):String(a.rule_name||"Automation alert"),
+            detail:a.rule_type==="low_stock"?"Current quantity: "+String(a.quantity??a.detail):String(a.detail||"Review rule"),icon:"⚡",section:a.product_id?"products":"automations",productId:a.product_id,at:a.created_at});
         }
       }
     }
@@ -273,6 +274,11 @@
     }
     loadingNotices=false;
   }
+  // The session deadline is absolute for passive reads; only explicit activity extends it.
+  document.addEventListener("aerlon:alerts-changed",loadNotifications);
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)loadNotifications();});
+  const refreshNotices=async()=>{try{if(currentUser&&!document.hidden&&Date.now()<sessionDeadline)await loadNotifications();}finally{setTimeout(refreshNotices,30000);}};
+  setTimeout(refreshNotices,30000);
   bell?.addEventListener("click",async()=>{
     if(!currentUser)return;
     const opening=notificationPanel.hidden;
