@@ -360,6 +360,7 @@ module.exports = async function initDatabase(pool) {
   await pool.query(`
     DO $categories$
     BEGIN
+      PERFORM pg_advisory_xact_lock(17391, 61804);
       IF to_regclass('product_categories') IS NULL THEN
         CREATE TABLE product_categories (
           name TEXT NOT NULL CHECK (length(btrim(name)) BETWEEN 1 AND 80)
@@ -375,7 +376,7 @@ module.exports = async function initDatabase(pool) {
         ORDER BY lower(name),name
         ON CONFLICT DO NOTHING;
       END IF;
-    END
+    END;
     $categories$;
   `);
 
