@@ -97,8 +97,8 @@ const server=http.createServer((req,res)=>{
        await form.locator('#productAddColor').click();
        await form.getByRole('textbox',{name:'Colour name'}).fill('Coffee Brown');
        await form.getByRole('textbox',{name:'Colour name'}).press('Tab');
-       await form.locator('input[type="color"]').fill('#6f4e37');
-       await form.locator('input[type="color"]').dispatchEvent('change');
+       await form.locator('.product-hex-input').fill('#6f4e37');
+       await form.locator('.product-hex-input').dispatchEvent('change');
        await form.locator('input[type="checkbox"][name="size_Coffee Brown"][value="XS"]').check();
        await form.locator('input[type="checkbox"][name="size_Coffee Brown"][value="M"]').check();
        await form.locator('input[data-stock-units][data-color="Coffee Brown"][data-size="XS"]').fill("3");
@@ -111,7 +111,7 @@ const server=http.createServer((req,res)=>{
        assert.deepEqual(posted.stockGrid.map(({color,size,quantity})=>({color,size,quantity})),[{color:"Coffee Brown",size:"XS",quantity:3},{color:"Coffee Brown",size:"M",quantity:8}]);
        assert.equal(posted.stock,11);
        assert.deepEqual(posted.colors,["Coffee Brown"]);
-       assert.equal(posted.colorHexes["Coffee Brown"],"#6f4e37");
+       assert.equal(posted.colorHexes["Coffee Brown"],"#6F4E37");
        console.log("PASS admin product browser: Coffee Brown XS=3, M=8, responsive editor and atomic save payload at "+width+"px");
      }
 
