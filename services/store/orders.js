@@ -196,7 +196,9 @@ module.exports = function registerOrderManagement(app, { requireAdmin, requirePe
       if(reason==="partial_cancellation"&&!["received","confirmed","processing"].includes(order.orderStatus))throw Object.assign(new Error("Only unshipped orders can be partially cancelled."),{status:409});
       if(reason!=="partial_cancellation"&&!["shipped","delivered","cancelled"].includes(order.orderStatus))throw Object.assign(new Error("Only dispatched merchandise can be received as a return."),{status:409});
       const result=await require("./stock-restoration").restoreStock(db,order,{operationId,reason,actor:req.adminSession.username,items:items.map(item=>({lineIndex:item.lineIndex,quantity:item.quantity}))});
-      if(!result.replayed){order.updatedAt=new Date().toISOString();await db.query("UPDATE orders SET data=$2::jsonb,updated_at=NOW() WHERE id=$1",[order.id,JSON.stringify(order)]);}
+      if(!result.replayed){
+        for(const line of items){const item=order.items?.[line.lineIndex];if(item){const key=reason==="partial_cancellation"?"cancelledQuantity":"returnedQuantity";item[key]=(Number(item[key])||0)+line.quantity;}}
+        order.updatedAt=new Date().toISOString();await db.query("UPDATE orders SET data=$2::jsonb,updated_at=NOW() WHERE id=$1",[order.id,JSON.stringify(order)]);}
       await db.query("COMMIT");res.json({ok:true,...result});
     }catch(e){if(db)await db.query("ROLLBACK").catch(()=>{});next(e);}finally{db?.release();}
   });

@@ -309,7 +309,7 @@ module.exports = function registerCustomers(app, { cleanText, pool, hashPassword
         id: order.id, orderStatus: order.orderStatus, paymentStatus: order.paymentStatus,
         paymentMethod: order.paymentMethod, createdAt: order.createdAt,
         statusHistory: history.map(event => ({ status: event.status, at: event.at })),
-        items: items.map(item => ({ id: item.id, name: item.name, color: item.color, size: item.size, quantity: item.quantity })),
+        items: items.map(item => ({ id: item.id, name: item.name, color: item.color, size: item.size, quantity: item.quantity, cancelledQuantity:Number(item.cancelledQuantity)||0, returnedQuantity:Number(item.returnedQuantity)||0 })),
         shipment: { carrier: shipment.carrier, trackingNumber: shipment.trackingNumber, estimatedDelivery: shipment.estimatedDelivery }
       } });
     } catch (error) { next(error); }
