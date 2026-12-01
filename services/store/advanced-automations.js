@@ -8,7 +8,7 @@ async function evaluate(pool){
   for(const rule of rules.rows){
     let events=[];
     if(rule.type==="low_stock"){
-      const r=await pool.query("SELECT id AS key,quantity::text AS detail FROM inventory_variants WHERE quantity <= $1 LIMIT 250",[rule.threshold]);
+      const r=await pool.query("SELECT id AS key,quantity::text AS detail FROM inventory_variants WHERE quantity <= $1 ORDER BY quantity ASC, updated_at DESC LIMIT 250",[rule.threshold]);
       events=r.rows;
     }else{
       const r=await pool.query("SELECT id AS key,data FROM orders WHERE created_at >= NOW()-INTERVAL '30 days' ORDER BY created_at DESC LIMIT 1000");
@@ -28,7 +28,7 @@ module.exports=function registerAutomations(app,{pool,requireAdmin,requireOwner,
     try{
       const [rules,alerts]=await Promise.all([
         pool.query("SELECT id,name,type,threshold,active,created_at FROM automation_rules ORDER BY created_at DESC LIMIT 200"),
-        pool.query("SELECT a.id,a.rule_id,a.entity_key,a.period,a.detail,a.acknowledged,a.created_at,r.name AS rule_name FROM automation_alerts a JOIN automation_rules r ON r.id=a.rule_id ORDER BY a.created_at DESC LIMIT 200")
+        pool.query("SELECT a.id,a.rule_id,a.entity_key,a.period,a.detail,a.acknowledged,a.created_at,r.name AS rule_name,r.type AS rule_type,v.product_id,p.data->>'name' AS product_name,v.quantity,v.color,v.size FROM automation_alerts a JOIN automation_rules r ON r.id=a.rule_id LEFT JOIN inventory_variants v ON r.type='low_stock' AND v.id=a.entity_key LEFT JOIN products p ON p.id=v.product_id ORDER BY a.acknowledged ASC,a.created_at DESC LIMIT 200")
       ]);
       res.set("Cache-Control","no-store").json({rules:rules.rows,alerts:alerts.rows,delivery:"Admin centre only. No automatic emails or refunds."});
     }catch(e){next(e);}
