@@ -1,0 +1,12 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {layout}=require('../public/assets/js/admin-image-studio');
+const {dimensions}=require('../services/media/product-images');
+assert.deepEqual(layout(1600,2000,null),{x:0,y:0,w:1600,h:2000});
+const square=layout(1000,1000,null);
+assert.deepEqual(square,{x:0,y:200,w:1600,h:1600});
+const portrait=layout(1000,2000,{x:200,y:300,w:600,h:1400});
+assert.ok(Math.abs(portrait.y+300*(portrait.h/2000)-150)<0.001);
+const image=Buffer.alloc(30);image.write('RIFF');image.writeUInt32LE(22,4);image.write('WEBP',8);image.write('VP8X',12);image.writeUInt32LE(10,16);image.writeUIntLE(1599,24,3);image.writeUIntLE(1999,27,3);
+assert.deepEqual(dimensions(image),[1600,2000]);image[20]=2;assert.equal(dimensions(image),null);assert.equal(dimensions(Buffer.from('not image')),null);
+console.log('Image Studio geometry and WebP dimension checks passed.');

@@ -243,6 +243,7 @@ registerStorefront(app, context);
 registerStaff(app, context);
 registerOrderManagement(app, context);
 registerProductManagement(app, context);
+require('./services/media/product-images')(app, context);
 registerInvoices(app, context);
 registerGSTInvoices(app, context);
 registerAdminOperations(app, context);

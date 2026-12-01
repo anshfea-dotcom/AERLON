@@ -1304,3 +1304,8 @@ body.dark .mc-footer{background:#080808;border-top-color:#29231b}
 .stock-notify-button{text-decoration:underline;text-underline-offset:3px}
 #detailAdd:disabled{background:var(--cream)!important;color:var(--muted)!important;cursor:not-allowed;box-shadow:none}
 @media(prefers-reduced-motion:reduce){.stock-sold-out .pic>img,.productbox .size-option{transition:none}}
+
+/* Catalogue image studio: preserve the complete frame and its original colours. */
+#products .rack-item .pic,#recentProducts .pic{aspect-ratio:4/5;background:#e8e7e3}
+#products .rack-item .pic img,#products .rack-feature .pic img,#recentProducts .pic img,#productModal .productbox .related-product-card .pic img{object-fit:contain!important;object-position:center center;mix-blend-mode:normal}
+#productModal .productbox .detailhero img{mix-blend-mode:normal;object-position:center center}
