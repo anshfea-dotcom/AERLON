@@ -11,6 +11,7 @@ module.exports = function createAccessControls({ getStaff, pool }) {
     { id: "orders.payment.receive", label: "Record COD payment received" },
     { id: "products.view", label: "View products" },
     { id: "products.manage", label: "Create, edit, disable and delete products" },
+    { id: "staff.password.reset", label: "Reset staff passwords (staff accounts only; owner can reset managers)" },
     { id: "customers.view", label: "View customer profiles and order history" },
     { id: "analytics.view", label: "View analytics" },
     { id: "audit.view", label: "View activity log" }
