@@ -45,6 +45,27 @@ module.exports=async function installInventoryLedger(pool){
    RETURN NEW;
  END;
  $ledger$;
+ CREATE OR REPLACE FUNCTION aerlon_guard_inventory_identity() RETURNS trigger LANGUAGE plpgsql AS $guard$
+ BEGIN
+   IF TG_OP='UPDATE' THEN
+     IF NEW.product_id=OLD.product_id AND NEW.color=OLD.color AND NEW.size=OLD.size AND NEW.id=OLD.id THEN RETURN NEW; END IF;
+     RAISE EXCEPTION 'Variant identity is immutable; create a new variant instead' USING ERRCODE='23514';
+   END IF;
+   IF OLD.quantity>0 OR EXISTS (
+     SELECT 1 FROM orders o
+     CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(o.data->'stockReservations')='array' THEN o.data->'stockReservations' ELSE '[]'::jsonb END) WITH ORDINALITY AS line(value,ord)
+     WHERE line.value->>'kind'='variant' AND line.value->>'id'=OLD.id
+       AND COALESCE(o.data->>'stockReleased','false')<>'true'
+       AND (line.value->>'quantity')::int > COALESCE((SELECT SUM(e.quantity) FROM inventory_release_events e WHERE e.order_id=o.id AND e.line_index=line.ord-1),0)
+   ) THEN
+     RAISE EXCEPTION 'Variant has remaining stock or unresolved order reservations' USING ERRCODE='23514';
+   END IF;
+   RETURN OLD;
+ END;
+ $guard$;
+ DROP TRIGGER IF EXISTS aerlon_inventory_identity ON inventory_variants;
+ CREATE TRIGGER aerlon_inventory_identity BEFORE UPDATE OF id,product_id,color,size OR DELETE ON inventory_variants
+ FOR EACH ROW EXECUTE FUNCTION aerlon_guard_inventory_identity();
  DROP TRIGGER IF EXISTS aerlon_stock_ledger ON inventory_variants;
  CREATE TRIGGER aerlon_stock_ledger AFTER INSERT OR UPDATE OR DELETE ON inventory_variants
  FOR EACH ROW EXECUTE FUNCTION aerlon_record_stock_movement();

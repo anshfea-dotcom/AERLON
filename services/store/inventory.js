@@ -4,6 +4,8 @@ const nodemailer = require("nodemailer");
 
 module.exports = function registerInventory(app, { pool, requireAdmin, requireOwner, requirePermission, cleanText, getProduct, audit }) {
   // Inventory variants: persisted independently in PostgreSQL; protected by existing product permissions.
+  const {stockContext}=require("./stock-context");
+  async function withStockActor(req,reason,fn){const db=await pool.connect();try{await db.query("BEGIN");await stockContext(db,reason,req.adminSession.username);const result=await fn(db);await db.query("COMMIT");return result;}catch(error){await db.query("ROLLBACK").catch(()=>{});throw error;}finally{db.release();}}
   async function notifyRestockedVariant(productId, color, size) {
     try {
       const subscribers = await pool.query(
@@ -71,8 +73,8 @@ module.exports = function registerInventory(app, { pool, requireAdmin, requireOw
 
   app.get("/api/admin/inventory/alerts", requireAdmin, requirePermission("products.view"), async (req, res, next) => {
     try {
-      const raw = Number(req.query.threshold ?? 5);
-      const threshold = Number.isInteger(raw) ? Math.max(0, Math.min(100, raw)) : 5;
+      const raw = Number(req.query.threshold ?? process.env.INVENTORY_LOW_STOCK_THRESHOLD ?? 3);
+      const threshold = Number.isInteger(raw) ? Math.max(0, Math.min(100, raw)) : 3;
       const result = await pool.query(
         `SELECT v.id, v.product_id, p.data->>'name' AS product_name, v.color, v.size, v.sku, v.quantity
          FROM inventory_variants v JOIN products p ON p.id=v.product_id
@@ -92,7 +94,8 @@ module.exports = function registerInventory(app, { pool, requireAdmin, requireOw
         JOIN products p ON p.id = v.product_id
         ORDER BY p.data->>'name', v.color, v.size
       `);
-      res.json({ inventory: result.rows.map(row => ({
+      const raw=Number(process.env.INVENTORY_LOW_STOCK_THRESHOLD??3);const threshold=Number.isInteger(raw)&&raw>=1&&raw<=100?raw:3;
+      res.json({ threshold, inventory: result.rows.map(row => ({
         id: row.id, productId: row.product_id, productName: row.product_name || "Unknown product",
         color: row.color, size: row.size, sku: row.sku, quantity: row.quantity,
         createdAt: row.created_at, updatedAt: row.updated_at
@@ -114,11 +117,12 @@ module.exports = function registerInventory(app, { pool, requireAdmin, requireOw
         await db.query("COMMIT");return res.json({ok:true,quantity:prior.resulting_quantity,replayed:true});
       }
       await require("./stock-context").stockContext(db,reason,actor);
-      const result=await db.query("UPDATE inventory_variants SET quantity=quantity+$2,updated_at=NOW() WHERE id=$1 AND quantity+$2 BETWEEN 0 AND 1000000 RETURNING quantity",[req.params.id,delta]);
+      const result=await db.query("UPDATE inventory_variants SET quantity=quantity+$2,updated_at=NOW() WHERE id=$1 AND quantity+$2 BETWEEN 0 AND 1000000 RETURNING quantity,product_id,color,size",[req.params.id,delta]);
       if(!result.rowCount)throw Object.assign(new Error("Variant unavailable or adjustment would exceed valid stock limits."),{status:409});
       const quantity=result.rows[0].quantity;
       await db.query("INSERT INTO inventory_adjustment_requests(request_id,variant_id,delta,reason,actor,resulting_quantity) VALUES($1,$2,$3,$4,$5,$6)",[requestId,req.params.id,delta,reason,actor,quantity]);
       await db.query("COMMIT");res.json({ok:true,quantity});
+      if(quantity>0&&quantity-delta===0)await notifyRestockedVariant(result.rows[0].product_id,result.rows[0].color,result.rows[0].size);
     }catch(e){if(db)await db.query("ROLLBACK").catch(()=>{});next(e);}finally{db?.release();}
   });
 
@@ -139,12 +143,12 @@ module.exports = function registerInventory(app, { pool, requireAdmin, requireOw
       const configuredSizes = product.sizesByColor && typeof product.sizesByColor === "object" ? (product.sizesByColor[canonicalColor] || []) : [];
       if (!canonicalColor || !configuredSizes.some(v => String(v).toLowerCase() === size.toLowerCase())) return res.status(400).json({ error: "Choose a colour and size already configured in this product." });
       const id = "inv_" + crypto.randomBytes(10).toString("hex");
-      const result = await pool.query(
+      const result = await withStockActor(req,"variant_created",db=>db.query(
         `INSERT INTO inventory_variants (id, product_id, color, size, sku, quantity)
          VALUES ($1,$2,$3,$4,$5,$6)
          RETURNING id, product_id, color, size, sku, quantity, created_at, updated_at`,
-        [id, productId, color, size, sku, quantity]
-      );
+        [id, productId, canonicalColor, configuredSizes.find(v=>String(v).toLowerCase()===size.toLowerCase()), sku, quantity]
+      ));
       await audit(req.adminSession, "inventory.variant.saved", { productId, color, size, quantity });
       if (quantity > 0) await notifyRestockedVariant(productId, color, size);
       const row = result.rows[0];
@@ -179,32 +183,36 @@ module.exports = function registerInventory(app, { pool, requireAdmin, requireOw
         if (!size || !configuredSizes.some(v => String(v).toLowerCase() === size.toLowerCase()) || !Number.isInteger(quantity) || quantity < 0 || quantity > 1000000 || seen.has(size.toLowerCase())) {
           const error = new Error("Each size must be unique and have a whole-number quantity between 0 and 1,000,000."); error.status = 400; throw error;
         }
-        seen.add(size.toLowerCase()); return { size, quantity, sku };
+        const expected=item.expectedQuantity;if(expected!==null&&(!Number.isSafeInteger(expected)||expected<0))throw Object.assign(new Error("Reload the stock form before saving."),{status:409});
+        seen.add(size.toLowerCase()); return { size:String(configuredSizes.find(v=>String(v).toLowerCase()===size.toLowerCase())), quantity, sku,expected };
       });
       client = await pool.connect();
       await client.query("BEGIN");
+      await stockContext(client,"bulk_stock_edit",req.adminSession.username);
       const saved = [];
       for (const item of normalized) {
         const existingVariant = await client.query(
-          `SELECT id FROM inventory_variants
+          `SELECT id,quantity FROM inventory_variants
            WHERE product_id=$1 AND LOWER(color)=LOWER($2) AND LOWER(size)=LOWER($3)
            ORDER BY updated_at DESC LIMIT 1 FOR UPDATE`,
           [productId, color, item.size]
         );
         let result;
         if (existingVariant.rowCount) {
+          if(item.expected===null||item.expected!==Number(existingVariant.rows[0].quantity))throw Object.assign(new Error("Stock changed. Reopen the stock editor."),{status:409});
           result = await client.query(
-            `UPDATE inventory_variants SET color=$1, size=$2, sku=$3, quantity=$4, updated_at=NOW()
-             WHERE id=$5 RETURNING id, product_id, color, size, sku, quantity, created_at, updated_at`,
-            [color, item.size, item.sku, item.quantity, existingVariant.rows[0].id]
+            `UPDATE inventory_variants SET sku=$1, quantity=$2, updated_at=NOW()
+             WHERE id=$3 RETURNING id, product_id, color, size, sku, quantity, created_at, updated_at`,
+            [item.sku, item.quantity, existingVariant.rows[0].id]
           );
         } else {
+          if(item.expected!==null)throw Object.assign(new Error("Stock changed. Reopen the stock editor."),{status:409});
           const id = "inv_" + crypto.randomBytes(12).toString("hex");
           result = await client.query(
             `INSERT INTO inventory_variants (id, product_id, color, size, sku, quantity)
              VALUES ($1,$2,$3,$4,$5,$6)
              RETURNING id, product_id, color, size, sku, quantity, created_at, updated_at`,
-            [id, productId, color, item.size, item.sku, item.quantity]
+            [id, productId, canonicalColor, item.size, item.sku, item.quantity]
           );
         }
         saved.push(result.rows[0]);
@@ -237,11 +245,14 @@ module.exports = function registerInventory(app, { pool, requireAdmin, requireOw
       const canonicalColor = configuredColors.find(v => v.toLowerCase() === color.toLowerCase());
       const configuredSizes = product.sizesByColor && typeof product.sizesByColor === "object" ? (product.sizesByColor[canonicalColor] || []) : [];
       if (!canonicalColor || !configuredSizes.some(v => String(v).toLowerCase() === size.toLowerCase())) return res.status(400).json({ error: "Choose a colour and size already configured in this product." });
-      const result = await pool.query(
-        `UPDATE inventory_variants SET product_id=$1, color=$2, size=$3, sku=$4, quantity=$5, updated_at=NOW()
-         WHERE id=$6 RETURNING id, product_id, color, size, sku, quantity, created_at, updated_at`,
-        [productId, color, size, sku, quantity, req.params.id]
-      );
+      const expected=req.body?.expectedQuantity;
+      if(!Number.isSafeInteger(expected)||expected<0)return res.status(409).json({error:"Reopen the editor to load current stock."});
+      const result = await withStockActor(req,"variant_stock_edit",db=>db.query(
+        `UPDATE inventory_variants SET sku=$4, quantity=$5, updated_at=NOW()
+         WHERE product_id=$1 AND lower(color)=lower($2) AND lower(size)=lower($3) AND id=$6 AND quantity=$7 RETURNING id, product_id, color, size, sku, quantity, created_at, updated_at`,
+        [productId, color, size, sku, quantity, req.params.id,expected]
+      ));
+      if(!result.rowCount)return res.status(409).json({error:"Stock or variant identity changed. Reopen the editor."});
       const row = result.rows[0];
       await audit(req.adminSession, "inventory.variant.updated", { variantId: row.id, productId, color, size, quantity });
       if (quantity > 0) await notifyRestockedVariant(productId, color, size);
@@ -254,10 +265,10 @@ module.exports = function registerInventory(app, { pool, requireAdmin, requireOw
 
   app.delete("/api/admin/inventory/:id", requireAdmin, requirePermission("products.manage"), async (req, res, next) => {
     try {
-      const result = await pool.query("DELETE FROM inventory_variants WHERE id=$1 RETURNING id, product_id, color, size", [req.params.id]);
+      const result = await withStockActor(req,"variant_deleted",db=>db.query("DELETE FROM inventory_variants WHERE id=$1 RETURNING id, product_id, color, size", [req.params.id]));
       if (!result.rowCount) return res.status(404).json({ error: "Stock variant not found." });
       await audit(req.adminSession, "inventory.variant.deleted", result.rows[0]);
       res.json({ ok: true });
-    } catch (error) { next(error); }
+    } catch (error) { if(error.code==="23514")return res.status(409).json({error:"Move available units to zero and resolve all order reservations before deleting a variant."});next(error); }
   });
 };

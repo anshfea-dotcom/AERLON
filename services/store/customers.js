@@ -269,6 +269,29 @@ module.exports = function registerCustomers(app, { cleanText, pool, hashPassword
     } catch (error) { next(error); }
   });
 
+  // Account-bound pre-dispatch COD cancellation. Paid/online cancellations
+  // require payment reconciliation and are not silently treated as refunds.
+  app.post("/api/orders/:id/cancel",requireCustomer,async(req,res,next)=>{
+    let db;
+    try{
+      const reason=cleanText(req.body?.reason,300);
+      if(!reason)return res.status(400).json({error:"Enter a cancellation reason."});
+      db=await pool.connect();await db.query("BEGIN");
+      const row=(await db.query(`SELECT o.data FROM orders o JOIN customers c ON c.id=$2
+        WHERE o.id=$1 AND lower(o.data->'customer'->>'email')=lower(c.email)
+          AND o.data->'customer'->>'phone'=c.phone FOR UPDATE OF o`,[req.params.id,req.session.customer.id])).rows[0];
+      if(!row)throw Object.assign(new Error("Order not found."),{status:404});
+      const order=row.data;
+      if(order.orderStatus==="cancelled"){await db.query("COMMIT");return res.json({ok:true,orderId:order.id});}
+      if(order.shipmentDispatched||!["received","confirmed","processing"].includes(order.orderStatus)||order.paymentMethod!=="COD"||order.paymentStatus!=="pending")throw Object.assign(new Error("This order cannot be cancelled here. Please contact customer care."),{status:409});
+      await require("./stock-restoration").restoreStock(db,order,{operationId:"full-cancel",reason:"customer_cancelled",actor:"customer:"+req.session.customer.id});
+      order.orderStatus="cancelled";order.cancellationReason=reason;order.updatedAt=new Date().toISOString();
+      order.statusHistory=[...(order.statusHistory||[]),{status:"cancelled",at:order.updatedAt,by:"customer"}];
+      await db.query("UPDATE orders SET data=$2::jsonb,updated_at=NOW() WHERE id=$1",[order.id,JSON.stringify(order)]);
+      await db.query("COMMIT");res.json({ok:true,orderId:order.id});
+    }catch(e){if(db)await db.query("ROLLBACK").catch(()=>{});next(e);}finally{db?.release();}
+  });
+
   // Limit public order lookups and never return staff identities or customer PII.
   const trackLimit = require("express-rate-limit").rateLimit({ windowMs: 15 * 60 * 1000, limit: 25, message: { error: "Too many tracking attempts. Please try again later." } });
   async function trackOrder(req, res, next) {
