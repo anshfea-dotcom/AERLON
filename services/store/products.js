@@ -1,4 +1,5 @@
 const crypto = require("node:crypto");
+const { publicError } = require("./safe-errors");
 
 module.exports = function registerProductManagement(app, { requireAdmin, requirePermission, getProducts, normalizeProductFamilyValue, cleanText, putProduct, audit, getProduct, pool }) {
   app.get(
@@ -7,12 +8,37 @@ module.exports = function registerProductManagement(app, { requireAdmin, require
     requirePermission("products.view"),
     async (_req, res, next) => {
       try {
-        res.json({ products: await getProducts() });
+        res.json({ products: await getProducts(), categories: (await pool.query("SELECT name FROM product_categories ORDER BY name")).rows.map(row => row.name) });
       } catch (error) {
         next(error);
       }
     }
   );
+
+  function validateColors(raw, hexes, previous = {}) {
+    if (!Array.isArray(raw) || raw.length > 30) throw publicError("Choose up to 30 colours.");
+    const colors = [], seen = new Set();
+    for (const value of raw) {
+      if (typeof value !== "string" || !value.trim() || value.trim().length > 40 || /[\u0000-\u001f\u007f]/.test(value) || ["__proto__","constructor","prototype"].includes(value.trim())) throw publicError("Enter a valid colour name (1–40 characters).");
+      const name = value.trim(), key = name.toLowerCase();
+      if (seen.has(key)) throw publicError("Colour names must be unique.");
+      colors.push(name); seen.add(key);
+    }
+    if (hexes !== undefined && (!hexes || typeof hexes !== "object" || Array.isArray(hexes))) throw publicError("Enter a hex code for each colour.");
+    const result = Object.create(null);
+    for (const name of colors) {
+      const hex = hexes === undefined ? (Object.hasOwn(previous || {}, name) ? previous[name] : undefined) : (Object.hasOwn(hexes, name) ? hexes[name] : undefined);
+      if (hexes !== undefined && (typeof hex !== "string" || !/^#[0-9a-f]{6}$/i.test(hex))) throw publicError("Every colour must have a valid six-digit hex code.");
+      if (typeof hex === "string" && /^#[0-9a-f]{6}$/i.test(hex)) result[name] = hex.toUpperCase();
+    }
+    return { colors, colorHexes: result };
+  }
+  async function assertCategory(db, product) {
+    await db.query("LOCK TABLE product_categories IN SHARE MODE");
+    const found = await db.query("SELECT name FROM product_categories WHERE lower(name)=lower($1)", [product.category]);
+    if (!found.rowCount) throw publicError("Choose an existing product category.", 400);
+    // The existing spelling remains valid for legacy products.
+  }
 
   function validateSEOFields(body, productId) {
     const seoTitle = cleanText(body?.seoTitle, 70);
@@ -86,7 +112,19 @@ module.exports = function registerProductManagement(app, { requireAdmin, require
   // Save the product and its entire selected colour/size stock grid in one transaction.
   // The expected quantity prevents an open admin form from overwriting new customer orders.
   async function saveProductAndGrid(product, grid) {
-    if (grid === undefined) return putProduct(product);
+    if (grid === undefined) {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        await assertCategory(client, product);
+        await putProduct(product, client);
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw error;
+      } finally { client.release(); }
+      return;
+    }
     if (!Array.isArray(grid) || grid.length > 300) {
       const error = new Error("A valid size-wise stock grid is required."); error.status = 400; throw error;
     }
@@ -117,6 +155,7 @@ module.exports = function registerProductManagement(app, { requireAdmin, require
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
+      await assertCategory(client, product);
       // Serialise catalogue edits while customer transactions may reserve variants.
       await client.query("SELECT id FROM products WHERE id=$1 FOR UPDATE", [product.id]);
       const existing = await client.query(
@@ -208,7 +247,7 @@ module.exports = function registerProductManagement(app, { requireAdmin, require
           ...seo,
           stock,
           active: req.body?.active !== false,
-          colors: Array.isArray(req.body?.colors) ? req.body.colors.map(value => cleanText(value, 40)).filter(Boolean).slice(0, 30) : [],
+          ...validateColors(req.body?.colors ?? [], req.body?.colorHexes),
           sizesByColor: req.body?.sizesByColor && typeof req.body.sizesByColor === "object" && !Array.isArray(req.body.sizesByColor) ? req.body.sizesByColor : {},
           colorVariants: req.body?.colorVariants && typeof req.body.colorVariants === "object" && !Array.isArray(req.body.colorVariants) ? req.body.colorVariants : {},
           createdAt: new Date().toISOString()
@@ -318,9 +357,8 @@ module.exports = function registerProductManagement(app, { requireAdmin, require
         if (req.body?.active !== undefined) {
           product.active = Boolean(req.body.active);
         }
-        if (req.body?.colors !== undefined) {
-          if (!Array.isArray(req.body.colors)) return res.status(400).json({ error: "Colours must be a list of selected colour names." });
-          product.colors = [...new Set(req.body.colors.map(value => cleanText(value, 40)).filter(Boolean))].slice(0, 30);
+        if (req.body?.colors !== undefined || req.body?.colorHexes !== undefined) {
+          Object.assign(product, validateColors(req.body?.colors ?? product.colors ?? [], req.body?.colorHexes, product.colorHexes));
         }
         if (req.body?.sizesByColor !== undefined) {
           if (!req.body.sizesByColor || typeof req.body.sizesByColor !== "object" || Array.isArray(req.body.sizesByColor)) return res.status(400).json({ error: "Choose sizes for each selected colour." });
