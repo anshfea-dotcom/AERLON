@@ -21,6 +21,7 @@ module.exports=async function installInventoryLedger(pool){
    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
    PRIMARY KEY(order_id,operation_id,line_index)
  );
+ CREATE INDEX IF NOT EXISTS orders_reservation_expiry_idx ON orders ((data->>'reservationExpiresAt')) WHERE data->>'paymentStatus'='created' AND data->>'orderStatus'='awaiting_payment';
  CREATE INDEX IF NOT EXISTS inventory_release_order_line_idx ON inventory_release_events(order_id,line_index);
  CREATE TABLE IF NOT EXISTS inventory_adjustment_requests (
    request_id UUID PRIMARY KEY, variant_id TEXT NOT NULL, delta INTEGER NOT NULL, reason TEXT NOT NULL,

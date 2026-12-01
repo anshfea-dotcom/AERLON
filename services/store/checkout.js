@@ -294,6 +294,7 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
     return {
       keyId: process.env.RAZORPAY_KEY_ID, razorpayOrderId: order.razorpayOrderId,
       amount: Math.round(order.total * 100), currency: order.currency,
+      reservationExpiresAt:order.reservationExpiresAt,
       customer: { name: order.customer.name, email: order.customer.email, phone: order.customer.phone }
     };
   }
@@ -355,6 +356,7 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
         if (online) {
           const result = await gateway().orders.create({ amount: Math.round(order.total * 100), currency: order.currency, receipt: id });
           order.razorpayOrderId = result.id;
+          order.reservationExpiresAt=new Date(Date.now()+20*60*1000).toISOString();
         }
         await ensureCustomerRecord(order.customer, client);
 
@@ -430,7 +432,8 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
       const payment = await gateway().payments.fetch(razorpay_payment_id);
       if (payment.id !== razorpay_payment_id || payment.order_id !== razorpay_order_id)
         throw reject(409, "Payment reference does not match.");
-      res.json(await confirmCapturedPayment(pool, payment));
+      const result=await confirmCapturedPayment(pool,payment);
+      res.status(result.refundRequired?409:200).json(result.refundRequired?{error:result.message,orderId:result.orderId}:result);
     } catch (error) {
       sendSafeError(req, res, error, 503);
     }
