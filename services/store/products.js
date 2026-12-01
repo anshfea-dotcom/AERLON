@@ -15,21 +15,27 @@ module.exports = function registerProductManagement(app, { requireAdmin, require
     }
   );
 
+  // A new hex overrides only that shade; legacy live shades retain their old data.
   function validateColors(raw, hexes, previous = {}) {
     if (!Array.isArray(raw) || raw.length > 30) throw publicError("Choose up to 30 colours.");
     const colors = [], seen = new Set();
     for (const value of raw) {
-      if (typeof value !== "string" || !value.trim() || value.trim().length > 40 || /[\u0000-\u001f\u007f]/.test(value) || ["__proto__","constructor","prototype"].includes(value.trim())) throw publicError("Enter a valid colour name (1–40 characters).");
+      if (typeof value !== "string" || !value.trim() || value.trim().length > 40 || /[\u0000-\u001f\u007f]/.test(value) || ["__proto__", "constructor", "prototype"].includes(value.trim())) throw publicError("Enter a valid colour name (1–40 characters).");
       const name = value.trim(), key = name.toLowerCase();
       if (seen.has(key)) throw publicError("Colour names must be unique.");
       colors.push(name); seen.add(key);
     }
-    if (hexes !== undefined && (!hexes || typeof hexes !== "object" || Array.isArray(hexes))) throw publicError("Enter a hex code for each colour.");
+    if (hexes !== undefined && (!hexes || typeof hexes !== "object" || Array.isArray(hexes))) throw publicError("Enter valid colour hex codes.");
     const result = Object.create(null);
     for (const name of colors) {
-      const hex = hexes === undefined ? (Object.hasOwn(previous || {}, name) ? previous[name] : undefined) : (Object.hasOwn(hexes, name) ? hexes[name] : undefined);
-      if (hexes !== undefined && (typeof hex !== "string" || !/^#[0-9a-f]{6}$/i.test(hex))) throw publicError("Every colour must have a valid six-digit hex code.");
-      if (typeof hex === "string" && /^#[0-9a-f]{6}$/i.test(hex)) result[name] = hex.toUpperCase();
+      const oldHex = Object.hasOwn(previous || {}, name) ? previous[name] : undefined;
+      const incoming = hexes && Object.hasOwn(hexes, name) ? hexes[name] : undefined;
+      if (incoming === undefined && hexes !== undefined && oldHex === undefined) throw publicError("Every new colour needs a HEX code.");
+      const hex = incoming === undefined ? oldHex : incoming;
+      if (hex === undefined) continue; // Existing legacy shade, intentionally not migrated.
+      if (typeof hex !== "string" || !/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(hex)) throw publicError("Enter a valid 3- or 6-digit HEX code.");
+      const digits = hex.slice(1);
+      result[name] = ("#" + (digits.length === 3 ? [...digits].map(ch => ch + ch).join("") : digits)).toUpperCase();
     }
     return { colors, colorHexes: result };
   }
