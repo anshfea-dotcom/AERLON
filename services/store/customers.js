@@ -187,6 +187,8 @@ module.exports = function registerCustomers(app, { cleanText, pool, hashPassword
               ? smtpPort === 465
               : String(process.env.SMTP_SECURE).toLowerCase() === "true";
             const transporter = nodemailer.createTransport({
+              logger: false,
+              debug: false,
               host: process.env.SMTP_HOST || "smtp.gmail.com",
               port: smtpPort,
               secure: smtpSecure,
