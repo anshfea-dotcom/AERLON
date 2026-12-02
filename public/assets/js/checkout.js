@@ -313,30 +313,6 @@ function endCheckoutAttempt(){
   });
 })();
 
-(() => {
-  const track = document.getElementById('recentProducts');
-  const controls = document.getElementById('recentControls');
-  const prev = document.getElementById('recentPrev');
-  const next = document.getElementById('recentNext');
-  function sync() {
-    const end = track.scrollWidth - track.clientWidth;
-    controls.hidden = end < 2;
-    prev.disabled = track.scrollLeft <= 1;
-    next.disabled = track.scrollLeft >= end - 1;
-  }
-  function move(direction) {
-    const card = track.querySelector('.card');
-    if (card) track.scrollBy({ left: direction * (card.offsetWidth + parseFloat(getComputedStyle(track).columnGap)), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
-  }
-  prev.onclick = () => move(-1);
-  next.onclick = () => move(1);
-  track.addEventListener('keydown', e => {
-    if (['ArrowLeft','ArrowRight'].includes(e.key)) { e.preventDefault(); move(e.key === 'ArrowLeft' ? -1 : 1); }
-  });
-  track.addEventListener('scroll', sync, { passive: true });
-  new ResizeObserver(sync).observe(track);
-  new MutationObserver(sync).observe(track, { childList: true });
-})();
 
 
 function finishCheckout(result,method){
