@@ -1,5 +1,6 @@
 const { remainingSession } = require("./session-policy");
 const crypto = require("node:crypto");
+const { safeAuditDetails } = require("../production-audit-details");
 
 module.exports = function createAccessControls({ getStaff, pool }) {
   const PERMISSION_CATALOG = [
@@ -140,7 +141,7 @@ module.exports = function createAccessControls({ getStaff, pool }) {
           actor?.username || "system",
           actor?.role || "system",
           action,
-          JSON.stringify(details)
+          JSON.stringify(safeAuditDetails(details))
         ]
       );
     } catch (error) {
