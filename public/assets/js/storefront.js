@@ -123,10 +123,7 @@ async function init(){
     const slugFromPath = location.pathname.startsWith('/product/') ? decodeURIComponent(location.pathname.slice('/product/'.length)) : '';
     const deepLinkedProduct = slugFromPath || action?.product || new URLSearchParams(location.search).get('product');
     const matchedProduct = deepLinkedProduct && products.find(item => String(item.id) === String(deepLinkedProduct) || String(item.slug || '') === String(deepLinkedProduct));
-    if (matchedProduct) {
-      openProduct(matchedProduct.id);
-      if (location.hash === '#reviewList') requestAnimationFrame(() => byId('reviewList').scrollIntoView({block:'start', behavior:'instant'}));
-    }
+    if (matchedProduct) openProduct(matchedProduct.id);
     if (panel === 'bag') showBag(true);
     if (panel === 'menu') byId('menuBtn').click();
     if (panel === 'search') { byId('shop').scrollIntoView(); byId('aerlonHeaderSearchInput').focus(); }
@@ -549,17 +546,14 @@ window.addEventListener('pageshow', event => {
     renderProducts(); renderRecent(); renderWish(); byId('detailWish').disabled = false;
   }
 });
-function rememberProduct(id){let a=safeRead(STORE.recent,[]).filter(x=>String(x)!==String(id));a.unshift(id);safeWrite(STORE.recent,a.slice(0,32));renderRecent()}
+function rememberProduct(id){let a=safeRead(STORE.recent,[]).filter(x=>String(x)!==String(id));a.unshift(id);safeWrite(STORE.recent,a.slice(0,8));renderRecent()}
+function renderMiniGrid(rootId,items){const root=byId(rootId);if(!root)return;root.replaceChildren();if(!items.length){root.innerHTML='<p class="muted">Nothing to show yet.</p>';return}items.forEach(p=>{const card=document.createElement('article');card.className='card';const pic=document.createElement('div');pic.className='pic';const img=document.createElement('img');img.src=(productImages(p)[0]||'');img.alt=p.name;img.loading='lazy';pic.append(img);pic.onclick=()=>openProduct(p.id);const info=document.createElement('div');info.className='pinfo';const h=document.createElement('h3');h.textContent=p.name;const price=makePriceElement(p,"price aerlon-price--sm");const row=document.createElement('div');row.style.display='flex';row.style.gap='8px';const view=document.createElement('button');view.className='add';view.textContent='VIEW';view.onclick=()=>openProduct(p.id);pic.append(productHeart(p));markSoldOut(p,card,pic);row.append(view);info.append(h,price,row);card.append(pic,info);root.append(card)})}
 function renderWish(){
 const w=safeRead(STORE.wish,[]),items=w.map(id=>products.find(p=>String(p.id)===String(id))).filter(Boolean);
 const menuCount=byId('menuWishCount');if(menuCount)menuCount.textContent=String(items.length);
 const countNode=byId('wishCount');if(countNode)countNode.textContent=String(items.length);
 }
-function renderRecent() {
-  const ids = [...new Set(safeRead(STORE.recent, []).map(String))].slice(0, 32);
-  const items = ids.map(id => products.find(product => String(product.id) === id)).filter(Boolean);
-  byId('recentSection')?.dispatchEvent(new CustomEvent('arv:update', {detail: items}));
-}
+function renderRecent(){const ids=[...new Set(safeRead(STORE.recent,[]).map(String))],items=ids.map(id=>products.find(p=>String(p.id)===String(id))).filter(Boolean);renderMiniGrid('recentProducts',items)}
 let activeProductReviews=[];let activeProductReviewSummary={};
 function renderProductReviews(productId){
   const root=byId('reviewList');if(!root)return;root.replaceChildren();

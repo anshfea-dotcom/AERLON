@@ -83,7 +83,6 @@ const DEFAULT_PRODUCTS = [
 
 module.exports = async function initDatabase(pool) {
   await pool.query(`
-    CREATE TABLE IF NOT EXISTS recently_viewed_cutouts (id TEXT PRIMARY KEY, image BYTEA);
     CREATE TABLE IF NOT EXISTS product_catalogue_media (
       id TEXT PRIMARY KEY,
       image BYTEA NOT NULL CHECK (octet_length(image) <= 1048576),

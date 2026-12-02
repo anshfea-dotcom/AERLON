@@ -12,7 +12,6 @@
 <link rel="stylesheet" href="/control-sizes.css">
 <link rel="stylesheet" href="/assets/css/checkout.css"><link rel="stylesheet" href="/assets/css/checkout-onepage.css?v=20261128-6">
 <link rel="stylesheet" href="/assets/css/rack-prices.css">
-<link rel="stylesheet" href="/assets/recently-viewed/rail.css">
 </head>
 <body>
 <div class="mc-intro" id="mcIntro" role="status" aria-label="Opening AERLON" aria-live="off">
@@ -62,29 +61,7 @@
 <div class="rack-category-chips" id="rackCategoryChips" role="group" aria-label="Filter products by category"></div>
 <div class="grid" id="products"><p class="muted">Loading collection…</p></div>
 </section>
-<section class="arv-section" id="recentSection" aria-labelledby="arv-title" hidden>
-  <div class="arv-header">
-    <h2 id="arv-title">Recently viewed</h2>
-    <span class="arv-count"></span>
-    <div class="arv-controls" hidden>
-      <button class="arv-arrow" type="button" data-arv-step="-1" aria-label="Previous garments">←</button>
-      <button class="arv-arrow" type="button" data-arv-step="1" aria-label="Next garments">→</button>
-    </div>
-  </div>
-  <div class="arv-room">
-    <div class="arv-rail" aria-hidden="true"></div>
-    <div class="arv-track" role="group" aria-roledescription="carousel" aria-label="Recently viewed garments"></div>
-  </div>
-  <div class="arv-meter" aria-hidden="true" hidden><span></span></div>
-  <div class="arv-panel" id="arv-detail" role="region" aria-labelledby="arv-name" hidden>
-    <div class="arv-panel-photo" aria-hidden="true"></div>
-    <div class="arv-panel-copy"><p class="arv-scan">Front view · Now scanning</p><h3 id="arv-name"></h3>
-      <div class="arv-actions"><a class="arv-view">View product</a><a class="arv-review">Review</a></div>
-    </div>
-    <button class="arv-close arv-panel-close" type="button" aria-label="Close garment details">×</button>
-  </div>
-  <p class="arv-status" role="status" aria-live="polite"></p>
-</section>
+<section class="wrap extras" id="recentSection"><div class="heading"><h2>Recently viewed</h2><div id="recentControls" hidden><button type="button" aria-label="Previous products" id="recentPrev">←</button><button type="button" aria-label="Next products" id="recentNext">→</button></div></div><div class="grid" id="recentProducts" tabindex="0" aria-label="Recently viewed products" role="region"><p class="muted">Products you view will appear here.</p></div></section>
 <section class="benefits" id="about"><div><b>01 / CURATED STYLE</b><p>Easy-to-wear wardrobe essentials.</p></div><div><b>02 / DELIVERY CLARITY</b><p>Delivery estimates shown before purchase.</p></div><div><b>03 / CUSTOMER CARE</b><p>Help with orders, returns and sizing.</p></div></section>
 </main>
 <footer class="mc-footer" id="siteFooter">
@@ -221,9 +198,7 @@
 </nav><p class="mobile-menu-account-label">ACCOUNT &amp; SETTINGS</p><div class="menu-actions"><button class="menu-item" id="profileMenuBtn"><span class="menu-icon">♙</span><span><strong>Profile</strong><small>Login, account details and logout</small></span><span class="menu-arrow">›</span></button><button class="menu-item" id="recentOrdersBtn"><span class="menu-icon">▤</span><span><strong>My Orders</strong><small>View your recent orders and status</small></span><span class="menu-arrow">›</span></button><a class="menu-item" id="wishlistMenuBtn" href="/wishlist.html"><span class="menu-icon">♡</span><span><strong>Wishlist <span class="menu-count" id="menuWishCount">0</span></strong><small>Your saved styles and favourites</small></span><span class="menu-arrow">›</span></a><button class="menu-item" id="trackMenuBtn"><span class="menu-icon">⌁</span><span><strong>Track Order</strong><small>Check an order using its reference</small></span><span class="menu-arrow">›</span></button></div><div class="menu-divider"></div><section class="menu-settings"><p class="menu-section-title">SETTINGS</p><label for="themeSelect">Appearance</label><div class="theme-control"><span class="theme-symbol" id="themeSymbol">☼</span><span class="theme-copy"><strong id="themeLabel">Light mode</strong><small>Choose your preferred appearance</small></span><select id="themeSelect" aria-label="Light or dark mode"><option value="light">Light</option><option value="dark">Dark</option></select></div></section><p class="menu-footer">Your theme preference is saved on this device.</p></div></div>
 <div class="modal success-modal" id="orderSuccessModal" role="dialog" aria-modal="true" aria-labelledby="orderSuccessTitle"><div class="modalbox success-box"><div class="success-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.2 4.2L19 7"></path></svg></div><div class="success-kicker">AERLON / ORDER CONFIRMED</div><h2 id="orderSuccessTitle">You’re all set.</h2><p class="success-copy" id="orderSuccessMessage">Your order has been accepted by the store.</p><div class="order-reference"><span>YOUR ORDER REFERENCE</span><strong id="successOrderId">—</strong></div><p class="success-copy" id="successPaymentNote">Keep this reference handy to check your order status.</p><div class="success-actions"><button class="btn" type="button" id="successTrackBtn">TRACK ORDER ↗</button><button class="btn success-secondary" type="button" id="successContinueBtn">CONTINUE SHOPPING</button></div></div></div><div class="modal success-modal" id="loginSuccessModal" role="dialog" aria-modal="true" aria-labelledby="loginSuccessTitle"><div class="modalbox success-box"><div class="success-mark auth-success-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.5 14.4 8.4 19.8 9.2 15.9 13 16.8 18.4 12 15.9 7.2 18.4 8.1 13 4.2 9.2 9.6 8.4Z"></path></svg></div><div class="success-kicker">WELCOME TO AERLON</div><h2 id="loginSuccessTitle">You’re signed in.</h2><p class="success-copy" id="loginSuccessMessage">Your account is ready. You can now continue exploring your saved styles and orders.</p><div class="success-actions" style="grid-template-columns:1fr"><button class="btn" type="button" id="loginSuccessContinue">CONTINUE EXPLORING ↗</button></div></div></div><div class="toast" id="toast" role="status"></div>
 <script src="/catalogue-product.js"></script>
-<script src="/assets/recently-viewed/views.js"></script>
-<script src="/assets/recently-viewed/rail.js"></script>
 <script src="/assets/js/storefront.js"></script>
-<script src="/assets/js/checkout.js?v=20261128-3&amp;rv=1"></script>
+<script src="/assets/js/checkout.js?v=20261128-3"></script>
 
 </body></html>

@@ -244,7 +244,6 @@ registerStaff(app, context);
 registerOrderManagement(app, context);
 registerProductManagement(app, context);
 require('./services/media/product-images')(app, context);
-require('./services/media/recently-viewed')(app, pool);
 registerInvoices(app, context);
 registerGSTInvoices(app, context);
 registerAdminOperations(app, context);
