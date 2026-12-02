@@ -68,4 +68,15 @@ for (const entry of ["server.js","services/catalogue/server.js","services/media/
 for(const file of fs.readdirSync("public",{recursive:true})){
   assert.ok(!String(file).endsWith(".map"),"Public source map cannot ship: "+file);
 }
+const { safeAuditDetails } = require("../services/production-audit-details");
+assert.deepEqual(safeAuditDetails({
+  orderId: "ORDER-123", count: 2, active: true, role: "staff",
+  password: "test-password", token: "test-token", cookie: "test-cookie",
+  email: "private@example.com", title: "private user input",
+  reference: "private transaction reference", code: "private code",
+  nested: { apiKey: "test-secret" }
+}), { orderId: "ORDER-123", count: 2, active: true, role: "staff" });
+for (const file of walk("public")) {
+  assert.ok(!/sourceMappingURL\s*=/.test(fs.readFileSync(file,"utf8")), file+" contains source-map reference");
+}
 console.log("Production security response and information-leakage tests passed.");
