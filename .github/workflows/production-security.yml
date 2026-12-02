@@ -1,0 +1,24 @@
+name: Production security
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax check runtime code
+        run: |
+          node --check server.js
+          find services public/assets/js -name '*.js' -print0 | xargs -0 -n 1 node --check
+      - name: Security regression tests
+        run: node scripts/qa-security-leakage.js
+      - name: Install dependencies and run existing project regression suite
+        run: npm ci --ignore-scripts
+      - run: npm run check
