@@ -82,7 +82,7 @@ module.exports = function registerProductManagement(app, { requireAdmin, require
       seenIds.add(linkedId);
       const linkedProduct = allProducts.find(item => String(item.id) === linkedId);
       if (!linkedProduct || linkedProduct.active === false) {
-        throw Object.assign(new Error(`The linked product for ${color} does not exist or is unavailable.`), { status: 400 });
+        throw Object.assign(new Error("The linked product does not exist or is unavailable."), { status: 400 });
       }
       const linkedCategory = normalizeProductFamilyValue(linkedProduct.category);
       const linkedType = normalizeProductFamilyValue(linkedProduct.productType || linkedProduct.category);
@@ -405,7 +405,7 @@ module.exports = function registerProductManagement(app, { requireAdmin, require
             const color = cleanText(rawColor, 40);
             const linkedId = cleanText(rawId, 150);
             if (!selectedColors.has(color) || !linkedId) continue;
-            if (linkedId === product.id) return res.status(400).json({ error: `A colour cannot link to the same product (${color}). Leave it unlinked to use this product's own images.` });
+            if (linkedId === product.id) return res.status(400).json({ error: "A colour cannot link to the same product. Leave it unlinked to use this product's own images." });
             const linkedProduct = await getProduct(linkedId);
             if (!linkedProduct || linkedProduct.active === false) return res.status(400).json({ error: `The linked product for ${color} does not exist or is unavailable.` });
             links[color] = linkedId;

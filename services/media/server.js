@@ -1,3 +1,6 @@
+require('../production-runtime').install();
+const { randomUUID } = require('node:crypto');
+const { sendSafeError, safeStatus } = require('../store/safe-errors');
 const express = require('express');
 const { createPool } = require('../database');
 const { defaults, readImage } = require('./images');
@@ -5,9 +8,14 @@ const { defaults, readImage } = require('./images');
 const pool = createPool(1);
 const app = express();
 app.disable('x-powered-by');
+app.use((req, res, next) => {
+  req.requestId = randomUUID();
+  res.setHeader('X-Request-Id', req.requestId);
+  next();
+});
 app.get('/storefront-images/:slot', async (req, res) => {
   const slot = req.params.slot;
-  if (!defaults.has(slot)) return res.sendStatus(404);
+  if (!defaults.has(slot)) return sendSafeError(req, res, { status: 404 });
   res.set('Cache-Control', 'no-cache');
   try {
     const image = await readImage(pool, slot);
@@ -15,8 +23,15 @@ app.get('/storefront-images/:slot', async (req, res) => {
     res.status(204).end();
   } catch (error) {
     console.error('Media read failed:');
-    res.sendStatus(503);
+    return sendSafeError(req, res, { status: 503 });
   }
+});
+
+app.use((req, res) => sendSafeError(req, res, { status: 404 }));
+app.use((error, req, res, next) => {
+  console.error('Media request failed', { requestId: req.requestId, status: safeStatus(error) });
+  if (res.headersSent) return res.destroy();
+  return sendSafeError(req, res, error);
 });
 
 const managed = Boolean(process.send);

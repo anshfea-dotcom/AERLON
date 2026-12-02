@@ -39,4 +39,15 @@ function sendSafeError(req, res, error, fallback = 500) {
   });
 }
 function errorCode(status) { return responses[status]?.[1] || "REQUEST_FAILED"; }
-module.exports = { sendSafeError, safeStatus, errorCode, publicError };
+function safeErrorBody(status, requestId) {
+  const [error, code] = responses[status] || (status >= 500 ? responses[500] : ["Invalid request", "REQUEST_FAILED"]);
+  return { error, code, requestId };
+}
+function isSourceMapPath(pathname) {
+  try {
+    return /\.map(?:[\/\\]|$)/i.test(decodeURIComponent(pathname));
+  } catch {
+    return true;
+  }
+}
+module.exports = { sendSafeError, safeStatus, errorCode, publicError, safeErrorBody, isSourceMapPath };
