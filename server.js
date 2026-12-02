@@ -1,12 +1,13 @@
 
-require("dotenv").config();
-if (process.env.RENDER || process.env.NODE_ENV === "production") process.env.DEBUG = "";
+require("./services/production-runtime").install();
+require("dotenv").config({ quiet: true, debug: false });
+require("./services/production-runtime").disableDebug();
 
 const express = require("express");
 const path = require("path");
 const crypto = require("crypto");
 const { createPool } = require("./services/database");
-const { sendSafeError, safeStatus, errorCode } = require("./services/store/safe-errors");
+const { sendSafeError, safeStatus, errorCode, safeErrorBody, isSourceMapPath } = require("./services/store/safe-errors");
 const { cleanText, normalizeProductFamilyValue, getProducts: listProducts, readCatalogue } = require("./services/catalogue/catalogue");
 const { createCatalogueClient } = require("./services/catalogue/client");
 const session = require("express-session");
@@ -67,17 +68,18 @@ app.use((req, res, next) => {
   res.setHeader("X-Request-Id", req.requestId);
   const sendJson = res.json.bind(res);
   res.json = body => {
-    if (req.path.startsWith("/api/") && res.statusCode >= 400
-        && body && typeof body === "object" && typeof body.error === "string") {
-      return sendJson({
-        ...body,
-        code: body.code || errorCode(res.statusCode),
-        requestId: req.requestId
-      });
+    if (/^\/api(?:\/|$)/i.test(req.path) && res.statusCode >= 400) {
+      if (res.statusCode >= 500 || !body || typeof body.error !== "string") {
+        return sendJson(safeErrorBody(res.statusCode, req.requestId));
+      }
+      return sendJson({ ...body, code: errorCode(res.statusCode), requestId: req.requestId });
     }
     return sendJson(body);
   };
-  if (/\.map$/i.test(req.path)) return res.status(404).json({ error: "Not found", code: "NOT_FOUND", requestId: req.requestId });
+  const sendStatus = res.sendStatus.bind(res);
+  res.sendStatus = status => /^\/api(?:\/|$)/i.test(req.path) && status >= 400
+    ? res.status(status).json(safeErrorBody(status, req.requestId)) : sendStatus(status);
+  if (isSourceMapPath(req.path)) return res.status(404).json(safeErrorBody(404, req.requestId));
   next();
 });
 app.set("trust proxy", 1);
@@ -129,6 +131,7 @@ app.post(
       return sendSafeError(req, res, { status: 503 });
     }
 
+    if (!Buffer.isBuffer(req.body)) return sendSafeError(req, res, { status: 400 });
     const signature = req.get("X-Razorpay-Signature") || "";
     const expected = crypto
       .createHmac("sha256", secret)
@@ -257,7 +260,7 @@ registerGiftCards(app, context);
 automations(app, context);
 
 app.use((req, res, next) => {
-  if (req.path.startsWith("/api/")) {
+  if (/^\/api(?:\/|$)/i.test(req.path)) {
     return res.status(404).json({
       error: "API endpoint not found."
     });
@@ -306,13 +309,4 @@ process.on("SIGTERM", async () => {
   } finally {
     process.exit(0);
   }
-});
-// Do not let Node print raw exception details to production logs.
-process.on("uncaughtException", () => {
-  console.error("Fatal uncaught exception; restarting service.");
-  process.exit(1);
-});
-process.on("unhandledRejection", () => {
-  console.error("Fatal unhandled promise rejection; restarting service.");
-  process.exit(1);
 });
