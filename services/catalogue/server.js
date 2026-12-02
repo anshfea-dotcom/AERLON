@@ -1,11 +1,20 @@
+require("../production-runtime").install();
+const { randomUUID } = require("node:crypto");
+const { safeErrorBody } = require("../store/safe-errors");
 const http = require("node:http");
 const { createPool } = require("../database");
 const { readCatalogue } = require("./catalogue");
 
 const pool = createPool(2);
 const server = http.createServer(async (req, res) => {
+  const requestId = randomUUID();
+  res.setHeader("X-Request-Id", requestId);
+  function fail(status) {
+    res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+    res.end(JSON.stringify(safeErrorBody(status, requestId)));
+  }
   if (req.method !== "GET" || req.url !== "/api/products") {
-    res.writeHead(404).end();
+    fail(404);
     return;
   }
   try {
@@ -14,7 +23,8 @@ const server = http.createServer(async (req, res) => {
     res.end(JSON.stringify(data));
   } catch (error) {
     console.error("Catalogue read failed:");
-    res.writeHead(503).end();
+    if (res.headersSent) res.destroy();
+    else fail(503);
   }
 });
 
