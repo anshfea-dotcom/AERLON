@@ -1310,7 +1310,7 @@ body.dark .mc-footer{background:#080808;border-top-color:#29231b}
 #products .rack-item .pic img,#products .rack-feature .pic img,#recentProducts .pic img,#productModal .productbox .related-product-card .pic img{object-fit:contain!important;object-position:center center;mix-blend-mode:normal}
 #productModal .productbox .detailhero img{mix-blend-mode:normal;object-position:center center}
 
-/* AERLON editorial product page v2 — scoped to the product modal */
+/* AERLON Atelier smart tab system — scoped to the product modal */
 #productModal .productbox{border-radius:8px}
 #productModal.product-modal-below-header .productbox{border-radius:8px}
 #productModal .productbox .modalhead h2{font-family:Georgia,serif;font-weight:500;letter-spacing:-.025em;font-size:clamp(24px,3vw,34px)}
@@ -1335,12 +1335,12 @@ body.dark .mc-footer{background:#080808;border-top-color:#29231b}
 #productModal .productbox .ape-inline-delivery .delivery-pin-row button{background:var(--ink);color:var(--paper);border-radius:0 3px 3px 0;font-size:11px}
 #productModal .productbox .ape-inline-delivery .delivery-help,#productModal .productbox #deliveryEstimate{font-size:11px;line-height:1.5}
 #productModal #aerlonProductExperience{margin:26px 0 20px;min-width:0;color:var(--ink);background:transparent;border-top:1px solid var(--line);border-bottom:1px solid var(--line);scroll-margin-top:14px}
-#productModal #aerlonProductExperience .ape-intro{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:19px 0 12px}
+#productModal #aerlonProductExperience .ape-intro{padding:19px 0 14px}
 #productModal #aerlonProductExperience .ape-intro h3{font:400 clamp(21px,2.8vw,27px)/1.25 Georgia,serif;margin:0;color:var(--ink)}
 #productModal #aerlonProductExperience .ape-intro span{font-size:9px;letter-spacing:1.3px;color:var(--muted)}
-#productModal #aerlonProductExperience .ape-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-bottom:1px solid var(--line);gap:0}
-#productModal #aerlonProductExperience .ape-tabs button{appearance:none;background:transparent;color:var(--muted);border:0;border-bottom:2px solid transparent;border-radius:0;font-size:13px;font-weight:600;padding:10px 3px;min-height:44px;min-width:0;margin:0;cursor:pointer}
-#productModal #aerlonProductExperience .ape-tabs button[aria-selected="true"]{border-bottom-color:var(--ink);color:var(--ink)}
+#productModal #aerlonProductExperience .ape-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;padding:4px;border:1px solid var(--line);border-radius:5px;background:var(--cream)}
+#productModal #aerlonProductExperience .ape-tabs button{appearance:none;background:transparent;color:var(--muted);border:0;border-radius:3px;font-size:13px;font-weight:600;padding:9px 3px;min-height:44px;min-width:0;margin:0;cursor:pointer}
+#productModal #aerlonProductExperience .ape-tabs button[aria-selected="true"]{background:var(--ink);color:var(--paper)}
 #productModal .productbox .ape-text-button:focus-visible,#productModal .productbox .ape-rating-link:focus-visible,#productModal #aerlonProductExperience button:focus-visible,#productModal #aerlonProductExperience a:focus-visible{outline:2px solid #b78a56;outline-offset:2px}
 #productModal #aerlonProductExperience .ape-panel{padding:19px 0 22px;min-width:0;overflow-wrap:anywhere}
 #productModal #aerlonProductExperience .ape-panel[hidden],#productModal #aerlonProductExperience .review-controls[hidden]{display:none!important}
@@ -1373,3 +1373,23 @@ body.dark .mc-footer{background:#080808;border-top-color:#29231b}
 #productModal #aerlonProductExperience #reviewForm .notice{font-size:11px;margin-top:10px}
 @media(max-width:640px){#productModal .productbox .detailhero{aspect-ratio:4/5;max-height:min(460px,65dvh)}#productModal #aerlonProductExperience{margin-top:22px}#productModal #aerlonProductExperience .ape-intro{padding-top:15px}#productModal #aerlonProductExperience .ape-review-overview{grid-template-columns:1fr;gap:12px}}
 @media(max-width:380px){#productModal #aerlonProductExperience .ape-tabs button{font-size:12px}#productModal .productbox .detail-primary-actions button{font-size:10px}}
+
+#productModal #aerlonProductExperience .ape-panel{padding:19px 0 14px}
+#productModal #aerlonProductExperience .ape-kicker{font-size:10px;letter-spacing:1.25px;color:var(--accent-dark);font-weight:700;margin:0 0 8px}
+#productModal #aerlonProductExperience #apeFitName{font:400 19px/1.3 Georgia,serif;margin:0 0 10px}
+#productModal #aerlonProductExperience .ape-fit-scale{margin:14px 0 16px;padding:0 5px}
+#productModal #aerlonProductExperience .ape-fit-scale[hidden]{display:none!important}
+#productModal #aerlonProductExperience .ape-fit-track{display:flex;align-items:center;justify-content:space-between;position:relative;height:16px}
+#productModal #aerlonProductExperience .ape-fit-track:before{content:"";position:absolute;left:4px;right:4px;top:7px;height:2px;background:var(--line)}
+#productModal #aerlonProductExperience .ape-fit-track i{position:relative;width:8px;height:8px;background:var(--line);border-radius:50%}
+#productModal #aerlonProductExperience .ape-fit-track i.active{width:14px;height:14px;background:#a6875c;border:2px solid var(--surface)}
+#productModal #aerlonProductExperience .ape-fit-labels{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin:4px 0 0}
+#productModal #aerlonProductExperience .ape-size-card{padding:13px 14px;background:var(--cream);border:1px solid var(--line);border-radius:4px;margin:14px 0 0}
+#productModal #aerlonProductExperience .ape-size-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 4px}
+#productModal #aerlonProductExperience .ape-size-head h5{font-size:13px;font-weight:600;margin:0;color:var(--ink)}
+#productModal #aerlonProductExperience .ape-size-head button{min-height:44px;text-align:right;flex:0 0 auto}
+#productModal #aerlonProductExperience .ape-available-sizes{font-weight:500;color:var(--ink)}
+#productModal #aerlonProductExperience .ape-size-card .ape-note{margin:0}
+#productModal #aerlonProductExperience .ape-inline-delivery{margin:4px 0 0;border-bottom:0}
+#productModal #aerlonProductExperience .ape-intro h3{font-size:clamp(22px,3vw,30px)}
+@media(prefers-reduced-motion:no-preference){#productModal #aerlonProductExperience .ape-tabs button{transition:background-color .15s,color .15s}}
