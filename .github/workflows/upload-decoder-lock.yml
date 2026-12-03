@@ -1,23 +1,18 @@
-name: Generate upload decoder lock
+name: Upload security integration
 on:
   pull_request:
     branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  generate:
+  upload:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Resolve pinned dependencies
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-      - name: Output generated lockfile
-        run: |
-          node -e "const s=require('fs').readFileSync('package-lock.json','utf8'); const b=Buffer.from(s).toString('base64'); for(let i=0;i<b.length;i+=3000) console.log('LOCKPART:'+b.slice(i,i+3000));"
-      - name: Check decoder
-        run: |
-          npm ci --ignore-scripts
-          node scripts/qa-upload-decoder.js
+      - run: npm ci --ignore-scripts
+      - run: node scripts/qa-upload-decoder.js
+      - run: node scripts/qa-upload-routes.js

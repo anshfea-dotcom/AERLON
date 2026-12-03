@@ -21,6 +21,7 @@ module.exports=function registerImages(app,pool,requireAdmin,requireOwner,audit)
     res.set('Cache-Control','no-cache');
     try{
       if(redirectMedia(req,res,'/storefront-images/'+req.params.slot))return;
+      if(process.env.NODE_ENV==='production')return res.redirect(302,'/editorial/'+defaults.get(req.params.slot)+'.webp');
       const image=await readImage(pool,req.params.slot);
       if(image)return serveImage(res,image,req.params.slot+'.webp','no-cache');
       return res.redirect(302,'/editorial/'+defaults.get(req.params.slot)+'.webp');

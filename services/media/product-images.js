@@ -29,6 +29,7 @@ module.exports = function(app,{pool,requireAdmin,requirePermission,audit}) {
     if(!ID.test(file))return res.sendStatus(404);
     try{
       if(redirectMedia(req,res,'/product-media/'+file)) return;
+      if(process.env.NODE_ENV==='production')return sendSafeError(req,res,{status:503});
       const data=await readProduct(pool,file);
       if(!data)return res.sendStatus(404);
       return serveImage(res,data,file,'public, max-age=31536000, immutable');

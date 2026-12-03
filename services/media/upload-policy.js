@@ -66,7 +66,7 @@ function requireIsolatedOrigin(req,res,next) {
 }
 function redirectMedia(req,res,path) {
   const origin=publicOrigin();
-  if(!origin || new URL(origin).hostname===req.hostname) return false;
+  if(!origin) return false;
   res.set('Cache-Control','no-store');
   res.redirect(302,origin+path);
   return true;
