@@ -5,6 +5,7 @@ const {randomUUID}=require('node:crypto');
 const rateLimit=require('express-rate-limit');
 const managedService=require('../managed-service');
 const {defaults,readImage}=require('./images');
+const {sanitize}=require('./sanitize');
 const {sendSafeError,publicError}=require('../store/safe-errors');
 const {MAX_BYTES,validEditorial,requireWebP,requireIsolatedOrigin,redirectMedia,serveImage}=require('./upload-policy');
 
@@ -28,7 +29,8 @@ module.exports=function registerImages(app,pool,requireAdmin,requireOwner,audit)
   app.put(adminPath,requireAdmin,requireOwner,slot,limit,requireIsolatedOrigin,requireWebP,express.raw({type:'image/webp',limit:MAX_BYTES,inflate:false}),async(req,res,next)=>{
     if(!validEditorial(req.body))return sendSafeError(req,res,publicError('Choose a valid static WebP photo up to 1600 pixels per side.'));
     try{
-      await pool.query('INSERT INTO editorial_media(slot,id,image) VALUES($1,$2,$3) ON CONFLICT(slot) DO UPDATE SET id=EXCLUDED.id,image=EXCLUDED.image',[req.params.slot,randomUUID(),req.body]);
+      const image=await sanitize(req.body,'editorial');
+      await pool.query('INSERT INTO editorial_media(slot,id,image) VALUES($1,$2,$3) ON CONFLICT(slot) DO UPDATE SET id=EXCLUDED.id,image=EXCLUDED.image',[req.params.slot,randomUUID(),image]);
       await audit(req.session.admin,'storefront.image.update',{slot:req.params.slot});
       res.json({ok:true});
     }catch(error){next(error);}

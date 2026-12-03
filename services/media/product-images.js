@@ -2,6 +2,7 @@
 const express = require('express');
 const {randomUUID} = require('node:crypto');
 const rateLimit = require('express-rate-limit');
+const {sanitize}=require('./sanitize');
 const {sendSafeError,publicError}=require('../store/safe-errors');
 const {MAX_BYTES,ID,dimensions,validProduct,requireWebP,requireIsolatedOrigin,redirectMedia,serveImage}=require('./upload-policy');
 
@@ -17,7 +18,8 @@ module.exports = function(app,{pool,requireAdmin,requirePermission,audit}) {
     if(!validProduct(req.body)) return sendSafeError(req,res,publicError('Use a valid static 1600 × 2000 WebP image from Image Studio.'));
     const id=randomUUID();
     try {
-      await pool.query('INSERT INTO product_catalogue_media(id,image) VALUES($1,$2)',[id,req.body]);
+      const image=await sanitize(req.body,'product');
+      await pool.query('INSERT INTO product_catalogue_media(id,image) VALUES($1,$2)',[id,image]);
       await audit(req.session.admin,'product.media.upload',{id});
       return res.status(201).json({path:'/product-media/'+id+'.webp'});
     } catch(error){next(error);}

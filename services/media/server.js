@@ -9,7 +9,7 @@ const {defaults,readImage}=require('./images');
 const {readProduct}=require('./product-images');
 const {ID,serveImage}=require('./upload-policy');
 
-const pool=createPool(1);
+const pool=createPool(1,process.env.MEDIA_READ_ONLY==='true'?'media_public':undefined);
 const app=express();
 app.disable('x-powered-by');
 app.use((req,res,next)=>{
@@ -17,6 +17,7 @@ app.use((req,res,next)=>{
   res.set({'X-Request-Id':req.requestId,'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox; frame-ancestors 'none'"});
   next();
 });
+app.get('/health',async(req,res,next)=>{try{await pool.query('SELECT id FROM product_catalogue_media LIMIT 1');await pool.query('SELECT slot FROM editorial_media LIMIT 1');await pool.query('SELECT key FROM store_settings LIMIT 1');res.json({ok:true});}catch(error){next(error);}});
 app.get('/storefront-images/:slot',async(req,res,next)=>{
   const slot=req.params.slot;
   if(!defaults.has(slot))return sendSafeError(req,res,{status:404});
