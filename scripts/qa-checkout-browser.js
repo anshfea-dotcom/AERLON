@@ -75,6 +75,7 @@ const server=http.createServer(async(req,res)=>{
  if(pathname.startsWith("/api/")){
    const input=await body(req);
    if(pathname==="/api/products")return reply(res,200,{products:[product,soldOutProduct],lowStockThreshold:3});
+   if(pathname==="/api/products/qa-shirt/reviews"&&req.method==="GET")return reply(res,200,{reviews:[{customerName:"QA Buyer",rating:5,comment:"Mock verified review",verifiedPurchase:true},{customerName:"QA Buyer 2",rating:3,comment:"Mock average review"}],summary:{count:2,average:4}});
    if(pathname==="/api/config")return reply(res,200,{razorpayEnabled:false});
    if(pathname==="/api/auth/me")return reply(res,200,{authenticated:data.signedIn,user:data.signedIn?{id:"test-customer",name:"QA Buyer",email:"buyer@example.test",phone:"9876543210"}:null});
    if(pathname==="/api/customer/addresses"&&req.method==="GET")return reply(res,data.signedIn?200:401,data.signedIn?{addresses:data.addresses}:{error:"Sign in"});
@@ -132,6 +133,35 @@ async function openCheckout(page,url){
  await page.locator("#products .product-card-clickable").first().click();
  await page.locator("#detailAdd").waitFor({state:"visible"});
  assert.equal(await page.locator("#detailSize").inputValue(),"","Size must never be preselected");
+ const signature=page.locator("#aerlonProductExperience");
+ assert.equal(await signature.locator('[role="tab"]').count(),4);
+ assert.equal(await page.locator("#apeFit").isVisible(),true);
+ await page.locator("#apeGuide").click();
+ assert.equal(await page.locator("#sizeGuidePanel").isVisible(),true);
+ await page.locator("#sizeGuideToggle").click();
+ await page.locator("#apeTabFabric").click();
+ assert.equal(await page.locator("#apeFit").isHidden(),true);
+ assert.equal(await page.locator("#apeFabric").isVisible(),true);
+ assert.match(await page.locator("#apeMaterial").innerText(),/not specified/i);
+ assert.equal(await page.locator("#apeColour").innerText(),"Black");
+ await page.locator("#apeTabFabric").press("ArrowRight");
+ assert.equal(await page.locator("#apeTabDelivery").getAttribute("aria-selected"),"true");
+ await page.locator("#deliveryPin").fill("000000");
+ await page.locator("#checkDeliveryBtn").click();
+ assert.match(await page.locator("#deliveryEstimate").innerText(),/please enter/i);
+ await page.locator("#deliveryPin").fill("221001");
+ await page.locator("#checkDeliveryBtn").click();
+ assert.match(await page.locator("#deliveryEstimate").innerText(),/indicative delivery window.*estimate only/i);
+ await page.locator("#apeTabReviews").click();
+ await page.locator("#reviewList .verified-purchase").waitFor({state:"visible"});
+ assert.ok((await page.locator("#reviewList .review-summary-line").innerText()).includes("4.0 / 5"));
+ await page.getByRole("combobox",{name:"Filter reviews by rating"}).selectOption("3");
+ assert.equal(await page.locator("#reviewList .reviewitem").count(),1);
+ assert.match(await page.locator("#reviewList .reviewitem").innerText(),/Mock average review/);
+ assert.equal(await signature.evaluate(el=>el.scrollWidth>el.clientWidth+2),false);
+ await page.locator("#apeTabFit").click();
+ console.log("PASS signature product information: tabs, guide, metadata fallback, PIN validation and review filter at "+page.viewportSize().width+"px");
+
  assert.equal(await page.getByRole("button",{name:"XL sold out",exact:true}).isDisabled(),true);
  await page.getByRole("button",{name:"S",exact:true}).click();
  assert.equal(await page.locator(".stock-low-note").innerText(),"Only 3 left");
