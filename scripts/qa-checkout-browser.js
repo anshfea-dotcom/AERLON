@@ -135,6 +135,8 @@ async function openCheckout(page,url){
  assert.equal(await page.locator("#detailSize").inputValue(),"","Size must never be preselected");
  const signature=page.locator("#aerlonProductExperience");
  assert.equal(await signature.locator('[role="tab"]').count(),4);
+ assert.equal(await page.locator("#deliveryPin").isVisible(),true,"Delivery checker is immediately available");
+ assert.equal(await page.locator("#apeWriteReview").getAttribute("open"),null);
  assert.equal(await page.locator("#apeFit").isVisible(),true);
  await page.locator("#apeGuide").click();
  assert.equal(await page.locator("#sizeGuidePanel").isVisible(),true);
@@ -152,11 +154,16 @@ async function openCheckout(page,url){
  await page.locator("#deliveryPin").fill("221001");
  await page.locator("#checkDeliveryBtn").click();
  assert.match(await page.locator("#deliveryEstimate").innerText(),/indicative delivery window.*estimate only/i);
- await page.locator("#apeTabReviews").click();
+ await page.locator("#apeRatingLink").click();
+ assert.equal(await page.locator("#apeTabReviews").getAttribute("aria-selected"),"true");
  await page.locator("#reviewList .verified-purchase").waitFor({state:"visible"});
  assert.ok((await page.locator("#reviewList .review-summary-line").innerText()).includes("4.0 / 5"));
  await page.getByRole("combobox",{name:"Filter reviews by rating"}).selectOption("3");
  assert.equal(await page.locator("#reviewList .reviewitem").count(),1);
+ assert.equal(await page.locator(".ape-rating-row").count(),5);
+ await page.locator("#apeWriteReview summary").click();
+ assert.equal(await page.locator("#reviewText").isVisible(),true);
+ await page.locator("#apeWriteReview summary").click();
  assert.match(await page.locator("#reviewList .reviewitem").innerText(),/Mock average review/);
  assert.equal(await signature.evaluate(el=>el.scrollWidth>el.clientWidth+2),false);
  await page.locator("#apeTabFit").click();
