@@ -1,4 +1,4 @@
-const { sendSafeError } = require("./safe-errors");
+const { sendSafeError, publicError } = require("./safe-errors");
 const crypto = require("node:crypto");
 const nodemailer = require("nodemailer");
 
@@ -199,14 +199,20 @@ module.exports = function registerInventory(app, { pool, requireAdmin, requireOw
         );
         let result;
         if (existingVariant.rowCount) {
-          if(item.expected===null||item.expected!==Number(existingVariant.rows[0].quantity))throw Object.assign(new Error("Stock changed. Reopen the stock editor."),{status:409});
+          const current=Number(existingVariant.rows[0].quantity);
+          if(item.expected===null)throw publicError("A size was added since this form opened. Reopen the stock editor.",409);
+          // A changed order must not be silently undone by an untouched size row.
+          if(item.expected!==current){
+            if(item.quantity===item.expected)item.quantity=current;
+            else throw publicError("Stock for "+canonicalColor+" / "+item.size+" changed while editing. Reopen and review this size.",409);
+          }
           result = await client.query(
             `UPDATE inventory_variants SET sku=$1, quantity=$2, updated_at=NOW()
              WHERE id=$3 RETURNING id, product_id, color, size, sku, quantity, created_at, updated_at`,
             [item.sku, item.quantity, existingVariant.rows[0].id]
           );
         } else {
-          if(item.expected!==null)throw Object.assign(new Error("Stock changed. Reopen the stock editor."),{status:409});
+          if(item.expected!==null)throw publicError("A size was removed since this form opened. Reopen the stock editor.",409);
           const id = "inv_" + crypto.randomBytes(12).toString("hex");
           result = await client.query(
             `INSERT INTO inventory_variants (id, product_id, color, size, sku, quantity)

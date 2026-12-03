@@ -9,11 +9,24 @@ function normalizeProductFamilyValue(value) {
 }
 
 async function getProducts(pool) {
-  const result = await pool.query(
-    "SELECT data FROM products ORDER BY updated_at DESC"
-  );
+  const result = await pool.query(`
+    SELECT p.data, COALESCE(v.variant_count, 0) AS variant_count,
+           COALESCE(v.total_units, 0) AS total_units
+    FROM products p
+    LEFT JOIN LATERAL (
+      SELECT COUNT(*)::integer AS variant_count,
+             COALESCE(SUM(quantity), 0)::integer AS total_units
+      FROM inventory_variants WHERE product_id = p.id
+    ) v ON TRUE
+    ORDER BY p.updated_at DESC
+  `);
 
-  return result.rows.map(row => row.data).sort((a, b) => Number(a.sortOrder ?? 999999) - Number(b.sortOrder ?? 999999));
+  // Size-wise quantities in Neon are authoritative once a product has variants.
+  // Preserve the legacy total for products that have never configured variants.
+  return result.rows.map(row => row.variant_count > 0
+    ? { ...row.data, stock: Number(row.total_units) }
+    : row.data
+  ).sort((a, b) => Number(a.sortOrder ?? 999999) - Number(b.sortOrder ?? 999999));
 }
 
 async function readCatalogue(pool) {

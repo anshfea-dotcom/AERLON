@@ -110,5 +110,23 @@ async function main(){
  assert.ok(stockOps.some(([sql])=>sql==="ROLLBACK"));
  assert.ok(!stockOps.some(([sql])=>sql==="COMMIT"));
  console.log("PASS Round 6: concurrent sale protects a truly changed stock quantity");
+ // Round 7: aggregate actual variant stock and preserve unconfigured legacy products.
+ const catalogue=require("../services/catalogue/catalogue");
+ const live=await catalogue.getProducts({query:async sql=>{
+   assert.match(sql,/SUM\\(quantity\\)/);
+   return {rows:[
+     {data:{id:"live",stock:100},variant_count:4,total_units:40},
+     {data:{id:"legacy",stock:100},variant_count:0,total_units:0}
+   ]};
+ }});
+ assert.equal(live.find(p=>p.id==="live").stock,40);
+ assert.equal(live.find(p=>p.id==="legacy").stock,100);
+ const warehouse=source("services/store/warehouses.js");
+ assert.match(warehouse,/SUM\\(v.quantity\\) OVER \\(PARTITION BY v.product_id\\)/);
+ assert.match(warehouse,/SUM\\(quantity\\).*AS n FROM inventory_variants WHERE product_id=\\$1/);
+ assert.ok(warehouse.indexOf("SELECT id FROM products WHERE id=$1 FOR UPDATE") <
+           warehouse.indexOf("SELECT quantity,product_id FROM inventory_variants WHERE id=$1 FOR UPDATE"),
+           "Warehouse writes must lock product before variant");
+ console.log("PASS Round 7: Neon totals drive warehouse and product displays; legacy stock preserved");
 }
 main().catch(err=>{console.error(err);process.exitCode=1});
