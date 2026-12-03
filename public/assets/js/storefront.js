@@ -647,7 +647,13 @@ function updateSignatureProduct(product,colour){
   const value=(...fields)=>fields.find(v=>typeof v==='string'&&v.trim())?.trim()||'';
   const set=(id,v)=>{byId(id).textContent=v};
   const fit=value(product.fit,product.fitType,product.fitStyle);
-  set('apeFitName',fit||'Fit information');set('apeFitCopy',value(product.fitDescription,product.sizeNotes)||'Product-specific fit guidance is not listed. Please consult the general guide or customer care.');
+  set('apeFitName',fit||'Fit information');set('apeFitCopy',value(product.fitDescription,product.sizeNotes)||(fit?'Refer to the size guide for approximate measurements.':'Product-specific fit guidance is not listed. Please consult the general guide or customer care.'));
+  const scale=byId('apeFitScale'),normalized=fit.toLowerCase().replace(/[-_]/g,' ').trim();
+  const levels=[/^(slim|skinny)( fit)?$/,/^(tailored|fitted)( fit)?$/,/^(regular|classic|standard)( fit)?$/,/^(relaxed|loose)( fit)?$/,/^(oversize|oversized)( fit)?$/];
+  const position=levels.findIndex(rule=>rule.test(normalized));scale.hidden=position<0;
+  scale.querySelectorAll('i').forEach((dot,index)=>dot.classList.toggle('active',index===position));
+  const sizes=[...byId('detailSizeOptions').querySelectorAll('.size-option:not(:disabled)')].map(button=>button.textContent.trim()).filter(Boolean);
+  set('apeAvailableSizes',sizes.length?'Available sizes: '+sizes.join(' · '):'No sizes available for the selected colour.');
   set('apeMaterial',value(product.fabric,product.composition,product.material)||'Not specified — contact customer care');
   set('apeType',value(product.productType,product.category)||'Not specified');
   set('apeColour',colour||'Not selected');set('apeCare',value(product.washCare,product.careInstructions)||'Follow the garment care label.');
