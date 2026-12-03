@@ -58,12 +58,12 @@ async function checkCheckoutAboveHeader(page){
  assert.ok(result.pageLocked,"Background document must not scroll behind checkout");
 }
 const product={
- id:"qa-shirt",name:"AERLON Test Shirt",category:"Shirts",active:true,price:1000,stock:20,
+ id:"qa-shirt",name:"AERLON Test Shirt",category:"Shirts",fit:"Relaxed fit",active:true,price:1000,stock:20,
  colors:["Black"],sizesByColor:{Black:["M","L","XL","S"]},
  image:"/favicon.png",images:["/favicon.png"],
  inventoryVariants:[{color:"Black",size:"M",quantity:10},{color:"Black",size:"L",quantity:10},{color:"Black",size:"XL",quantity:0},{color:"Black",size:"S",quantity:3}]
 };
-const soldOutProduct={...product,id:"qa-sold-out",name:"AERLON Sold Out Shirt",stock:0,sizesByColor:{Black:["XL"]},inventoryVariants:[{color:"Black",size:"XL",quantity:0}]};
+const soldOutProduct={...product,id:"qa-sold-out",name:"AERLON Sold Out Shirt",fit:"",stock:0,sizesByColor:{Black:["XL"]},inventoryVariants:[{color:"Black",size:"XL",quantity:0}]};
 const types={".html":"text/html",".js":"application/javascript",".css":"text/css",".png":"image/png",".svg":"image/svg+xml",".webp":"image/webp",".json":"application/json",".woff2":"font/woff2"};
 function reply(res,code,body){
  res.writeHead(code,{"Content-Type":"application/json","Cache-Control":"no-store"});
@@ -129,6 +129,8 @@ async function openCheckout(page,url){
  assert.equal(await page.locator("#detailBuyNow").isHidden(),true);
  assert.equal(await page.locator("#detailSizeOptions .size-option").first().isDisabled(),true);
  await page.locator("#restockSize").waitFor({state:"visible"});
+ assert.equal(await page.locator("#apeFitScale").isHidden(),true);
+ assert.match(await page.locator("#apeAvailableSizes").innerText(),/No sizes available/);
  await page.locator("#productModal [data-close=productModal]").click();
  await page.locator("#products .product-card-clickable").first().click();
  await page.locator("#detailAdd").waitFor({state:"visible"});
@@ -138,6 +140,12 @@ async function openCheckout(page,url){
  assert.equal(await page.locator("#deliveryPin").isVisible(),true,"Delivery checker is immediately available");
  assert.equal(await page.locator("#apeWriteReview").getAttribute("open"),null);
  assert.equal(await page.locator("#apeFit").isVisible(),true);
+ assert.equal(await page.locator("#apeTitle").innerText(),"Designed around you.");
+ assert.equal(await page.locator("#apeFitName").innerText(),"Relaxed fit");
+ assert.equal(await page.locator("#apeFitScale").isVisible(),true);
+ assert.equal(await page.locator("#apeFitScale .ape-fit-track i").nth(3).evaluate(el=>el.classList.contains("active")),true);
+ assert.match(await page.locator("#apeAvailableSizes").innerText(),/Available sizes/);
+ assert.ok(!(await page.locator("#apeAvailableSizes").innerText()).includes("XL"));
  await page.locator("#apeGuide").click();
  assert.equal(await page.locator("#sizeGuidePanel").isVisible(),true);
  await page.locator("#sizeGuideToggle").click();
