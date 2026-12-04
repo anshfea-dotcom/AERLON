@@ -161,7 +161,9 @@ async function openCheckout(page,url){
  assert.match(await page.locator("#deliveryEstimate").innerText(),/please enter/i);
  await page.locator("#deliveryPin").fill("221001");
  await page.locator("#checkDeliveryBtn").click();
- assert.match(await page.locator("#deliveryEstimate").innerText(),/indicative delivery window.*estimate only/i);
+ const verifiedEstimate=page.locator("#deliveryEstimate").filter({hasText:"Estimated delivery to Varanasi, Uttar Pradesh (221001):"});
+ await verifiedEstimate.waitFor({state:"visible"});
+ assert.match(await verifiedEstimate.innerText(),/Standard estimate; courier serviceability and final ETA are not yet confirmed\./i);
  await page.locator("#apeRatingLink").click();
  assert.equal(await page.locator("#apeTabReviews").getAttribute("aria-selected"),"true");
  await page.locator("#reviewList .verified-purchase").waitFor({state:"visible"});
