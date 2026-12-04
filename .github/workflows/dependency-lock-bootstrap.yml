@@ -1,0 +1,66 @@
+name: One-time dependency lock remediation
+on:
+  push:
+    branches:
+      - security/dependency-audit-2026-12-04
+    paths:
+      - package.json
+      - .github/workflows/dependency-lock-bootstrap.yml
+permissions:
+  contents: read
+jobs:
+  resolve-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Generate lockfile from npm registry
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm update axios --package-lock-only --ignore-scripts --no-audit --no-fund
+          node <<'NODE'
+          const p = require('./package-lock.json').packages;
+          for (const [name, version] of Object.entries({nodemailer:'10.6.3',pdfkit:'0.19.1',axios:'1.22.0'})) {
+            if (p['node_modules/'+name]?.version !== version) throw Error('Unexpected resolved version: '+name);
+          }
+          if (Object.keys(p).some(k=>/(^|\/)node_modules\/(crypto-js|jpeg-exif)$/.test(k))) throw Error('Deprecated PDFKit dependency remains');
+          NODE
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Audit dependencies
+        run: npm audit --audit-level=moderate
+      - name: Run full application QA
+        env:
+          SESSION_SECRET: ci-only-test-key-not-a-production-secret-2026
+        run: npm run check
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: validated-remediation-lockfile
+          path: package-lock.json
+          retention-days: 7
+  commit-validated-lock:
+    if: github.ref == 'refs/heads/security/dependency-audit-2026-12-04'
+    needs: resolve-and-test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: security/dependency-audit-2026-12-04
+      - uses: actions/download-artifact@v4
+        with:
+          name: validated-remediation-lockfile
+      - name: Commit only the validated lockfile to remediation branch
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          git diff --cached --quiet || git commit -m "build: lock validated dependency remediation"
+          git push origin HEAD:refs/heads/security/dependency-audit-2026-12-04

@@ -1,8 +1,5 @@
 name: Supply-chain dependency audit
 on:
-  push:
-    branches:
-      - security/dependency-audit-2026-11-29
   pull_request:
     paths:
       - package.json
@@ -12,7 +9,7 @@ on:
       - .github/workflows/supply-chain-audit.yml
   workflow_dispatch:
   schedule:
-    - cron: '17 4 * * 1'
+    - cron: '17 4 * * *'
 permissions:
   contents: read
 jobs:
@@ -20,15 +17,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
-      - name: Generate temporary lockfile without running package scripts
-        run: |
-          if [ ! -f package-lock.json ]; then
-            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          fi
       - name: Install dependencies reproducibly without package scripts
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Audit all direct and transitive dependencies
@@ -42,7 +36,8 @@ jobs:
           const lock = JSON.parse(fs.readFileSync('package-lock.json','utf8'));
           const report = JSON.parse(fs.readFileSync('npm-audit.json','utf8'));
           const packages = Object.entries(lock.packages || {}).filter(([key])=>key);
-          const counts = report.metadata?.vulnerabilities || {};
+          const counts = report.metadata?.vulnerabilities;
+          if (report.error || !counts || !['critical','high','moderate','low','info'].every(k => Number.isInteger(counts[k]))) throw new Error('npm audit did not return valid vulnerability counts');
           const root = ['Critical', 'High', 'Moderate', 'Low', 'Info'].map(s=>s+': '+(counts[s.toLowerCase()]||0)).join(', ');
           console.log('Total resolved packages:',packages.length);
           console.log('Vulnerability counts:',root);
@@ -87,7 +82,7 @@ jobs:
         run: npm run check
       - name: Block moderate, high, and critical dependency advisories
         run: npm audit --audit-level=moderate
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: supply-chain-audit-report
@@ -96,24 +91,4 @@ jobs:
             supply-chain-summary.md
             package-lock.json
           if-no-files-found: warn
-          retention-days: 7
-  commit-lockfile:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/security/dependency-audit-2026-11-29'
-    needs: audit
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: supply-chain-audit-report
-      - name: Commit reproducible lockfile on audit branch
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package-lock.json
-          if ! git diff --cached --quiet; then
-            git commit -m "build: lock audited npm dependency tree"
-            git push origin HEAD:security/dependency-audit-2026-11-29
-          fi
+          retention-days: 30
