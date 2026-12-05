@@ -1,0 +1,95 @@
+/* AERLON customer-facing design tokens. No admin pages load this sheet.
+   Keep existing layouts, featured photography and Champagne/Midnight editorial panels. */
+:root {
+  --aerlon-paper:#faf9f6;
+  --aerlon-surface:#fff;
+  --aerlon-soft:#f2eee8;
+  --aerlon-ink:#171717;
+  --aerlon-muted:#68645e;
+  --aerlon-line:#e4ded5;
+  --aerlon-gold:#c5a880;
+  --aerlon-gold-text:#805d35;
+  --aerlon-action:#1c1b19;
+  --aerlon-action-text:#fff;
+  --aerlon-body:Inter,"Segoe UI",Arial,Helvetica,sans-serif;
+  --aerlon-editorial:Georgia,"Times New Roman",serif;
+  --aerlon-radius:8px;
+}
+:root[data-aerlon-theme="dark"] {
+  color-scheme:dark;
+  --aerlon-paper:#151515;
+  --aerlon-surface:#1e1e1e;
+  --aerlon-soft:#28241f;
+  --aerlon-ink:#f4f0e9;
+  --aerlon-muted:#bdb4a8;
+  --aerlon-line:#494138;
+  --aerlon-gold:#c5a880;
+  --aerlon-gold-text:#e1bf94;
+  --aerlon-action:#c5a880;
+  --aerlon-action-text:#171717;
+}
+body[data-store-page] {font-family:var(--aerlon-body)}
+/* Home uses its existing theme toggle and dark-mode component styles. */
+body[data-store-page="shop"]:not(.dark) {
+  --ink:var(--aerlon-ink);--paper:var(--aerlon-paper);--surface:var(--aerlon-surface);
+  --cream:var(--aerlon-soft);--line:var(--aerlon-line);--muted:var(--aerlon-muted);
+  --accent:var(--aerlon-gold);--accent-dark:var(--aerlon-gold-text);
+}
+/* Account keeps its deliberately contrasting editorial image and champagne form. */
+body[data-store-page="account"] .auth-heading {font-family:var(--aerlon-editorial)}
+body[data-store-page="account"] .auth-input-wrap input {color-scheme:light}
+/* Secondary shopping pages follow the device-local storefront preference. */
+body[data-store-page]:not([data-store-page="shop"]):not([data-store-page="account"]) {
+  --paper:var(--aerlon-paper);--cream:var(--aerlon-paper);--ink:var(--aerlon-ink);
+  --muted:var(--aerlon-muted);--line:var(--aerlon-line);--gold:var(--aerlon-gold-text);
+  --accent:var(--aerlon-gold);--accent-dark:var(--aerlon-gold-text);
+  --white:var(--aerlon-surface);--serif:var(--aerlon-editorial);
+  background:var(--aerlon-paper);color:var(--aerlon-ink);min-height:100vh;
+}
+body[data-store-page="support"] h1 {font-family:var(--aerlon-editorial);font-weight:400;letter-spacing:-.035em}
+body[data-store-page="support"] :is(.lead,.note,.section p,.section li) {color:var(--aerlon-muted)}
+body[data-store-page="support"] #help-search::placeholder {color:var(--aerlon-muted)}
+body[data-store-page="support"] :is(#help-search,#help-topics,.panel,.notice,.policy-highlight) {background:var(--aerlon-surface);border-color:var(--aerlon-line);color:var(--aerlon-ink)}
+body[data-store-page="support"] :is(.eyebrow,#help-topics svg) {color:var(--aerlon-gold-text)}
+body[data-store-page="tracking"] :is(.tracking-card,.tracking-lookup input,.tracking-dot) {background:var(--aerlon-surface);border-color:var(--aerlon-line);color:var(--aerlon-ink)}
+body[data-store-page="tracking"] :is(.tracking-crumb,.tracking-footer,.tracking-intro p:last-child,.tracking-support p:last-child,.tracking-privacy,.tracking-note,.tracking-status aside span,.tracking-ref,.tracking-step-date,.tracking-data dt,.tracking-item small,.tracking-event small) {color:var(--aerlon-muted)}
+body[data-store-page="tracking"] :is(.tracking-kicker,.tracking-current-label,.tracking-message:not([data-error])) {color:var(--aerlon-gold-text)}
+body[data-store-page="tracking"] .tracking-status {background:var(--aerlon-soft);border-color:var(--aerlon-line)}
+body[data-store-page="tracking"] .tracking-button {font-family:var(--aerlon-body);background:var(--aerlon-action);border-color:var(--aerlon-action);color:var(--aerlon-action-text)!important}
+body[data-store-page="tracking"] .tracking-outline {background:transparent;color:var(--aerlon-ink)!important;border-color:var(--aerlon-line)}
+body[data-store-page="tracking"] .done .tracking-dot {background:#8b745c;border-color:#8b745c;color:#fff}
+body[data-store-page="tracking"] .current .tracking-dot {background:var(--aerlon-soft);border-color:var(--aerlon-gold);color:var(--aerlon-gold-text)}
+:root[data-aerlon-theme="dark"] .tracking-message[data-error] {color:#ffb5ad}
+body[data-store-page="wishlist"] .sheet {background:var(--aerlon-paper)}
+body[data-store-page="wishlist"] article {background:var(--aerlon-surface);border-color:var(--aerlon-line);border-radius:var(--aerlon-radius)}
+body[data-store-page="wishlist"] .variant {border-color:var(--aerlon-line)}
+body[data-store-page="wishlist"] .gold {color:#282018}
+body[data-store-page="wishlist"] .summary {color:#282018}
+body:is([data-store-page="studio"],[data-store-page="visual-search"],[data-store-page="try-on"]) :is(.panel,.results,.product,.preview,.choice,.upload) {background:var(--aerlon-surface);border-color:var(--aerlon-line);color:var(--aerlon-ink)}
+body[data-store-page="studio"] :is(.choice:hover,.choice[aria-pressed=true]) {background:var(--aerlon-soft);border-color:var(--aerlon-gold)}
+body[data-store-page="studio"] :is(.tools button,.productactions button,.tag) {background:var(--aerlon-surface);border-color:var(--aerlon-line);color:var(--aerlon-ink)}
+body[data-store-page="visual-search"] .upload:hover {background:var(--aerlon-soft);border-color:var(--aerlon-gold)}
+body[data-store-page="visual-search"] .upload:focus-within {outline:2px solid var(--aerlon-gold-text);outline-offset:3px}
+body[data-store-page="visual-search"] .match {background:var(--aerlon-surface);color:var(--aerlon-ink)}
+body:is([data-store-page="studio"],[data-store-page="visual-search"],[data-store-page="try-on"]) :is(.btn:not(.outline):not(.alt):not(.light),.productactions a,.product a) {background:var(--aerlon-action);border-color:var(--aerlon-action);color:var(--aerlon-action-text)}
+body:is([data-store-page="studio"],[data-store-page="visual-search"],[data-store-page="try-on"]) :is(.btn.outline,.btn.alt,.btn.light) {background:var(--aerlon-surface);border-color:var(--aerlon-line);color:var(--aerlon-ink)}
+body[data-store-page="studio"] :is(.choice small,.panel-note,.empty,.status),
+body[data-store-page="visual-search"] :is(.hero p,.small,.upload small,.status,.disclaimer,.resultshead p,.placeholder,.details p),
+body[data-store-page="try-on"] :is(p,.hint,.note,.privacy) {color:var(--aerlon-muted)}
+body[data-store-page="try-on"] :is(.stage,.privacy) {background:var(--aerlon-soft)}
+body:is([data-store-page="visual-search"],[data-store-page="try-on"]) :is(.eyebrow,.hero h1 em,.upload .camera) {color:var(--aerlon-gold-text)}
+body[data-store-page]:not([data-store-page="shop"]):not([data-store-page="account"]) :is(a,button,input,select):focus-visible {outline:2px solid var(--aerlon-gold-text);outline-offset:3px}
+/* Preserve dark header/footer and price-tag treatment in both modes. */
+body.dark .aerlon-price .sale-original-price,
+:root[data-aerlon-theme="dark"] body[data-store-page="wishlist"] .aerlon-price .sale-original-price {color:#bdb4a8!important}
+body.dark .aerlon-price .sale-discount,
+:root[data-aerlon-theme="dark"] body[data-store-page="wishlist"] .aerlon-price .sale-discount {color:#e1bf94!important}
+/* Checkout previously retained light-only component tokens in dark mode. */
+body.dark #checkout.checkout-modal {
+  --cx-ink:#f4f0e9;--cx-muted:#bdb4a8;--cx-border:#494138;
+  --cx-soft:#28241f;--cx-paper:#151515;--cx-card:#1e1e1e;--cx-accent:#c5a880;
+}
+/* Keep selected options and light-only labels legible in the dark shop. */
+body[data-store-page="shop"].dark {--accent-dark:#e1bf94}
+:root[data-aerlon-theme="dark"] body[data-store-page="wishlist"] .price del {color:var(--aerlon-muted)}
+:root[data-aerlon-theme="dark"] body[data-store-page="studio"] .choice .symbol {color:var(--aerlon-gold-text)}
