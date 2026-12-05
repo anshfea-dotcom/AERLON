@@ -2,6 +2,18 @@
   'use strict';
   const mount = document.currentScript;
   const home = mount.hasAttribute('data-storefront');
+  // The shop owns its existing theme selector; auxiliary pages read the same preference.
+  // Account pages retain their approved Champagne/Midnight design.
+  if (!home && document.body.dataset.storePage !== 'account') {
+    const syncTheme = () => {
+      let theme = 'light';
+      try { theme = JSON.parse(localStorage.getItem('aerlon_theme_v1') || '"light"'); } catch { /* Default to light if unavailable. */ }
+      document.documentElement.dataset.aerlonTheme = theme === 'dark' ? 'dark' : 'light';
+    };
+    syncTheme();
+    window.addEventListener('pageshow', syncTheme);
+    window.addEventListener('storage', syncTheme);
+  }
   const template = document.createElement('template');
   template.innerHTML = `<header class="nav" id="storeHeader"><div class="navin">
 <a class="brand site-wordmark" href="/#home" aria-label="AERLON home">AERLON<span>.</span></a>
