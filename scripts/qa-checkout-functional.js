@@ -135,8 +135,8 @@ async function checkoutTest(){
 async function addressesTest(){
   const {app,routes}=recorder(),records=new Map();
   const pool={async query(sql,args=[]){
-    if(sql.startsWith("SELECT id,data FROM customer_addresses")){
-      const rows=[...records.values()].filter(x=>x.user===args[0]).map(x=>({id:x.id,data:x.data}));
+    if(sql.startsWith("SELECT id,data,is_default FROM customer_addresses")){
+      const rows=[...records.values()].filter(x=>x.user===args[0]).map(x=>({id:x.id,data:x.data,is_default:false}));
       return{rows,rowCount:rows.length};
     }
     if(sql.startsWith("SELECT COUNT(*)::integer AS n FROM customer_addresses")){

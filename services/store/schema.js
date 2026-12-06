@@ -274,6 +274,8 @@ module.exports = async function initDatabase(pool) {
     );
 
     ALTER TABLE customers ADD COLUMN IF NOT EXISTS password_enabled BOOLEAN NOT NULL DEFAULT TRUE;
+    ALTER TABLE customers ADD COLUMN IF NOT EXISTS profile_preferences JSONB NOT NULL DEFAULT '{}'::jsonb;
+    ALTER TABLE customer_addresses ADD COLUMN IF NOT EXISTS is_default BOOLEAN NOT NULL DEFAULT FALSE;
 
     CREATE INDEX IF NOT EXISTS product_reviews_product_idx
       ON product_reviews (product_id, created_at DESC);

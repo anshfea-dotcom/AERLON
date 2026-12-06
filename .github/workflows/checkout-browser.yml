@@ -22,3 +22,5 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Run real mobile and desktop checkout flows against mock API
         run: node scripts/qa-checkout-browser.js
+      - name: Run account centre mobile and desktop browser QA
+        run: node scripts/qa-customer-account-browser.js
