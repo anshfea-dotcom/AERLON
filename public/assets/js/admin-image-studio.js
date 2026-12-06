@@ -94,7 +94,7 @@
         for(const [i,item] of items.entries()){
           status.textContent='Uploading '+(i+1)+' of '+items.length+'…';
           const data=await root.api('/api/admin/product-media',{method:'POST',headers:{'Content-Type':'image/webp'},body:await encode(item,'image/webp')});
-          if(!/^\/product-media\/[a-f0-9]{64}\.webp$/.test(data.path))throw Error('Unexpected image response.');
+          if(!/^\/product-media\/(?:[a-f0-9]{64}|[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})\.webp$/.test(data.path))throw Error('Unexpected image response.');
           result.push(new URL(data.path,location.origin).href);
         }
         urls.value=result.join('\n');urls.hidden=false;

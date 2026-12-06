@@ -88,6 +88,11 @@ module.exports = async function initDatabase(pool) {
       image BYTEA NOT NULL CHECK (octet_length(image) <= 1048576),
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+    CREATE TABLE IF NOT EXISTS editorial_media (
+      slot TEXT PRIMARY KEY CHECK (slot IN ('slide-1','slide-2','slide-3','men','women','jackets','sneakers')),
+      id UUID UNIQUE NOT NULL,
+      image BYTEA NOT NULL CHECK (octet_length(image) BETWEEN 1 AND 1048576)
+    );
     CREATE TABLE IF NOT EXISTS products (
       id TEXT PRIMARY KEY,
       data JSONB NOT NULL,
