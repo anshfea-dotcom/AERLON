@@ -183,6 +183,7 @@ app.use(
 );
 
 require('./services/store/account-pages')(app);
+app.get('/account', (_req, res) => res.set('Cache-Control', 'no-store').sendFile(path.join(ROOT, 'views', 'customer-account.html')));
 
 // Keep published asset URLs usable by cached HTML and existing product records.
 app.use("/editorial", express.static(path.join(ROOT, "public/assets/images/editorial")));
@@ -242,6 +243,7 @@ app.get("/api/config", (_req, res) => {
 const media = require('./services/media/routes')(app, pool, requireAdmin, requireOwner, audit);
 registerCustomers(app, context);
 registerCustomerAddresses(app, context);
+require("./services/store/customer-account")(app, context);
 registerStorefront(app, context);
 registerStaff(app, context);
 registerOrderManagement(app, context);

@@ -28,10 +28,10 @@ module.exports=function registerCustomerAddresses(app,{pool,cleanText}){
   app.get("/api/customer/addresses",requireCustomer,async(req,res,next)=>{
     try{
       const rows=await pool.query(
-        "SELECT id,data FROM customer_addresses WHERE customer_id=$1 ORDER BY updated_at DESC LIMIT 10",
+        "SELECT id,data,is_default FROM customer_addresses WHERE customer_id=$1 ORDER BY is_default DESC,updated_at DESC LIMIT 10",
         [req.session.customer.id]
       );
-      res.json({addresses:rows.rows.map(r=>({id:r.id,...r.data}))});
+      res.json({addresses:rows.rows.map(r=>({id:r.id,...r.data,isDefault:r.is_default}))});
     }catch(e){if(e.status)return sendSafeError(req,res,e);next(e);}
   });
   app.post("/api/customer/addresses",requireCustomer,async(req,res,next)=>{
@@ -58,6 +58,22 @@ module.exports=function registerCustomerAddresses(app,{pool,cleanText}){
       }
       res.status(id?200:201).json({ok:true,address:{id:saved.rows[0].id,...saved.rows[0].data}});
     }catch(e){if(e.status)return sendSafeError(req,res,e);next(e);}
+  });
+  app.patch("/api/customer/addresses/:id/default",requireCustomer,async(req,res,next)=>{
+    if(!/^[0-9a-f-]{36}$/i.test(req.params.id))return res.status(400).json({error:"Invalid saved address."});
+    let client;
+    try{
+      client=await pool.connect();
+      await client.query("BEGIN");
+      const user=req.session.customer.id;
+      await client.query("SELECT id FROM customers WHERE id=$1 FOR UPDATE",[user]);
+      const found=await client.query("SELECT id FROM customer_addresses WHERE id=$1 AND customer_id=$2",[req.params.id,user]);
+      if(!found.rowCount){await client.query("ROLLBACK");return res.status(404).json({error:"Saved address not found."});}
+      await client.query("UPDATE customer_addresses SET is_default=(id=$1) WHERE customer_id=$2",[req.params.id,user]);
+      await client.query("COMMIT");
+      res.json({ok:true});
+    }catch(error){if(client)await client.query("ROLLBACK").catch(()=>{});next(error);}
+    finally{client?.release();}
   });
   app.delete("/api/customer/addresses/:id",requireCustomer,async(req,res,next)=>{
     try{
