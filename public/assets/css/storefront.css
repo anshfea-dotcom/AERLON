@@ -1568,6 +1568,3 @@ body.dark .mc-footer{background:#080808;border-top-color:#29231b}
 @media(max-width:700px){
   #productModal .productbox .modalhead h2 {font-size:clamp(17px,4.7vw,20px);}
 }
-
-/* Compact signed-in account menu (scoped to account dialog). */
-#accountModal .ac-quick{display:grid;gap:0;margin:12px 0;border:1px solid var(--line);border-radius:4px}#accountModal .ac-quick a{display:flex;justify-content:space-between;align-items:center;text-decoration:none;padding:12px 14px;font-size:13px;border-bottom:1px solid var(--line)}#accountModal .ac-quick a:last-child{border:0}#accountModal .ac-quick a:hover{background:var(--cream)}#accountModal .ac-quick span{color:var(--muted)}
