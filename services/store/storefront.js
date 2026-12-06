@@ -1,7 +1,7 @@
 const crypto = require("node:crypto");
 
-module.exports = function registerStorefront(app, { cleanText, pool, requireAdmin, requireOwner, audit }) {
-  require("./newsletter")(app,{pool,requireAdmin,requireOwner});
+module.exports = function registerStorefront(app, { cleanText, pool, requireAdmin, requireOwner, audit, newsletterTracker }) {
+  require("./newsletter")(app,{pool,requireAdmin,requireOwner,newsletterTracker});
   const DEFAULT_FOOTER_SETTINGS = {
     enabled: true,
     brandText: "AERLON",
