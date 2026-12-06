@@ -31,6 +31,13 @@ for(const width of [360,1280]){
  await page.goto(base+"/account");await page.locator("#ac-content").waitFor({state:"visible"});
  assert.ok(await page.getByRole("heading",{name:"QA Buyer"}).isVisible());
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+ assert.equal(await page.locator(".ac-card > svg.ac-card-icon").count(),9);
+ assert.equal(await page.locator(".ac-card > svg.ac-card-arrow").count(),9);
+ const glyphs=await page.locator(".ac-card > svg.ac-card-icon path").evaluateAll(els=>els.map(el=>el.getAttribute("d")));
+ assert.equal(new Set(glyphs).size,9,"All nine account icons must have distinct vector paths");
+ assert.equal(await page.locator(".ac-card > svg.ac-card-icon[aria-hidden=true]").count(),9);
+ assert.equal(await page.locator("#ac-logout").evaluate(el=>getComputedStyle(el).color),"rgb(168, 50, 48)");
+ assert.ok((await page.locator("#ac-logout").boundingBox()).width<150,"Sign out must remain compact");
  await page.locator(".ac-identity button").click();await page.locator("#ac-profile-form input[name=name]").fill("Updated Buyer");await page.locator("#ac-profile-form select[name=size]").selectOption("XL");await page.locator("#ac-profile-form button[type=submit]").click();await page.getByText("Changes saved.",{exact:true}).waitFor();
  assert.equal(user.name,"Updated Buyer");assert.equal(user.size,"XL");assert.equal(await page.locator("#ac-profile-form input[name=email]").getAttribute("readonly"),"");
  await page.reload();await page.locator("#ac-content").waitFor({state:"visible"});assert.equal(await page.locator("#ac-profile-form input[name=name]").inputValue(),"Updated Buyer");
@@ -42,7 +49,7 @@ for(const width of [360,1280]){
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
  await page.goto(base+"/");await page.waitForTimeout(1000);await page.locator("#menuBtn").click();await page.locator("#profileMenuBtn").click();await page.waitForURL(base+"/account");await page.locator("#ac-content").waitFor({state:"visible"});
  assert.equal(await page.locator("#accountModal").count(),0);assert.ok(await page.locator("#ac-grid").isVisible());assert.ok(await page.locator("#ac-logout").isVisible());
- assert.equal(await page.locator("#ac-logout").evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(185, 54, 50)");
+ assert.equal(await page.locator("#ac-logout").evaluate(el=>getComputedStyle(el).color),"rgb(255, 181, 173)");assert.ok((await page.locator("#ac-logout").boundingBox()).width<150);
  await page.locator("#ac-logout").click();await page.waitForURL(base+"/");await page.locator("#menuBtn").click();await page.locator("#profileMenuBtn").click();await page.waitForURL(base+"/account");await page.locator("#ac-guest").waitFor({state:"visible"});assert.equal(await page.locator("#ac-content").isVisible(),false);
  assert.deepEqual(errors,[]);console.log("PASS customer account browser: "+width+"px, profile persistence, address CRUD/default, invoice link, preferences, dark theme, signed-in menu and logout");await page.close();
 }
