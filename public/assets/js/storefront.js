@@ -488,7 +488,7 @@ try {
   }
 } catch { /* Storage may be disabled in private browsing. */ }
 const STORE={wish:'aerlon_wishlist_v1',recent:'aerlon_recent_v1',theme:'aerlon_theme_v1',orders:'aerlon_recent_orders_v1'};
-let selectedProduct=null,selectedColorProduct=null,authMode='login';
+let selectedProduct=null,selectedColorProduct=null;
 const safeRead=(key,fallback=[])=>{try{const raw=localStorage.getItem(key);if(raw===null)return fallback;const value=JSON.parse(raw);if(Array.isArray(fallback))return Array.isArray(value)?value:fallback;if(fallback===null)return value&&typeof value==='object'?value:fallback;return typeof value===typeof fallback?value:fallback}catch{return fallback}};
 const safeWrite=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value));return true}catch(error){console.warn('AERLON could not save local preference.');return false}};
 const safeRemove=key=>{try{localStorage.removeItem(key)}catch(error){console.warn('AERLON could not clear local preference.')}};
@@ -789,10 +789,9 @@ byId('settingsModal')?.addEventListener('click',event=>{
     closeModal('settingsModal');
     byId('menuBtn').setAttribute('aria-expanded','false');
   }
-});byId('profileMenuBtn').onclick=()=>{closeModal('settingsModal');byId('menuBtn').setAttribute('aria-expanded','false');if(currentCustomer){openModal('accountModal');updateAuthUI()}else{location.assign('/login.html')}};byId('trackMenuBtn').onclick=()=>{closeModal('settingsModal');byId('menuBtn').setAttribute('aria-expanded','false');location.assign('/track-order.html')};
+});byId('trackMenuBtn').onclick=()=>{closeModal('settingsModal');byId('menuBtn').setAttribute('aria-expanded','false');location.assign('/track-order.html')};
 
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{closeModal(b.dataset.close);if(b.dataset.close==='settingsModal')byId('menuBtn').setAttribute('aria-expanded','false')});
-document.querySelectorAll('[data-auth]').forEach(b=>b.onclick=()=>{authMode=b.dataset.auth;document.querySelectorAll('[data-auth]').forEach(x=>x.classList.toggle('active',x===b));const signup=authMode==='signup',forgot=authMode==='forgot';byId('accountTitle').textContent=forgot?'Reset your password':signup?'Create your account':'Welcome back';byId('authName').hidden=!signup;byId('authNameLabel').hidden=!signup;byId('authName').required=signup;byId('authPhone').hidden=!signup;byId('authPhoneLabel').hidden=!signup;byId('authPhone').required=signup;byId('authPassword').hidden=forgot;byId('authPasswordLabel').hidden=forgot;byId('authPassword').required=!forgot;byId('authPassword').autocomplete=signup?'new-password':'current-password';byId('authSubmit').textContent=forgot?'SEND RESET LINK':signup?'CREATE ACCOUNT':'LOGIN';byId('authNote').textContent='This form needs matching server-side authentication routes; no password is stored in this browser.'});
 let currentCustomer=null;
 let customerExpiryTimer;
 let lastCustomerActivity = 0;
@@ -802,7 +801,6 @@ function clearCustomerIdentity() {
   currentCustomer = null;
   safeRemove('aerlon_session_v1');
   byId('recentOrdersList').textContent = '';
-  updateAuthUI();
 }
 
 async function checkCustomerExpiry() {
@@ -852,24 +850,10 @@ async function syncWishlistWithAccount(){
     renderWish();renderProducts();
   }catch(error){console.warn('Could not load account wishlist.')}
 }
-function updateAuthUI(){const session=currentCustomer;byId('accountState').textContent=session?'Signed in as '+(session.email||session.phone||session.name||'customer')+'.':'Login or create an account to access your profile and order history.';byId('logoutBtn').hidden=!currentCustomer;byId('authForm').hidden=!!currentCustomer;byId('accountQuickLinks').hidden=!session;byId('accountModal').querySelector('.tabs').hidden=!!session||authMode==='reset';byId('accountTitle').textContent=session?'My AERLON account':authMode==='reset'?'Create a new password':'Your AERLON account'}
-async function refreshCustomerSession(){try{const r=await api('/api/auth/me');currentCustomer=r.authenticated?r.user:null;if(currentCustomer){safeWrite('aerlon_session_v1',currentCustomer);await syncWishlistWithAccount()}else safeRemove('aerlon_session_v1')}catch(e){currentCustomer=null}updateAuthUI()}
+async function refreshCustomerSession(){try{const r=await api('/api/auth/me');currentCustomer=r.authenticated?r.user:null;if(currentCustomer){safeWrite('aerlon_session_v1',currentCustomer);await syncWishlistWithAccount()}else safeRemove('aerlon_session_v1')}catch(e){currentCustomer=null}}
+// Older emailed reset links now use the dedicated secure reset page, not a modal.
 const resetTokenFromUrl=new URLSearchParams(location.search).get('token')||'';
-if(resetTokenFromUrl){
-  authMode='reset';
-  document.querySelector('.tabs').hidden=true;
-  byId('accountTitle').textContent='Create a new password';
-  byId('authEmail').hidden=true;byId('authEmail').required=false;
-  byId('authName').hidden=true;byId('authNameLabel').hidden=true;byId('authName').required=false;
-  byId('authPhone').hidden=true;byId('authPhoneLabel').hidden=true;byId('authPhone').required=false;
-  byId('authPassword').hidden=false;byId('authPassword').required=true;byId('authPassword').value='';byId('authPassword').autocomplete='new-password';
-  byId('authPasswordLabel').hidden=false;byId('authPassword').placeholder='New password (at least 8 characters)';
-  byId('authSubmit').textContent='UPDATE PASSWORD';
-  byId('authNote').textContent='Choose a new password with at least 8 characters. This reset link expires after 30 minutes.';
-  openModal('accountModal');
-}
-byId('authForm').addEventListener('submit',async e=>{e.preventDefault();const btn=byId('authSubmit');btn.disabled=true;try{const payload={name:byId('authName').value.trim(),email:byId('authEmail').value.trim(),phone:byId('authPhone').value.trim(),password:byId('authPassword').value};let endpoint;if(authMode==='reset'){payload.token=resetTokenFromUrl;endpoint='/api/auth/reset-password'}else endpoint=authMode==='signup'?'/api/auth/signup':authMode==='forgot'?'/api/auth/forgot-password':'/api/auth/login';const result=await api(endpoint,payload);if(authMode==='forgot'){toast(result.message||'If the account exists, reset instructions will be sent.');return}if(authMode==='reset'){history.replaceState({},document.title,location.pathname+location.hash);byId('authPassword').value='';closeModal('accountModal');document.querySelector('.tabs').hidden=false;byId('authEmail').hidden=false;byId('authEmail').required=true;byId('authPassword').placeholder='Password';authMode='login';toast(result.message||'Password updated. You can now sign in.');return}if(result.user){currentCustomer=result.user;safeWrite('aerlon_session_v1',result.user);await syncWishlistWithAccount();byId('authPassword').value='';updateAuthUI();closeModal('accountModal');showLoginSuccess(authMode==='signup')}else{throw new Error('Unexpected authentication response.')}}catch(err){byId('authNote').textContent='Could not complete this request: '+err.message;}finally{btn.disabled=false}});
-byId('logoutBtn').onclick=async()=>{try{await api('/api/auth/logout',{});}catch(e){toast('Could not contact server; please try again.');return}currentCustomer=null;safeRemove('aerlon_session_v1');updateAuthUI();toast('You have been logged out.')};
+if(resetTokenFromUrl)location.replace('/reset-password.html?token='+encodeURIComponent(resetTokenFromUrl));
 byId('reviewForm').addEventListener('submit',async e=>{
   e.preventDefault();if(!selectedProduct)return;
   if(!byId('reviewRating').value){toast('Please select a star rating before submitting.');return}
@@ -890,7 +874,7 @@ byId('reviewForm').addEventListener('submit',async e=>{
   }finally{if(submit){submit.disabled=false;submit.textContent='SUBMIT REVIEW'}}
 });
 byId('themeSelect').value=safeRead(STORE.theme,'light');function applyTheme(v){document.body.classList.toggle('dark',v==='dark');safeWrite(STORE.theme,v);byId('themeSelect').value=v;byId('themeLabel').textContent=v==='dark'?'Dark mode':'Light mode';byId('themeSymbol').textContent=v==='dark'?'☾':'☼';document.querySelector('meta[name=theme-color]')?.setAttribute('content',v==='dark'?'#151515':'#ffffff')}applyTheme(byId('themeSelect').value);byId('themeSelect').onchange=e=>applyTheme(e.target.value);
-byId('recentOrdersBtn').onclick=async()=>{closeModal('settingsModal');byId('menuBtn').setAttribute('aria-expanded','false');openModal('recentOrdersModal');const root=byId('recentOrdersList');root.textContent='Loading your orders…';try{const me=await api('/api/auth/me');if(!me.authenticated){root.textContent='Please sign in to view orders placed using your customer account.';location.assign('/login.html');return}currentCustomer=me.user;safeWrite('aerlon_session_v1',me.user);updateAuthUI();const result=await api('/api/orders/my');const orders=Array.isArray(result.orders)?result.orders:[];root.replaceChildren();if(!orders.length){root.textContent='No recent orders found for this account yet.';return}orders.slice(0,10).forEach(o=>{const d=document.createElement('div');d.className='reviewitem';const id=document.createElement('strong');id.textContent=(o.id||o.orderId||'Order');const meta=document.createElement('p');meta.textContent=(o.orderStatus||o.status||'received').replaceAll('_',' ')+' · '+(o.paymentStatus||'pending')+' · '+money(Number(o.total||o.amount)||0);const date=document.createElement('p');date.className='muted';date.textContent=o.createdAt?'Placed '+new Date(o.createdAt).toLocaleDateString('en-IN'):'';d.append(id,meta,date);if(o.paymentMethod==="COD"&&o.paymentStatus==="pending"&&!o.shipmentDispatched&&["received","confirmed","processing"].includes(o.orderStatus)){const cancel=document.createElement("button");cancel.className="add";cancel.type="button";cancel.textContent="Cancel order";cancel.onclick=async()=>{const reason=prompt("Cancellation reason");if(!reason?.trim()||!confirm("Cancel order "+o.id+"?"))return;cancel.disabled=true;try{await api("/api/orders/"+encodeURIComponent(o.id)+"/cancel",{reason:reason.trim()});meta.textContent="cancelled · "+o.paymentStatus;cancel.remove();toast("Order cancelled.");}catch(e){toast(e.message);cancel.disabled=false;}};d.append(cancel);}root.append(d)})}catch(err){root.textContent='Could not load orders: '+err.message+'. Please sign in again if your session has expired.'}}
+byId('recentOrdersBtn').onclick=async()=>{closeModal('settingsModal');byId('menuBtn').setAttribute('aria-expanded','false');openModal('recentOrdersModal');const root=byId('recentOrdersList');root.textContent='Loading your orders…';try{const me=await api('/api/auth/me');if(!me.authenticated){root.textContent='Please sign in to view orders placed using your customer account.';location.assign('/login.html');return}currentCustomer=me.user;safeWrite('aerlon_session_v1',me.user);const result=await api('/api/orders/my');const orders=Array.isArray(result.orders)?result.orders:[];root.replaceChildren();if(!orders.length){root.textContent='No recent orders found for this account yet.';return}orders.slice(0,10).forEach(o=>{const d=document.createElement('div');d.className='reviewitem';const id=document.createElement('strong');id.textContent=(o.id||o.orderId||'Order');const meta=document.createElement('p');meta.textContent=(o.orderStatus||o.status||'received').replaceAll('_',' ')+' · '+(o.paymentStatus||'pending')+' · '+money(Number(o.total||o.amount)||0);const date=document.createElement('p');date.className='muted';date.textContent=o.createdAt?'Placed '+new Date(o.createdAt).toLocaleDateString('en-IN'):'';d.append(id,meta,date);if(o.paymentMethod==="COD"&&o.paymentStatus==="pending"&&!o.shipmentDispatched&&["received","confirmed","processing"].includes(o.orderStatus)){const cancel=document.createElement("button");cancel.className="add";cancel.type="button";cancel.textContent="Cancel order";cancel.onclick=async()=>{const reason=prompt("Cancellation reason");if(!reason?.trim()||!confirm("Cancel order "+o.id+"?"))return;cancel.disabled=true;try{await api("/api/orders/"+encodeURIComponent(o.id)+"/cancel",{reason:reason.trim()});meta.textContent="cancelled · "+o.paymentStatus;cancel.remove();toast("Order cancelled.");}catch(e){toast(e.message);cancel.disabled=false;}};d.append(cancel);}root.append(d)})}catch(err){root.textContent='Could not load orders: '+err.message+'. Please sign in again if your session has expired.'}}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&byId('settingsModal').classList.contains('show')){closeModal('settingsModal');byId('menuBtn').setAttribute('aria-expanded','false')}});
 // Product cards intentionally show no View Product or Wishlist buttons; click the card to open details.
 // Wrap the existing add-to-bag behaviour so cart contents survive refreshes.

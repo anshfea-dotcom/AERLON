@@ -8,7 +8,7 @@ const css=fs.readFileSync("public/assets/css/checkout-onepage.css","utf8");
 const client=fs.readFileSync("public/assets/js/checkout.js","utf8");
 const store=fs.readFileSync("public/assets/js/storefront.js","utf8");
 const start=html.indexOf('<div class="modal checkout-modal"');
-const end=html.indexOf('<div class="modal" id="accountModal"',start);
+const end=html.indexOf('<div class="modal" id="productModal"',start);
 assert.ok(start>=0&&end>start,"Checkout modal must remain intact");
 const checkout=html.slice(start,end);
 const check=(title,fn)=>{fn();console.log("PASS checkout:",title);};
