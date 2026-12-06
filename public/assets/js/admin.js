@@ -272,6 +272,15 @@ $('#footerSettingsForm')?.addEventListener('submit',async event=>{
 });
 
 
+$('#newsletterCampaign')?.addEventListener('submit',async event=>{
+  event.preventDefault();if(!currentUser?.isOwner)return;
+  const form=event.currentTarget,button=form.querySelector('button[type=submit]'),status=$('#newsletterCampaignStatus');
+  if(!confirm('Send this email to the next batch of opted-in subscribers?'))return;
+  button.disabled=true;status.textContent='Sending…';
+  try{const result=await api('/api/admin/newsletter/send',{method:'POST',body:JSON.stringify({subject:form.elements.subject.value,message:form.elements.message.value,confirmed:form.elements.confirmed.checked})});
+    status.textContent=result.sent+' sent; '+result.failed+' failed or uncertain; '+result.remaining+' remaining. '+(result.remaining?'Send next batch to continue.':'No remaining recipients for this message.');
+  }catch(error){status.textContent=error.message;}finally{button.disabled=false;form.elements.confirmed.checked=false;}
+});
 let footerSubscribersCache=[];
 async function loadFooterSubscribers(){
   if(!currentUser?.isOwner)return;

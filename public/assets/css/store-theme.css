@@ -93,3 +93,33 @@ body.dark #checkout.checkout-modal {
 body[data-store-page="shop"].dark {--accent-dark:#e1bf94}
 :root[data-aerlon-theme="dark"] body[data-store-page="wishlist"] .price del {color:var(--aerlon-muted)}
 :root[data-aerlon-theme="dark"] body[data-store-page="studio"] .choice .symbol {color:var(--aerlon-gold-text)}
+
+/* RACK cards intentionally keep the neutral photo backdrop; surrounding UI
+   follows the theme so names, section headings and discounts stay readable. */
+body[data-store-page="shop"].dark #products .rack-heading h3,
+body[data-store-page="shop"].dark #products .rack-item h3 {color:#f4f0e9}
+body[data-store-page="shop"].dark #products .rack-count {color:#bdb4a8}
+body[data-store-page="shop"].dark #products .rack-number {color:#e1bf94}
+body[data-store-page="shop"].dark #products .rack-item .card,
+body[data-store-page="shop"].dark #products .rack-item .rack-caption {background:#262320;border-color:#494138;color:#f4f0e9}
+body[data-store-page="shop"].dark #shop .rack-chip {background:#25221e;border-color:#494138;color:#e1bf94}
+body[data-store-page="shop"].dark #shop .rack-chip[aria-pressed="true"] {background:#c5a880;border-color:#c5a880;color:#171717}
+body[data-store-page="shop"].dark #products .rack-item .sale-original-price {color:#c8c0b6!important}
+body[data-store-page="shop"].dark #products .rack-item .sale-discount {color:#e1bf94!important}
+body[data-store-page="shop"].dark .verified-purchase {color:#e1bf94;border-color:#8b745c}
+body[data-store-page="shop"].dark .preview-note {color:#e1bf94}
+body[data-store-page="shop"] #shop :is(.heading,.tools,.rack-category-chips) {width:100%;max-width:1280px;margin-inline:auto}
+body[data-store-page="shop"] #products .rack-heading {flex-wrap:wrap;align-items:baseline}
+body[data-store-page="shop"] #products .rack-count {flex-shrink:0}
+body[data-store-page="shop"] #products .rack-caption {overflow-wrap:anywhere}
+:root[data-aerlon-theme="dark"] body[data-store-page="studio"] .progress {background:var(--aerlon-line)}
+body[data-store-page="studio"] .choicegrid {grid-template-columns:repeat(2,minmax(0,1fr))}
+body[data-store-page="studio"] .choice {min-width:0;overflow-wrap:anywhere}
+body[data-store-page="studio"] .choice b {color:var(--aerlon-ink)}
+@media(max-width:359px){
+  body[data-store-page="shop"] #products .rack-feature .pinfo {padding:10px;gap:7px}
+  body[data-store-page="shop"] #products .rack-feature .rack-eyebrow {font-size:10px}
+  body[data-store-page="shop"] #products .rack-feature .aerlon-price-tag {font-size:14px;padding:7px 9px 7px 18px}
+  body[data-store-page="shop"] #products .rack-feature .aerlon-price-tag::before {left:9px}
+  body[data-store-page="studio"] .choice {padding:12px 9px}
+}

@@ -1,5 +1,5 @@
 const $=s=>document.querySelector(s);
-let products=[],cart=[];
+let products=[],cart=[],weeklyBestsellers=[];
 let lowStockThreshold=3;
 function variantQuantity(p,color,size){const rows=p?.inventoryVariants||[];if(rows.length){const v=rows.find(v=>String(v.color).toLowerCase()===String(color).toLowerCase()&&String(v.size).toLowerCase()===String(size).toLowerCase());return Math.max(0,Number(v?.quantity)||0)}return p?.stock!==null&&p?.stock!==undefined&&p.stock!==''&&Number.isFinite(Number(p.stock))?Math.max(0,Number(p.stock)):null;}
 function ownSoldOut(p){const rows=p?.inventoryVariants||[];return rows.length?rows.every(v=>Number(v.quantity)<=0):p?.stock!==null&&p?.stock!==undefined&&p.stock!==''&&Number.isFinite(Number(p.stock))&&Number(p.stock)<=0;}
@@ -213,7 +213,7 @@ function rackProductCard(p,index,feature=false){
   const label=productOfferLabel(p);
   if(label){const offer=document.createElement("span");offer.className="product-offer-badge";offer.textContent=label;offer.setAttribute("aria-label","Offer: "+label);pic.append(offer)}
   const info=document.createElement("div");info.className="pinfo rack-caption";
-  if(feature){const eyebrow=document.createElement("span");eyebrow.className="bento-eyebrow rack-eyebrow";eyebrow.textContent="PICK OF THE WEEK";info.append(eyebrow)}
+  if(feature){const eyebrow=document.createElement("span");eyebrow.className="bento-eyebrow rack-eyebrow";eyebrow.textContent=weeklyBestsellers.includes(String(p.id))?"PICK OF THE WEEK":"CURATED PICK";info.append(eyebrow)}
   const name=document.createElement("h3");name.textContent=p.name||"Product";
   const price=makePriceElement(p,"price product-card-price "+(feature?"aerlon-price--lg":"aerlon-price--sm"));
   info.append(name,price);card.append(pic,info);return card;
@@ -289,9 +289,8 @@ function renderProducts(){
   const allCategories=cat.toLowerCase()==="all categories";
   let position=0;
   if(!resultsMode&&allCategories){
-    const featured=list[0],card=rackProductCard(featured,position++,true);
-    root.append(card);
-    list=list.slice(1);
+    const featured=weeklyBestsellers.map(id=>list.find(p=>String(p.id)===id&&!soldOut(p))).find(Boolean)||list.find(p=>!soldOut(p));
+    if(featured){root.append(rackProductCard(featured,position++,true));list=list.filter(p=>p!==featured);}
   }
   if(!list.length)return;
   if(resultsMode){root.append(rackSection("Results",list,1,position));return;}
@@ -1085,6 +1084,7 @@ setCollectionFromHash();
  setInterval(refreshInventoryAvailability,45000);
 
 init();
+api("/api/storefront/weekly-pick",undefined,12000).then(data=>{weeklyBestsellers=Array.isArray(data.productIds)?data.productIds.map(String):[];if(products.length)renderProducts();}).catch(()=>{});
 ;
 document.getElementById('aerlonHeaderSearch').addEventListener('submit', event => {
   event.preventDefault();

@@ -311,6 +311,14 @@ module.exports = async function initDatabase(pool) {
     CREATE INDEX IF NOT EXISTS newsletter_subscribers_status_idx
       ON newsletter_subscribers (status, created_at DESC);
 
+    CREATE TABLE IF NOT EXISTS newsletter_deliveries (
+      campaign TEXT NOT NULL,
+      email TEXT NOT NULL REFERENCES newsletter_subscribers(email) ON DELETE CASCADE,
+      status TEXT NOT NULL CHECK (status IN ('sending','sent','failed')),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (campaign,email)
+    );
+
     CREATE TABLE IF NOT EXISTS password_reset_tokens (
       token_hash TEXT PRIMARY KEY,
       customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,

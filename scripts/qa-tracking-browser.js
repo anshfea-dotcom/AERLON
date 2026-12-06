@@ -86,5 +86,6 @@ const server = http.createServer(app);
    await page.close();console.log('PASS tracking viewport '+width);
   }
   await require('./qa-store-theme-browser')(browser);
+  require('node:child_process').execFileSync(process.execPath,['scripts/qa-storefront-polish.js'],{stdio:'inherit'});
  }finally{await browser.close();server.close();}
 })().catch(error=>{console.error(error);server.close();process.exitCode=1;});
