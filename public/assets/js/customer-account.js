@@ -3,7 +3,35 @@
   const $=id=>document.getElementById(id), q=(s,root=document)=>root.querySelector(s);
   const profileForm=$("ac-profile-form"), addressForm=$("ac-address-form");
   let user=null, avatar="", addressId=null, generation=0, photoRevision=0, photoTask=Promise.resolve();
-  const sections=[["profile","Personal profile","Manage your details","♙"],["orders","My orders","Tracking and invoices","▤"],["addresses","Address book","Saved delivery addresses","⌖"],["wishlist","Wishlist","Your favourite styles","♡"],["returns","Returns & refunds","Policy and assistance","↻"],["security","Login & security","Secure account access","◇"],["notifications","Notifications","Email preferences","♧"],["appearance","Appearance","Light or dark theme","◐"],["privacy","Privacy & support","Customer care","?"]];
+  const sections=[
+    ["profile","Personal profile","Manage your details"],
+    ["orders","My orders","Tracking and invoices"],
+    ["addresses","Address book","Saved delivery addresses"],
+    ["wishlist","Wishlist","Your favourite styles"],
+    ["returns","Returns & refunds","Policy and assistance"],
+    ["security","Login & security","Secure account access"],
+    ["notifications","Notifications","Email preferences"],
+    ["appearance","Appearance","Light or dark theme"],
+    ["privacy","Privacy & support","Customer care"]
+  ];
+  // Local, decorative line icons. Paths are static and never derived from user data.
+  const iconPaths={
+    profile:"M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
+    orders:"M12 22 3 17V7l9-5 9 5v10l-9 5ZM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5",
+    addresses:"M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
+    wishlist:"M20.8 5.7a5.4 5.4 0 0 0-7.6 0L12 6.9l-1.2-1.2a5.4 5.4 0 0 0-7.6 7.6L12 22l8.8-8.7a5.4 5.4 0 0 0 0-7.6Z",
+    returns:"M20 10a8 8 0 0 0-14-5L3 8 M3 3v5h5 M4 14a8 8 0 0 0 14 5l3-3 M21 21v-5h-5",
+    security:"M12 22s8-3.5 8-10V5l-8-3-8 3v7c0 6.5 8 10 8 10ZM9 12l2 2 4-4",
+    notifications:"M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21a2 2 0 0 0 4 0",
+    appearance:"M12.8 3.2a8.5 8.5 0 1 0 8 10.2 7.1 7.1 0 0 1-8-10.2ZM18 2v4M16 4h4M21 8v2M20 9h2",
+    privacy:"M3 13v-1a9 9 0 0 1 18 0v1M3 13v4a2 2 0 0 0 2 2h2v-7H5a2 2 0 0 0-2 1ZM21 13v4a2 2 0 0 1-2 2h-2v-7h2a2 2 0 0 1 2 1ZM21 17v1a4 4 0 0 1-4 4h-4",
+    arrow:"M7 17 17 7M7 7h10v10"
+  };
+  function outlineIcon(key,cls){
+    const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+    for(const [k,v] of Object.entries({viewBox:"0 0 24 24",fill:"none",stroke:"currentColor","stroke-width":"1.7","stroke-linecap":"round","stroke-linejoin":"round","aria-hidden":"true",focusable:"false",class:cls}))svg.setAttribute(k,v);
+    const path=document.createElementNS("http://www.w3.org/2000/svg","path");path.setAttribute("d",iconPaths[key]);svg.append(path);return svg;
+  }
   function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
   function notice(id,text,error=false){const n=$(id);n.textContent=text;n.dataset.error=String(error);}
   function signedOut(){generation++;user=null;$("ac-content").hidden=true;$("ac-guest").hidden=false;notice("ac-status","");try{localStorage.removeItem("aerlon_session_v1")}catch{}}
@@ -26,7 +54,7 @@
   function editAddress(a){addressId=a?.id||null;addressForm.reset();for(const key of ["name","phone","email","postalCode","city","state","house","address","landmark","addressType"])addressForm.elements[key].value=a?.[key]||(key==="addressType"?"Home":["name","phone","email"].includes(key)?user[key]:"");$("ac-address-title").textContent=a?"Edit address":"New address";addressForm.hidden=false;notice("ac-address-status","");addressForm.elements.name.focus();}
   async function loadAddresses(){const root=$("ac-addresses"),g=generation;root.textContent="Loading addresses…";try{const r=await api("/api/customer/addresses");if(g!==generation)return;root.replaceChildren();if(!r.addresses.length)root.append(node("p","No saved addresses yet."));for(const a of r.addresses){const item=node("article",undefined,"ac-item");item.append(node("h3",a.addressType+" · "+a.name));if(a.isDefault)item.append(node("span","Default","ac-tag"));item.append(node("p",[a.house,a.address,a.city,a.state,a.postalCode].filter(Boolean).join(", ")),node("p",a.phone));const actions=node("div",undefined,"ac-actions");actions.append(button("Edit",()=>editAddress(a)));if(!a.isDefault)actions.append(button("Set default",async()=>{try{await api("/api/customer/addresses/"+encodeURIComponent(a.id)+"/default","PATCH",{});await loadAddresses()}catch(e){notice("ac-status",e.message,true)}}));actions.append(button("Delete",async()=>{if(!confirm("Delete this saved address?"))return;try{await api("/api/customer/addresses/"+encodeURIComponent(a.id),"DELETE");if(addressId===a.id)addressForm.hidden=true;await loadAddresses()}catch(e){notice("ac-status",e.message,true)}}));item.append(actions);root.append(item);}}catch(e){if(g===generation)root.textContent=e.message;}}
   function go(section,write=true){if(!["overview",...sections.map(s=>s[0]).filter(s=>s!=="wishlist")].includes(section))section="overview";for(const el of document.querySelectorAll("[data-section]"))el.hidden=el.dataset.section!==section;for(const el of document.querySelectorAll(".ac-nav [data-go]")){if(el.dataset.go===section)el.setAttribute("aria-current","page");else el.removeAttribute("aria-current")}if(write)history.replaceState(null,"","#"+section);if(section==="orders"||section==="returns")loadOrders(section==="returns");if(section==="addresses")loadAddresses();}
-  for(const [key,title,desc,icon] of sections){const el=key==="wishlist"?link("","/wishlist.html","ac-card"):button("",()=>go(key));el.className="ac-card";el.append(node("span",icon),node("strong",title),node("small",desc));$("ac-grid").append(el)}
+  for(const [key,title,desc] of sections){const el=key==="wishlist"?link("","/wishlist.html","ac-card"):button("",()=>go(key));el.className="ac-card";el.append(outlineIcon(key,"ac-card-icon"),node("strong",title),node("small",desc),outlineIcon("arrow","ac-card-arrow"));$("ac-grid").append(el)}
   document.querySelectorAll("[data-go]").forEach(b=>b.addEventListener("click",()=>go(b.dataset.go)));
   window.addEventListener("hashchange",()=>{if(user)go(location.hash.slice(1),false)});
   $("ac-new-address").onclick=()=>editAddress(null);$("ac-cancel-address").onclick=()=>{addressForm.hidden=true};
