@@ -244,7 +244,8 @@ const media = require('./services/media/routes')(app, pool, requireAdmin, requir
 registerCustomers(app, context);
 registerCustomerAddresses(app, context);
 require("./services/store/customer-account")(app, context);
-registerStorefront(app, context);
+const newsletterTracker=require("./services/store/newsletter-delivery").createDeliveryTracker(pool);
+registerStorefront(app, {...context,newsletterTracker});
 registerStaff(app, context);
 registerOrderManagement(app, context);
 registerProductManagement(app, context);
@@ -286,6 +287,8 @@ app.use((error, req, res, next) => {
 
 async function start() {
   await initDatabase(pool);
+  // Read-only provider lookup (no sending), then persist verified delivery receipts.
+  newsletterTracker.refresh().then(result=>console.log("Newsletter delivery reconciliation",{checked:result.checked,warning:result.warning||null})).catch(()=>console.warn("Newsletter delivery reconciliation unavailable."));
   const stopAutomations=automations.start(pool);
   const stopPaymentReservations=require("./services/store/payment-reservations").start(pool);
   process.once("SIGTERM",stopPaymentReservations);

@@ -10,8 +10,9 @@ const realFetch=global.fetch;
  delete process.env.GMAIL_APP_PASSWORD;delete process.env.SMTP_PASS;delete process.env.EMAIL_PASS;
  const app=express();app.use(express.json());
  const pool={query:async(sql,args)=>{
-   const [campaign,email,status]=args;
+   const [campaign,email,status]=args||[];
    const eligible=()=>[...subscribers].filter(([mail,state])=>state==="subscribed"&&!deliveries.has(campaign+mail)).map(([email])=>({email,id:email==="qa@example.test"?"1":"2"}));
+   if(sql.startsWith("SELECT email,status,provider_event"))return {rows:[{email:"qa@example.test",status:"sent",provider_event:"accepted"}]};
    if(sql.startsWith("SELECT COUNT"))return {rows:[{count:eligible().length}]};
    if(sql.startsWith("SELECT n.email"))return {rows:eligible()};
    if(sql.includes("INSERT INTO newsletter_deliveries")){const key=campaign+email;if(subscribers.get(email)!=="subscribed"||deliveries.has(key))return {rowCount:0};deliveries.set(key,"sending");return {rowCount:1};}
@@ -22,7 +23,7 @@ const realFetch=global.fetch;
  register(app,{pool,requireAdmin:(q,r,n)=>q.headers.authorization==="qa-admin"?n():r.sendStatus(401),requireOwner:(q,r,n)=>q.headers["x-owner"]==="yes"?n():r.sendStatus(403)});
  const server=app.listen(0,"127.0.0.1");await new Promise(r=>server.once("listening",r));
  const base="http://127.0.0.1:"+server.address().port;
- global.fetch=async(url,opts)=>{assert.equal(url,"https://api.resend.com/emails");sent.push(JSON.parse(opts.body));return {ok:true};};
+ global.fetch=async(url,opts)=>{assert.equal(url,"https://api.resend.com/emails");sent.push(JSON.parse(opts.body));return {ok:true,json:async()=>({id:"qa-provider-id"})};};
  try{
   const headers={"Content-Type":"application/json",authorization:"qa-admin","x-owner":"yes"};
   const body=JSON.stringify({subject:"QA collection",message:"QA only",confirmed:true});
@@ -32,7 +33,10 @@ const realFetch=global.fetch;
   assert.equal((await send(headers,JSON.stringify({subject:"QA",message:"QA",confirmed:false}))).status,400);
   assert.deepEqual(await (await send()).json(),{sent:1,failed:0,remaining:0});
   assert.deepEqual(await (await send()).json(),{sent:0,failed:0,remaining:0});
-  assert.equal(sent.length,1);assert.deepEqual(sent[0].to,["qa@example.test"]);
+  assert.equal(sent.length,1);assert.deepEqual(sent[0].to,["qa@example.test"]);assert.ok(sent[0].headers["List-Unsubscribe"]);
+  assert.equal((await realFetch(base+"/api/admin/newsletter/deliveries")).status,401);
+  assert.equal((await realFetch(base+"/api/admin/newsletter/deliveries",{headers:{...headers,"x-owner":"no"}})).status,403);
+  assert.equal((await (await realFetch(base+"/api/admin/newsletter/deliveries",{headers})).json()).deliveries[0].provider_event,"accepted");
   const url=new URL(sent[0].text.match(/https:\/\/aerlon\.in\/newsletter\/unsubscribe\?token=\S+/)[0]);
   assert.equal((await realFetch(base+url.pathname+url.search)).status,200);
   assert.equal(subscribers.get("qa@example.test"),"subscribed","GET must never unsubscribe");
@@ -40,6 +44,7 @@ const realFetch=global.fetch;
   assert.equal(unsubscribe.status,200);assert.equal(subscribers.get("qa@example.test"),"unsubscribed");
   assert.equal((await realFetch(base+url.pathname+"?token=invalid")).status,400);
   assert.deepEqual(await (await send(headers,JSON.stringify({subject:"Another collection",message:"New pieces",confirmed:true}))).json(),{sent:0,failed:0,remaining:0});
+  await require("./qa-newsletter-delivery")();
   console.log("PASS newsletter: owner-only, explicit confirmation, consent, deduplication, signed unsubscribe, no live email");
  }finally{global.fetch=realFetch;server.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

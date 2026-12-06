@@ -230,10 +230,13 @@
 <div class="formfield full"><label><input type="checkbox" name="confirmed" required> I confirm this marketing email may be sent to subscribed customers.</label></div>
 <div class="formfield full"><button class="btn gold" type="submit">Send next email batch</button><p id="newsletterCampaignStatus" role="status" class="muted"></p></div>
 </form>
+<div class="cardtitle" style="margin-top:18px"><div><h3>Email delivery history</h3><p>Accepted is not the same as delivered. Refresh to check the mail provider; delivery does not guarantee placement in the Primary inbox.</p></div><button class="btn" type="button" id="refreshNewsletterDeliveries">Refresh delivery status</button></div>
+<p id="newsletterDeliveryStatus" class="muted" role="status"></p>
+<div class="tablewrap"><table style="min-width:560px"><thead><tr><th>Recipient</th><th>Delivery status</th><th>Attempt date</th></tr></thead><tbody id="newsletterDeliveryBody"><tr><td colspan="3" class="empty">No history loaded.</td></tr></tbody></table></div>
 <div class="tablewrap"><table style="min-width:560px"><thead><tr><th>Email</th><th>Status</th><th>Consent date</th></tr></thead><tbody id="footerSubscribersBody"><tr><td colspan="3" class="empty">Load subscribers to view the list.</td></tr></tbody></table></div>
 </div>
 </section>
 <footer class="muted" style="font-size:11px;padding:22px 2px">AERLON™ Secure Workspace · Keep access credentials private.</footer></main><nav class="admin20-bottom" id="admin20Bottom" aria-label="Mobile admin navigation"><button type="button" data-goto="overview" class="active"><span>⌂</span>Home</button><button type="button" data-goto="orders"><span>▤</span>Orders</button><button type="button" data-goto="products"><span>◇</span>Products</button><button type="button" data-goto="customers"><span>♧</span>Customers</button><button type="button" data-goto="settings"><span>⚙</span>Settings</button></nav></div>
 <div id="modalHost"></div><div id="toast" class="toast hidden" role="status"></div>
-<script src="/assets/js/admin.js?v=20261206-newsletter"></script>
+<script src="/assets/js/admin.js?v=20261206-mail-status"></script>
 <script src="/admin-stock-grid.js?v=20261128-8"></script><script src="/admin-images.js?v=20261128-3"></script><script src="/admin-v3.js?v=20261128-4"></script><script src="/admin-advanced.js?v=20261128-3"></script><script src="/admin-minor.js?v=20261128-6"></script><script src="/admin-final.js?v=20261128-3"></script><script src="/admin-product-enhancements.js?v=20261129-1"></script><script src="/admin-image-studio.js?v=20261201-1"></script></body></html>

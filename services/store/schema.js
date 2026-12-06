@@ -319,6 +319,11 @@ module.exports = async function initDatabase(pool) {
       PRIMARY KEY (campaign,email)
     );
 
+    ALTER TABLE newsletter_deliveries ADD COLUMN IF NOT EXISTS provider_id TEXT;
+    ALTER TABLE newsletter_deliveries ADD COLUMN IF NOT EXISTS provider_event TEXT;
+    ALTER TABLE newsletter_deliveries ADD COLUMN IF NOT EXISTS provider_checked_at TIMESTAMPTZ;
+    ALTER TABLE newsletter_deliveries ADD COLUMN IF NOT EXISTS failure_reason TEXT;
+
     CREATE TABLE IF NOT EXISTS password_reset_tokens (
       token_hash TEXT PRIMARY KEY,
       customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
