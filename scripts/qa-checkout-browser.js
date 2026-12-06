@@ -60,7 +60,7 @@ async function checkCheckoutAboveHeader(page){
 const product={
  id:"qa-shirt",name:"AERLON Test Shirt",category:"Shirts",fit:"Relaxed fit",active:true,price:1000,stock:20,
  colors:["Black"],sizesByColor:{Black:["M","L","XL","S"]},
- image:"/favicon.png",images:["/favicon.png"],
+ image:"/favicon.png",images:["/favicon.png","/favicon.ico"],
  inventoryVariants:[{color:"Black",size:"M",quantity:10},{color:"Black",size:"L",quantity:10},{color:"Black",size:"XL",quantity:0},{color:"Black",size:"S",quantity:3}]
 };
 const soldOutProduct={...product,id:"qa-sold-out",name:"AERLON Sold Out Shirt",fit:"",stock:0,sizesByColor:{Black:["XL"]},inventoryVariants:[{color:"Black",size:"XL",quantity:0}]};
@@ -134,6 +134,39 @@ async function openCheckout(page,url){
  await page.locator("#productModal [data-close=productModal]").click();
  await page.locator("#products .product-card-clickable").first().click();
  await page.locator("#detailAdd").waitFor({state:"visible"});
+ const popupLayout=await page.evaluate(()=>{
+   const modal=document.querySelector('#productModal'),box=modal.querySelector('.productbox');
+   const rect=id=>document.getElementById(id).getBoundingClientRect();
+   const wish=rect('detailWish'),cart=rect('detailAdd'),buy=rect('detailBuyNow'),share=rect('shareProductBtn'),gallery=rect('detailImage');
+   const tag=document.querySelector('#detailPrice .aerlon-price-tag');
+   const gridTag=document.querySelector('#products .rack-item .aerlon-price-tag')||document.querySelector('#products .aerlon-price-tag');
+   return {role:modal.getAttribute('role'),modalOpen:modal.classList.contains('show'),
+     boxWidth:box.clientWidth,scrollWidth:box.scrollWidth,viewport:innerWidth,galleryHeight:gallery.height,
+     wishHeight:wish.height,cartHeight:cart.height,buyHeight:buy.height,wishWidth:wish.width,cartWidth:cart.width,
+     wishTop:wish.top,cartTop:cart.top,buyTop:buy.top,shareTop:share.top,
+     priceText:tag.textContent,tagBackground:getComputedStyle(tag).backgroundColor===getComputedStyle(gridTag).backgroundColor,
+     tagShape:getComputedStyle(tag).clipPath===getComputedStyle(gridTag).clipPath,
+     descOpen:document.getElementById('detailDescriptionPanel').open};
+ });
+ assert.equal(popupLayout.role,'dialog');assert.equal(popupLayout.modalOpen,true);
+ assert.ok(popupLayout.scrollWidth<=popupLayout.boxWidth+2,JSON.stringify(popupLayout));
+ assert.ok(popupLayout.galleryHeight<=(popupLayout.viewport<=700?261:351),JSON.stringify(popupLayout));
+ assert.equal(popupLayout.wishHeight,popupLayout.cartHeight);
+ assert.equal(popupLayout.cartHeight,popupLayout.buyHeight);
+ assert.ok(Math.abs(popupLayout.wishWidth-popupLayout.cartWidth)<1);
+ assert.equal(popupLayout.wishTop,popupLayout.cartTop);
+ assert.ok(popupLayout.buyTop>popupLayout.cartTop&&popupLayout.shareTop>popupLayout.buyTop);
+ assert.match(popupLayout.priceText,/₹1,000/);
+ assert.ok(popupLayout.tagBackground&&popupLayout.tagShape);
+ assert.equal(popupLayout.descOpen,false);
+ await page.locator('#detailThumbs button').nth(1).click();
+ assert.equal(await page.locator('#detailImageCounter').innerText(),'2 / 2');
+ await page.locator('#detailThumbs button').first().click();
+ assert.equal(await page.locator('#detailImageCounter').innerText(),'1 / 2');
+ await page.locator('#detailDescriptionPanel summary').click();
+ assert.equal(await page.locator('#detailDescription').isVisible(),true);
+ await page.locator('#detailDescriptionPanel summary').click();
+ console.log("PASS compact product popup geometry and theme at "+page.viewportSize().width+"px");
  assert.equal(await page.locator("#detailSize").inputValue(),"","Size must never be preselected");
  const signature=page.locator("#aerlonProductExperience");
  assert.equal(await signature.locator('[role="tab"]').count(),4);
@@ -331,6 +364,22 @@ async function openCheckout(page,url){
    await dp.locator('[data-footer-action="track"]').click();
    await dp.waitForURL("**/track-order.html");
    assert.equal(await dp.locator("#ac-launch,#aerlon-concierge").count(),0);
+   const popupContext=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
+   const pp=await popupContext.newPage();
+   await pp.addInitScript(()=>{
+     sessionStorage.setItem("aerlon-puzzle-entry-v1","1");
+     Object.defineProperty(navigator,'share',{configurable:true,value:async data=>{window.__sharedProduct=data;}});
+   });
+   await pp.goto(url);
+   await pp.locator("#products .product-card-clickable").first().click();
+   assert.equal(pp.url(),url,"Opening product details must not navigate to another page");
+   await pp.locator('#shareProductBtn').click();
+   await pp.waitForFunction(()=>window.__sharedProduct?.url.includes('product=qa-shirt'));
+   await pp.locator('#detailWish').click();
+   await pp.waitForURL('**/wishlist.html');
+   assert.ok(await pp.evaluate(()=>JSON.parse(localStorage.getItem('aerlon_wishlist_v1')).includes('qa-shirt')));
+   await popupContext.close();
+   console.log('PASS product popup share and wishlist persistence');
    await desktop.close();await context.close();
    console.log("4/4 AERLON checkout Chromium browser smoke scenarios passed.");
  }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}

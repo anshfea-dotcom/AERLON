@@ -1393,3 +1393,66 @@ body.dark .mc-footer{background:#080808;border-top-color:#29231b}
 #productModal #aerlonProductExperience .ape-inline-delivery{margin:4px 0 0;border-bottom:0}
 #productModal #aerlonProductExperience .ape-intro h3{font-size:clamp(22px,3vw,30px)}
 @media(prefers-reduced-motion:no-preference){#productModal #aerlonProductExperience .ape-tabs button{transition:background-color .15s,color .15s}}
+
+/* AERLON compact product popup — scoped to the existing modal; no navigation change. */
+#productModal .productbox .detailhero {
+  aspect-ratio:auto;
+  height:clamp(240px,42dvh,350px);
+  max-height:none;
+  background:var(--cream);
+}
+#productModal .productbox .detail-image-counter {margin:5px 0 0;}
+#productModal .productbox .thumbs {margin:5px auto 0;gap:8px;}
+#productModal .productbox .modalhead {margin-bottom:12px;padding-bottom:10px;}
+#productModal .productbox .detail-price-row {margin-bottom:9px;}
+#productModal .productbox #detailPrice .aerlon-price {gap:5px 7px;}
+#productModal .productbox .ape-meta {margin-bottom:5px;}
+#productModal .productbox #detailColourLabel,
+#productModal .productbox #detailSizeLabel {margin:10px 0 5px;}
+#productModal .productbox .detail-purchase-actions {margin:12px 0 0;gap:8px;}
+#productModal .productbox .detail-primary-actions {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+#productModal .productbox .detail-primary-actions #detailWish,
+#productModal .productbox .detail-primary-actions #detailAdd,
+#productModal .productbox .detail-purchase-actions #detailBuyNow {
+  display:flex;align-items:center;justify-content:center;
+  width:100%;height:46px;min-height:46px;max-height:46px;
+  margin:0;padding:0 6px;border:1px solid var(--accent);border-radius:3px;
+  font-size:11px;line-height:1.2;font-weight:700;letter-spacing:.35px;
+  white-space:normal;text-align:center;box-shadow:none;
+}
+#productModal .productbox .detail-primary-actions #detailWish {
+  background:var(--surface);color:var(--ink);border-color:var(--line);
+}
+#productModal .productbox .detail-primary-actions #detailAdd {
+  background:var(--cream);color:var(--ink);border-color:var(--accent);
+}
+#productModal .productbox .detail-purchase-actions #detailBuyNow {
+  background:var(--accent);color:#282018;border-color:var(--accent);
+}
+#productModal .productbox .detail-primary-actions #detailWish:hover,
+#productModal .productbox .detail-primary-actions #detailAdd:not(:disabled):hover {
+  background:var(--accent);color:#282018;border-color:var(--accent);
+}
+#productModal .productbox .detail-purchase-actions #detailBuyNow:hover {background:#d9bc92;border-color:#d9bc92;transform:none;}
+#productModal .productbox .detail-utility-row {margin:8px 0 0;gap:8px;}
+#productModal .productbox .detail-utility-row button {
+  height:44px;min-height:44px;max-height:44px;
+  background:var(--surface);color:var(--ink);border-color:var(--line);
+}
+#productModal .productbox #detailRestock:empty {display:none;}
+#productModal .productbox #detailRestock .stock-notify {margin-top:10px;padding:7px 0;gap:6px;display:grid;grid-template-columns:minmax(0,1fr) auto;}
+#productModal .productbox #detailRestock .stock-notify label {grid-column:1/-1;margin:0;font-size:10px;}
+#productModal .productbox #detailRestock .stock-notify :is(select,button) {min-width:0;width:100%;height:44px;min-height:44px;margin:0;}
+#productModal .productbox .detail-description-panel {margin:10px 0 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);}
+#productModal .productbox .detail-description-panel summary {cursor:pointer;padding:12px 0;color:var(--ink);font-size:12px;font-weight:600;}
+#productModal .productbox #detailDescription {margin:0;padding:0 0 12px;font-size:13px;line-height:1.6;border:0;overflow-wrap:anywhere;}
+#productModal .productbox :is(.detail-purchase-actions button,.detail-utility-row button, .detail-description-panel summary):focus-visible {outline:2px solid var(--accent-dark);outline-offset:2px;}
+@media(max-width:700px){
+  #productModal .productbox .detailgrid {gap:10px;}
+  #productModal .productbox .detailhero {height:clamp(190px,32dvh,260px);max-height:none;aspect-ratio:auto;}
+  #productModal .productbox .modalhead h2 {font-size:clamp(19px,5.3vw,25px);}
+}
+@media(max-width:380px){
+  #productModal .productbox .detail-primary-actions #detailWish,
+  #productModal .productbox .detail-primary-actions #detailAdd {font-size:10px;}
+}

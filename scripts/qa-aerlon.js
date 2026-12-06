@@ -44,7 +44,8 @@ check('Page JavaScript and linked storefront assets load from their assigned dir
     const path = 'public/assets/js/' + file;
     new vm.Script(fs.readFileSync(path, 'utf8'), { filename: path });
   }
-  includesAll(html, ['href="/assets/css/storefront.css"', 'src="/assets/js/storefront.js"']);
+  assert.match(html, /href="\/assets\/css\/storefront\.css(?:\?v=[\w-]+)?"/);
+  assert.match(html, /src="\/assets\/js\/storefront\.js(?:\?v=[\w-]+)?"/);
   assert.doesNotMatch(home, /aerlon-concierge|ac-launch|orders\/track\?/);
   assert.equal(fs.existsSync("public/assets/js/aerlon-concierge.js"), false);
   const trackPage = fs.readFileSync('public/track-order.html', 'utf8');
