@@ -31,5 +31,7 @@ async function lookup(query){if(!query||busy)return;busy=true;submit.disabled=tr
  finally{busy=false;submit.disabled=false;const button=result.querySelector('button');if(button)button.disabled=false;}
 }
 form.addEventListener('submit',event=>{event.preventDefault();lastQuery=null;result.replaceChildren();result.hidden=true;const fields=new FormData(form);lookup({orderId:String(fields.get('orderId')).trim(),phone:String(fields.get('phone')).trim()});});
-try{const ref=sessionStorage.getItem('aerlon_track_ref');sessionStorage.removeItem('aerlon_track_ref');if(ref)form.elements.orderId.value=ref;}catch{}
+let ref=new URLSearchParams(location.hash.slice(1)).get('order');
+try{ref=ref||sessionStorage.getItem('aerlon_track_ref');sessionStorage.removeItem('aerlon_track_ref');}catch{}
+if(ref&&ref.length<=100){form.elements.orderId.value=ref;form.elements.phone.value='';if(location.hash.startsWith('#order='))history.replaceState(null,'',location.pathname+location.search);}
 })();

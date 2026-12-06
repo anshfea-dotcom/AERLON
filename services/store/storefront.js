@@ -1,6 +1,7 @@
 const crypto = require("node:crypto");
 
 module.exports = function registerStorefront(app, { cleanText, pool, requireAdmin, requireOwner, audit }) {
+  require("./newsletter")(app,{pool,requireAdmin,requireOwner});
   const DEFAULT_FOOTER_SETTINGS = {
     enabled: true,
     brandText: "AERLON",
@@ -140,6 +141,32 @@ module.exports = function registerStorefront(app, { cleanText, pool, requireAdmi
       const result = await pool.query("SELECT data FROM store_settings WHERE key = $1", ["storefront_header"]);
       res.json({ header: result.rows[0]?.data || {} });
     } catch (error) { next(error); }
+  });
+
+  // Aggregate eligible sales without exposing order or customer details.
+  app.get("/api/storefront/weekly-pick", async (_req,res,next)=>{
+    try {
+      const result=await pool.query(`
+        WITH sales AS (
+          SELECT i.item->>'id' AS id, o.created_at,
+            GREATEST(0,
+              CASE WHEN i.item->>'quantity' ~ '^[0-9]{1,8}$' THEN (i.item->>'quantity')::int ELSE 0 END
+              - CASE WHEN i.item->>'cancelledQuantity' ~ '^[0-9]{1,8}$' THEN (i.item->>'cancelledQuantity')::int ELSE 0 END
+              - CASE WHEN i.item->>'returnedQuantity' ~ '^[0-9]{1,8}$' THEN (i.item->>'returnedQuantity')::int ELSE 0 END
+            ) AS quantity
+          FROM orders o CROSS JOIN LATERAL jsonb_array_elements(
+            CASE WHEN jsonb_typeof(o.data->'items')='array' THEN o.data->'items' ELSE '[]'::jsonb END
+          ) AS i(item)
+          WHERE COALESCE(o.data->>'orderStatus','') NOT IN ('cancelled','awaiting_payment','returned','refunded','failed')
+            AND COALESCE(o.data->>'paymentStatus','') NOT IN ('failed','refunded')
+            AND (o.data->>'paymentStatus'='paid' OR (o.data->>'paymentMethod'='COD' AND o.data->>'orderStatus' IN ('received','confirmed','processing','shipped','delivered')))
+        )
+        SELECT s.id FROM sales s JOIN products p ON p.id=s.id
+        WHERE s.quantity>0 AND COALESCE(p.data->>'active','true')<>'false'
+        GROUP BY s.id ORDER BY SUM(CASE WHEN s.created_at>=NOW()-INTERVAL '7 days' THEN s.quantity ELSE 0 END) DESC, SUM(s.quantity) DESC, s.id
+        LIMIT 200`);
+      res.set("Cache-Control","public, max-age=300").json({productIds:result.rows.map(row=>row.id)});
+    } catch(error){next(error);}
   });
 
   const newsletterAttempts = new Map();

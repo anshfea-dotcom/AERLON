@@ -42,6 +42,14 @@ module.exports = async function checkStoreTheme(browser) {
             assert.match(actual.font,/Inter/,route);
             assert.ok(actual.header,route+' missing shared header');
             assert.ok(actual.width<=width+1,route+' overflows at '+width+': '+actual.width);
+            if(route==='style-studio'){
+              await page.locator('#occasionChoices [data-value=wedding]').click();
+              await page.locator('#next').click();await page.locator('#styleChoices [data-value=smart]').click();
+              await page.locator('#next').click();await page.locator('#fitChoices [data-value=tailored]').click();
+              await page.locator('#next').click();assert.equal(await page.locator('#stepLabel').textContent(),'Step 04 of 04');
+              await page.locator('#next').click();
+              assert.match(await page.locator('#summary').textContent(),/Wedding.*Smart casual.*Tailored fit/);
+            }
           }
           for (const route of ['login','signup','reset-password']) {
             await page.goto(origin+'/'+route+'.html');

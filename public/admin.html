@@ -223,10 +223,17 @@
 </div>
 <div class="card" style="margin-top:16px">
   <div class="cardtitle"><div><h2>Newsletter subscribers</h2><p>View email addresses that explicitly opted in to AERLON updates.</p></div><div class="actions"><button type="button" class="btn" id="loadFooterSubscribers">↻ Load subscribers</button><button type="button" class="btn gold" id="exportFooterSubscribers" disabled>Export CSV</button></div></div>
-  <div class="tablewrap"><table style="min-width:560px"><thead><tr><th>Email</th><th>Status</th><th>Consent date</th></tr></thead><tbody id="footerSubscribersBody"><tr><td colspan="3" class="empty">Load subscribers to view the list.</td></tr></tbody></table></div>
+  <form id="newsletterCampaign" class="formgrid" style="margin:16px 0">
+<div class="formfield full"><h3>Send collection or offer email</h3><p class="muted">Only opted-in customers receive the message. Each batch sends to up to five subscribers; repeat with the same subject and message to reach the remaining subscribers without duplicating emails.</p></div>
+<div class="formfield full"><label>Subject</label><input name="subject" required maxlength="120" placeholder="Discover the new AERLON collection"></div>
+<div class="formfield full"><label>Message</label><textarea name="message" required maxlength="3000" rows="4" placeholder="Write your collection announcement or exclusive offer."></textarea></div>
+<div class="formfield full"><label><input type="checkbox" name="confirmed" required> I confirm this marketing email may be sent to subscribed customers.</label></div>
+<div class="formfield full"><button class="btn gold" type="submit">Send next email batch</button><p id="newsletterCampaignStatus" role="status" class="muted"></p></div>
+</form>
+<div class="tablewrap"><table style="min-width:560px"><thead><tr><th>Email</th><th>Status</th><th>Consent date</th></tr></thead><tbody id="footerSubscribersBody"><tr><td colspan="3" class="empty">Load subscribers to view the list.</td></tr></tbody></table></div>
 </div>
 </section>
 <footer class="muted" style="font-size:11px;padding:22px 2px">AERLON™ Secure Workspace · Keep access credentials private.</footer></main><nav class="admin20-bottom" id="admin20Bottom" aria-label="Mobile admin navigation"><button type="button" data-goto="overview" class="active"><span>⌂</span>Home</button><button type="button" data-goto="orders"><span>▤</span>Orders</button><button type="button" data-goto="products"><span>◇</span>Products</button><button type="button" data-goto="customers"><span>♧</span>Customers</button><button type="button" data-goto="settings"><span>⚙</span>Settings</button></nav></div>
 <div id="modalHost"></div><div id="toast" class="toast hidden" role="status"></div>
-<script src="/assets/js/admin.js?v=20261201-2"></script>
+<script src="/assets/js/admin.js?v=20261206-newsletter"></script>
 <script src="/admin-stock-grid.js?v=20261128-8"></script><script src="/admin-images.js?v=20261128-3"></script><script src="/admin-v3.js?v=20261128-4"></script><script src="/admin-advanced.js?v=20261128-3"></script><script src="/admin-minor.js?v=20261128-6"></script><script src="/admin-final.js?v=20261128-3"></script><script src="/admin-product-enhancements.js?v=20261129-1"></script><script src="/admin-image-studio.js?v=20261201-1"></script></body></html>
