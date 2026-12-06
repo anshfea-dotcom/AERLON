@@ -143,7 +143,7 @@ async function openCheckout(page,url){
    return {role:modal.getAttribute('role'),modalOpen:modal.classList.contains('show'),
      boxWidth:box.clientWidth,scrollWidth:box.scrollWidth,viewport:innerWidth,galleryHeight:gallery.height,
      wishHeight:wish.height,cartHeight:cart.height,buyHeight:buy.height,wishWidth:wish.width,cartWidth:cart.width,
-     wishTop:wish.top,cartTop:cart.top,buyTop:buy.top,shareTop:share.top,
+     wishTop:wish.top,cartTop:cart.top,buyTop:buy.top,shareTop:share.top,shareHeight:share.height,
      priceText:tag.textContent,tagBackground:getComputedStyle(tag).backgroundColor===getComputedStyle(gridTag).backgroundColor,
      tagShape:getComputedStyle(tag).clipPath===getComputedStyle(gridTag).clipPath,
      descOpen:document.getElementById('detailDescriptionPanel').open};
@@ -153,6 +153,12 @@ async function openCheckout(page,url){
  assert.ok(popupLayout.galleryHeight<=(popupLayout.viewport<=700?261:351),JSON.stringify(popupLayout));
  assert.equal(popupLayout.wishHeight,popupLayout.cartHeight);
  assert.equal(popupLayout.cartHeight,popupLayout.buyHeight);
+ assert.equal(popupLayout.cartHeight,38);
+ assert.equal(popupLayout.shareHeight,36);
+ assert.deepEqual(await page.locator('#detailSizeOptions .size-option').allTextContents(),['S','M','L','XL']);
+ assert.deepEqual(await page.evaluate(()=>orderProductSizes(['XXL','M','XS','XL','L','S','XXXL','2XL','One Size'])),['XS','S','M','L','XL','XXL','2XL','XXXL','One Size']);
+ assert.deepEqual(await page.evaluate(()=>orderProductSizes(['42','36','40','38','Custom'])),['36','38','40','42','Custom']);
+ assert.ok(await page.locator('#detailSizeOptions .size-option').first().evaluate(el=>el.getBoundingClientRect().height<=36.1));
  assert.ok(Math.abs(popupLayout.wishWidth-popupLayout.cartWidth)<1);
  assert.equal(popupLayout.wishTop,popupLayout.cartTop);
  assert.ok(popupLayout.buyTop>popupLayout.cartTop&&popupLayout.shareTop>popupLayout.buyTop);
@@ -201,6 +207,15 @@ async function openCheckout(page,url){
  assert.equal(await page.locator("#apeTabReviews").getAttribute("aria-selected"),"true");
  await page.locator("#reviewList .verified-purchase").waitFor({state:"visible"});
  assert.ok((await page.locator("#reviewList .review-summary-line").innerText()).includes("4.0 / 5"));
+ const reviewStyle=await page.evaluate(()=>{
+   const q=s=>document.querySelector(s),css=s=>getComputedStyle(q(s));
+   return {cream:css('.ape-review-overview').backgroundColor===css('.ape-tabs').backgroundColor,
+     stars:css('.ape-review-stars').color===css('.verified-purchase').color,
+     filter:q('.review-controls select').getBoundingClientRect().height,
+     submit:q('#reviewForm>button')!==null};
+ });
+ assert.ok(reviewStyle.cream&&reviewStyle.stars&&reviewStyle.submit,JSON.stringify(reviewStyle));
+ assert.equal(reviewStyle.filter,34);
  await page.getByRole("combobox",{name:"Filter reviews by rating"}).selectOption("3");
  assert.equal(await page.locator("#reviewList .reviewitem").count(),1);
  assert.equal(await page.locator(".ape-rating-row").count(),5);
