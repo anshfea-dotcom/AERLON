@@ -33,7 +33,7 @@ const realFetch=global.fetch;
   assert.equal((await send(headers,JSON.stringify({subject:"QA",message:"QA",confirmed:false}))).status,400);
   assert.deepEqual(await (await send()).json(),{sent:1,failed:0,remaining:0});
   assert.deepEqual(await (await send()).json(),{sent:0,failed:0,remaining:0});
-  assert.equal(sent.length,1);assert.deepEqual(sent[0].to,["qa@example.test"]);assert.ok(sent[0].headers["List-Unsubscribe"]);
+  assert.equal(sent.length,1);assert.deepEqual(sent[0].to,["qa@example.test"]);assert.ok(sent[0].headers["List-Unsubscribe"]);assert.ok(sent[0].html.includes("https://aerlon.in/favicon.png"));assert.ok(sent[0].html.includes("Unsubscribe from marketing emails"));
   assert.equal((await realFetch(base+"/api/admin/newsletter/deliveries")).status,401);
   assert.equal((await realFetch(base+"/api/admin/newsletter/deliveries",{headers:{...headers,"x-owner":"no"}})).status,403);
   assert.equal((await (await realFetch(base+"/api/admin/newsletter/deliveries",{headers})).json()).deliveries[0].provider_event,"accepted");

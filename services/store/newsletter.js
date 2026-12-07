@@ -2,6 +2,7 @@
 const crypto=require("node:crypto");
 const express=require("express");
 const nodemailer=require("nodemailer");
+const {emailTemplate}=require("./email-branding");
 const {createDeliveryTracker,campaignHash,ID}=require("./newsletter-delivery");
 
 module.exports=function registerNewsletter(app,{pool,requireAdmin,requireOwner,newsletterTracker=createDeliveryTracker(pool)}) {
@@ -70,13 +71,14 @@ module.exports=function registerNewsletter(app,{pool,requireAdmin,requireOwner,n
         try{
           const unsubscribe=shop+"/newsletter/unsubscribe?token="+tokenFor(id);
           const text=message+"\n\nExplore AERLON: "+shop+"\n\nUnsubscribe: "+unsubscribe;
+          const html=emailTemplate({title:subject,message,action:"Shop AERLON",url:shop,unsubscribe});
           if(transport){
-            const result=await transport.sendMail({from,to:email,subject,text,headers:{"List-Unsubscribe":"<"+unsubscribe+">"}});
+            const result=await transport.sendMail({from,to:email,subject,text,html,headers:{"List-Unsubscribe":"<"+unsubscribe+">"}});
             if(!result.accepted?.length){failureReason="recipient_rejected";throw Error("rejected");}
             providerEvent="smtp_accepted";
           }
           else{
-            const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+resend,"Content-Type":"application/json","Idempotency-Key":"newsletter/"+campaign+"/"+id},body:JSON.stringify({from,to:[email],subject,text,headers:{"List-Unsubscribe":"<"+unsubscribe+">"}}),signal:AbortSignal.timeout(6000)});
+            const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+resend,"Content-Type":"application/json","Idempotency-Key":"newsletter/"+campaign+"/"+id},body:JSON.stringify({from,to:[email],subject,text,html,headers:{"List-Unsubscribe":"<"+unsubscribe+">"}}),signal:AbortSignal.timeout(6000)});
             if(!response.ok){failureReason=response.status===429?"rate_limited":response.status===401||response.status===403?"provider_authorization":response.status>=500?"provider_unavailable":"provider_rejected";throw Error("Mail provider rejected request");}
             const receipt=await response.json().catch(()=>null);
             if(receipt&&ID.test(receipt.id||""))providerId=receipt.id;

@@ -1,3 +1,4 @@
+const { orderEmail } = require("./email-branding");
 const reject = (status, message) => Object.assign(new Error(message), { status });
 
 // Both a signed gateway event and the client callback resolve through the same row lock.
@@ -20,6 +21,7 @@ async function confirmCapturedPayment(pool, payment) {
       await client.query("UPDATE orders SET data=$1::jsonb,updated_at=NOW() WHERE id=$2",[JSON.stringify(order),row.id]);
       await client.query("COMMIT");return {ok:false,refundRequired:true,orderId:order.id,message:"Payment was received after the order was cancelled. Please contact customer care for refund reconciliation; do not pay again."};
     }
+    const newlyPaid = order.paymentStatus !== "paid";
     if (order.paymentStatus === "paid") {
       if (order.paymentId !== payment.id) throw reject(409, "A different payment has already been recorded.");
     } else {
@@ -30,6 +32,7 @@ async function confirmCapturedPayment(pool, payment) {
       if (order.couponCode) await client.query("UPDATE offers SET data=jsonb_set(data,'{usageCount}',to_jsonb(COALESCE((data->>'usageCount')::int,0)+1)),updated_at=NOW() WHERE code=$1", [order.couponCode]);
     }
     await client.query("COMMIT");
+    if (newlyPaid) void orderEmail(order).catch(() => console.warn("Order email unavailable."));
     return { ok: true, orderId: order.id, message: "Payment confirmed. Track your order using its reference." };
   } catch (error) {
     await client.query("ROLLBACK");
