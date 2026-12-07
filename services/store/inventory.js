@@ -1,6 +1,7 @@
 const { sendSafeError } = require("./safe-errors");
 const crypto = require("node:crypto");
 const nodemailer = require("nodemailer");
+const { emailTemplate } = require("./email-branding");
 
 module.exports = function registerInventory(app, { pool, requireAdmin, requireOwner, requirePermission, cleanText, getProduct, audit }) {
   // Inventory variants: persisted independently in PostgreSQL; protected by existing product permissions.
@@ -28,14 +29,15 @@ module.exports = function registerInventory(app, { pool, requireAdmin, requireOw
       const shopUrl = process.env.STOREFRONT_URL || process.env.RENDER_EXTERNAL_URL;
       const subject = `Back in stock: ${subscribers.rows[0].product_name || "AERLON product"}`;
       const textBody = `${subscribers.rows[0].product_name || "Your AERLON product"} is back in stock in ${color}, size ${size}.${shopUrl ? ` Visit ${shopUrl} to shop.` : ""}`;
+      const htmlBody = emailTemplate({title:subject,message:textBody,action:"Shop AERLON",url:shopUrl || "https://aerlon.in"});
       if (smtpUser && smtpPassword) {
         const port = Number(process.env.SMTP_PORT || 465);
         const transporter = nodemailer.createTransport({ host: process.env.SMTP_HOST || "smtp.gmail.com", port, secure: process.env.SMTP_SECURE === undefined ? port === 465 : String(process.env.SMTP_SECURE).toLowerCase() === "true", auth: { user: smtpUser, pass: smtpPassword } });
-        for (const subscriber of subscribers.rows) await transporter.sendMail({ from: fromEmail, to: subscriber.email, subject, text: textBody });
+        for (const subscriber of subscribers.rows) await transporter.sendMail({ from: fromEmail, to: subscriber.email, subject, text: textBody, html: htmlBody });
         transporter.close();
       } else {
         for (const subscriber of subscribers.rows) {
-          const response = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${resendApiKey}`, "Content-Type": "application/json" }, body: JSON.stringify({ from: fromEmail, to: [subscriber.email], subject, text: textBody }) });
+          const response = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${resendApiKey}`, "Content-Type": "application/json" }, body: JSON.stringify({ from: fromEmail, to: [subscriber.email], subject, text: textBody, html: htmlBody }) });
           if (!response.ok) throw new Error(`Resend returned ${response.status}`);
         }
       }

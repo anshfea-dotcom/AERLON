@@ -2,6 +2,7 @@ const { sendSafeError, publicError } = require("./safe-errors");
 const crypto = require("node:crypto");
 const Razorpay = require("razorpay");
 
+const { orderEmail } = require("./email-branding");
 const { confirmCapturedPayment } = require("./payment");
 const { affiliateFromRequest } = require("./advanced-affiliates");
 const { rateLimit } = require("express-rate-limit");
@@ -389,6 +390,7 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
         if (!online && order.couponCode) await client.query("UPDATE offers SET data=jsonb_set(data,'{usageCount}',to_jsonb(COALESCE((data->>'usageCount')::int,0)+1)) WHERE code=$1", [order.couponCode]);
         await client.query("COMMIT");
         res.status(201).json(receipt(order));
+        if (!online) void orderEmail(order).catch(() => console.warn("Order email unavailable."));
       } catch (error) {
         if (client) await client.query("ROLLBACK").catch(() => {});
         sendSafeError(req, res, error, 503);

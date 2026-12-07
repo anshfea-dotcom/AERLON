@@ -1,6 +1,7 @@
 const { remainingSession } = require("./session-policy");
 const crypto = require("node:crypto");
 const nodemailer = require("nodemailer");
+const { emailTemplate, welcome } = require("./email-branding");
 
 module.exports = function registerCustomers(app, { cleanText, pool, hashPassword, verifyPassword, getOrder, getProduct }) {
   // Customer authentication and reviews. Customer sessions are kept separate from admin sessions.
@@ -63,6 +64,7 @@ module.exports = function registerCustomers(app, { cleanText, pool, hashPassword
         req.session.save(saveError => {
           if (saveError) return next(saveError);
           res.status(201).json({ ok: true, user: publicCustomer(result.rows[0]) });
+          void welcome(result.rows[0]).catch(() => console.warn("Welcome email unavailable."));
         });
       });
     } catch (error) {
@@ -179,7 +181,7 @@ module.exports = function registerCustomers(app, { cleanText, pool, hashPassword
         resetUrl.searchParams.set("token", rawToken);
         const subject = "Reset your AERLON password";
         const textBody = `We received a request to reset your AERLON password. Open this link within 30 minutes: ${resetUrl.toString()}\n\nIf you did not request this, ignore this email.`;
-        const htmlBody = `<p>We received a request to reset your AERLON password.</p><p><a href="${resetUrl.toString()}">Reset password</a></p><p>This link expires in 30 minutes. If you did not request this, ignore this email.</p>`;
+        const htmlBody = emailTemplate({ title: "Reset your password", message: "We received a request to reset your AERLON password.", action: "Reset password", url: resetUrl.toString(), footer: "This link expires in 30 minutes. If you did not request this, ignore this email." });
         try {
           if (smtpConfigured) {
             const smtpPort = Number(process.env.SMTP_PORT || 465);

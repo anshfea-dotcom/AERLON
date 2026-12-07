@@ -1,3 +1,4 @@
+const { orderEmail } = require("./email-branding");
 const VALID_ORDER_STATUSES = new Set([
   "received",
   "confirmed",
@@ -153,6 +154,7 @@ module.exports = function registerOrderManagement(app, { requireAdmin, requirePe
           at: new Date().toISOString()
         });
 
+        const newlyShipped = status === "shipped" && order.orderStatus !== "shipped" && !order.shipmentDispatched && order.orderStatus !== "delivered" && (order.paymentStatus === "paid" || order.paymentMethod === "COD");
         if(status==="shipped"||order.orderStatus==="shipped"||order.orderStatus==="delivered")order.shipmentDispatched=true;
         order.orderStatus = status;
         if (status === "cancelled") order.cancellationReason = reason;
@@ -174,6 +176,7 @@ module.exports = function registerOrderManagement(app, { requireAdmin, requirePe
           customer: order.customer ? { name: order.customer.name || "Customer", email: "", phone: "", address: "", city: "", postalCode: "" } : order.customer
         };
         res.json({ ok: true, order: responseOrder });
+        if (newlyShipped) void orderEmail(order, true).catch(() => console.warn("Shipping email unavailable."));
       } catch (error) {
         if (client) await client.query('ROLLBACK').catch(() => {});
         next(error);
