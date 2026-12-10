@@ -185,6 +185,24 @@ export default {
     }
     const crawlerResponse = live() ? null : stagingRobots(request);
     if (crawlerResponse) return crawlerResponse;
+    // Public static assets bypass Express/session/DB and retain CDN validators.
+    // Only explicit non-HTML asset paths are eligible; never cache admin/API responses.
+    try {
+    if (live() && ["GET", "HEAD"].includes(request.method) && !isSourceMapPath(url.pathname) &&
+        /^\/assets\/(?:css|js|images)\/[a-zA-Z0-9_./-]+\.(?:css|js|webp|png|jpe?g|svg|woff2|ico)$/i.test(url.pathname) &&
+        !url.pathname.split("/").includes("..")) {
+      const asset = await bindings.ASSETS.fetch(request);
+      if (asset.ok || asset.status === 304) {
+        const headers = new Headers(asset.headers);
+        headers.set("Cache-Control", "public, max-age=300, must-revalidate");
+        headers.set("X-Content-Type-Options", "nosniff");
+        return new Response(asset.body, {status:asset.status, headers});
+      }
+      await asset.body?.cancel();
+    }
+    } catch {
+      // Fall through to the normal guarded application on asset binding failure.
+    }
     const state = { pool: null, finished: null, tasks: [], url: request.url };
     try {
       const headers = new Headers(request.headers);
@@ -206,7 +224,11 @@ export default {
       });
       const safeHeaders = new Headers(response.headers);
       if (!live() || !liveHost(url.hostname)) safeHeaders.set("X-Robots-Tag", "noindex, nofollow");
-      safeHeaders.set("Cache-Control", "no-store");
+      const publicMedia = live() && ["GET","HEAD"].includes(request.method) &&
+        response.status === 200 && !safeHeaders.has("Set-Cookie") &&
+        /^\/product-media\/[a-f0-9]{64}\.webp$/.test(url.pathname) &&
+        safeHeaders.get("Content-Type")?.startsWith("image/webp");
+      if (!publicMedia) safeHeaders.set("Cache-Control", "no-store");
       return new Response(response.body, { status: response.status, statusText: response.statusText, headers: safeHeaders });
     } catch {
       console.error("AERLON_WORKER_RUNTIME_FAILURE");

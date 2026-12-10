@@ -205,9 +205,9 @@ function rackProductCard(p,index,feature=false){
   });
   const pic=document.createElement("div");pic.className="pic rack-media";
   const img=document.createElement("img");
+  img.loading=index<4?"eager":"lazy";img.decoding="async";
   img.src=productImages(p)[0]||p.image||"";
   img.alt=p.name||"AERLON product";img.width=800;img.height=1000;
-  img.loading=index<4?"eager":"lazy";img.decoding="async";
   img.onerror=()=>{img.style.display="none";pic.classList.add("image-unavailable")};
   rackBackdrop(p,img,pic);pic.append(img,productHeart(p));markSoldOut(p,card,pic);
   const label=productOfferLabel(p);

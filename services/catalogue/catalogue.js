@@ -17,16 +17,19 @@ async function getProducts(pool) {
 }
 
 async function readCatalogue(pool) {
-  const products = await getProducts(pool);
+  const [products, categoryResult, inventoryResult] = await Promise.all([
+    getProducts(pool),
+    pool.query("SELECT name FROM product_categories ORDER BY name"),
+    pool.query("SELECT product_id, color, size, quantity FROM inventory_variants ORDER BY color, size").catch(() => null)
+  ]);
   const activeProducts = products.filter(product =>
     product && typeof product === "object" && product.active !== false
   );
 
   const inventoryByProduct = new Map();
   try {
-    const variants = await pool.query(
-      "SELECT product_id, color, size, quantity FROM inventory_variants ORDER BY color, size"
-    );
+    if (!inventoryResult) throw new Error("Inventory unavailable");
+    const variants = inventoryResult;
     for (const row of variants.rows) {
       const productId = String(row.product_id);
       if (!inventoryByProduct.has(productId)) inventoryByProduct.set(productId, []);
@@ -83,7 +86,7 @@ async function readCatalogue(pool) {
 
   const rawThreshold=Number(process.env.INVENTORY_LOW_STOCK_THRESHOLD??3);
   const lowStockThreshold=Number.isInteger(rawThreshold)&&rawThreshold>=1&&rawThreshold<=100?rawThreshold:3;
-  const categories = (await pool.query("SELECT name FROM product_categories ORDER BY name")).rows.map(row => row.name);
+  const categories = categoryResult.rows.map(row => row.name);
   return {
     categories,
     lowStockThreshold,
