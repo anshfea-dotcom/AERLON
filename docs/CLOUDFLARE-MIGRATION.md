@@ -26,3 +26,7 @@ The Worker build uses the Node bundler platform and depd’s existing browser de
 - Test transactional emails only with sandbox recipients and payment flows only in Razorpay test mode. Verify webhooks, callbacks, and outbound email transport before cutover.
 - On phone and desktop: customer and admin flows, SEO metadata/canonical URLs, no indexing of staging, production indexing enabled after cutover, and performance. Compare against current Render service.
 - Keep Render live during migration; take an independent database export and confirm rollback plan before any production traffic switch. Neon backup branch is useful but is not an independent database export.
+
+## First connected build
+
+Trigger deployment from the migration branch after repository permissions are granted. A 503 response is expected until the isolated staging configuration is provided; do not add production credentials. Verify the deployed commit and protect all staging traffic with Access before creating any runtime secrets.
