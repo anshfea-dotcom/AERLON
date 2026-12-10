@@ -63,7 +63,7 @@ const access = createAccessControls({ getStaff: repository.getStaff, pool });
 const { safeEqual, requireAdmin, requireOwner, audit } = access;
 const context = {
   ...repository, ...access, pool, cleanText, normalizeProductFamilyValue,
-  SESSION_COOKIE
+  SESSION_COOKIE, defer: options.defer
 };
 
 app.disable("x-powered-by");
@@ -273,6 +273,7 @@ registerWarehouses(app, context);
 registerAdminCatalogue(app, context);
 registerInventory(app, context);
 registerAdminNotifications(app, context);
+require("./services/store/order-alerts").register(app, context);
 registerCheckout(app, context);
 registerAffiliates(app, context);
 registerGiftCards(app, context);

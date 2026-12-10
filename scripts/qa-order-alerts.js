@@ -1,0 +1,20 @@
+"use strict";
+const assert=require("node:assert/strict");
+const alerts=require("../services/store/order-alerts");
+(async()=>{
+assert(alerts.emailValid("owner@example.com"));
+assert(!alerts.emailValid("bad address@example.com"));
+const msg=alerts.message("MC-123","new_order");
+assert(msg.html.includes("https://aerlon.in/admin.html?order=MC-123"));
+assert(!msg.html.includes("customer"));
+process.env.AERLON_STAGE="production";process.env.AERLON_ORDER_ALERTS_ENABLED="true";process.env.RESEND_API_KEY="mock";
+let sent=0;global.fetch=async(_url,opts)=>{sent++;assert(opts.headers["Idempotency-Key"]);return {ok:true,json:async()=>({id:"mock-id"})}};
+let queries=[];
+const pool={query:async(sql,args)=>{queries.push([sql,args]);if(sql.includes("WITH candidate"))return {rows:[{id:"qa",recipient_id:"r",order_id:"MC-123",event:"new_order"}]};if(sql.includes("LEFT JOIN staff"))return {rows:[{email:"owner@example.invalid",active:true,verified_at:new Date(),events:["new_order"]}]};return {rows:[]};}};
+await alerts.drain(pool,()=>true);assert.equal(sent,1);assert(queries.some(([s])=>s.includes("status='sent'")));
+queries=[];await alerts.drain(pool,()=>true);assert.equal(sent,2);
+const paused={query:async(sql)=>sql.includes("WITH candidate")?{rows:[{id:"q",recipient_id:"r",order_id:"MC-123",event:"new_order"}]}:sql.includes("LEFT JOIN staff")?{rows:[{active:false}]}:{rows:[]}};
+await alerts.drain(paused,()=>true);assert.equal(sent,2);
+process.env.AERLON_ORDER_ALERTS_ENABLED="false";await alerts.drain(pool,()=>true);assert.equal(sent,2);
+console.log("PASS order alerts: secure URL, validation, mock delivery, paused recipient, feature gate");
+})().catch(e=>{console.error(e);process.exitCode=1});
