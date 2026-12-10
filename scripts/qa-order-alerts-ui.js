@@ -1,0 +1,26 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const register=require('../services/store/orders');
+const html=fs.readFileSync('public/admin.html','utf8');
+const css=fs.readFileSync('public/assets/css/admin-order-alerts.css','utf8');
+const js=fs.readFileSync('public/assets/js/admin-order-alerts.js','utf8');
+assert(html.includes('admin-order-alerts.css?v=2'));
+assert(html.includes('id="alertsDialog"'));
+assert(css.includes('@container (max-width:600px)'));
+assert(js.includes('type="checkbox"'));
+const routes={};
+const app={get:(path,...handlers)=>routes[path]=handlers,patch(){},post(){},delete(){}};
+const admin=()=>{},permission=()=>{};
+let order={items:[{id:'p1'},{id:'p2'},{id:'p1'},{id:'p3'}]};
+register(app,{requireAdmin:admin,requirePermission:p=>{assert(typeof p==='string');return permission},requireOwner:admin,getOrder:async()=>order,pool:{query:async(sql,args)=>{assert(sql.includes('ANY($1::text[])'));assert.deepEqual(args,[['p1','p2','p3']]);return {rows:[{id:'p1',image:'/product-media/example.webp'},{id:'p2',image:'javascript:alert(1)',first_image:'https://example.com/photo.jpg'},{id:'p3',image:'//unsafe.example/x'}]}}}});
+(async()=>{
+ const [auth,perm,handler]=routes['/api/admin/orders/:id/photos'];
+ assert.equal(auth,admin);assert.equal(perm,permission);
+ let payload,status=200;
+ const res={set(){},status(n){status=n;return this},json(x){payload=x}};
+ await handler({params:{id:'order1'},adminSession:{role:'staff'}},res,e=>{throw e});
+ assert.deepEqual(payload.photos,[{id:'p1',image:'/product-media/example.webp'},{id:'p2',image:'https://example.com/photo.jpg'},{id:'p3',image:null}]);
+ order.archivedAt=new Date();await handler({params:{id:'order1'},adminSession:{role:'staff'}},res,e=>{throw e});assert.equal(status,404);
+ console.log('PASS order-alert UI structure, photo lookup, access middleware, safe image paths and archived restriction');
+})().catch(e=>{console.error(e);process.exitCode=1});
