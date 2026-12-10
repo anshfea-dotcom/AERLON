@@ -3,6 +3,14 @@ const crypto = require("node:crypto");
 const nodemailer = require("nodemailer");
 const { emailTemplate, welcome } = require("./email-branding");
 
+// The staging database is a clone: only a deliberately registered QA account
+// may receive password reset mail or consume a reset token.
+const stagingReset = () => process.env.AERLON_STAGE === "staging";
+const stagingResetEmail = () => (process.env.AERLON_RESET_TEST_EMAIL || "").trim().toLowerCase();
+const QA_NAME = "AERLON QA";
+const QA_RESET_ORIGIN = "https://aerlon.anshfea.workers.dev";
+const QA_RESET_FROM = "AERLON <no-reply@aerlon.in>";
+
 module.exports = function registerCustomers(app, { cleanText, pool, hashPassword, verifyPassword, getOrder, getProduct }) {
   // Customer authentication and reviews. Customer sessions are kept separate from admin sessions.
   function publicCustomer(row) {
@@ -137,14 +145,19 @@ module.exports = function registerCustomers(app, { cleanText, pool, hashPassword
 
       // A fixed response also prevents account enumeration when email transport fails.
       const resetResponse = { ok: true, message: "If an account exists for that email, a password reset link will be sent if delivery is available." };
-      const found = await pool.query("SELECT id FROM customers WHERE email = $1", [email]);
+      const staging = stagingReset();
+      if (staging && (!stagingResetEmail() || email !== stagingResetEmail())) return res.json(resetResponse);
+      const found = await pool.query(staging
+        ? "SELECT id FROM customers WHERE email = $1 AND name = $2 AND password_enabled = TRUE"
+        : "SELECT id FROM customers WHERE email = $1", staging ? [email, QA_NAME] : [email]);
       if (found.rowCount) {
         const resendApiKey = process.env.RESEND_API_KEY;
         const smtpUser = (process.env.GMAIL_USER || process.env.SMTP_USER || process.env.EMAIL_USER || "").trim();
         const smtpPassword = String(process.env.GMAIL_APP_PASSWORD || process.env.SMTP_PASS || process.env.EMAIL_PASS || "").replace(/\s+/g, "");
         const fromEmail = (process.env.PASSWORD_RESET_FROM || (smtpUser ? `AERLON <${smtpUser}>` : "AERLON <onboarding@resend.dev>")).trim();
-        const baseUrl = process.env.PASSWORD_RESET_BASE_URL;
-        const smtpConfigured = Boolean(smtpUser && smtpPassword);
+        const baseUrl = staging ? QA_RESET_ORIGIN : process.env.PASSWORD_RESET_BASE_URL;
+        const smtpConfigured = !staging && Boolean(smtpUser && smtpPassword);
+        if (staging && (!resendApiKey || fromEmail !== QA_RESET_FROM)) return res.json(resetResponse);
 
         if (!smtpConfigured && !resendApiKey) {
           console.error("Password reset email transport unavailable.");
@@ -203,7 +216,8 @@ module.exports = function registerCustomers(app, { cleanText, pool, hashPassword
             const emailResponse = await fetch("https://api.resend.com/emails", {
               method: "POST",
               headers: { "Authorization": `Bearer ${resendApiKey}`, "Content-Type": "application/json" },
-              body: JSON.stringify({ from: fromEmail, to: [email], subject, text: textBody, html: htmlBody })
+              body: JSON.stringify({ from: fromEmail, to: [email], subject, text: textBody, html: htmlBody }),
+              signal: AbortSignal.timeout(6000)
             });
             // Do not retain or log email-provider response bodies.
             if (!emailResponse.ok) throw new Error("Password reset delivery declined.");
@@ -244,6 +258,17 @@ module.exports = function registerCustomers(app, { cleanText, pool, hashPassword
         return res.status(400).json({ error: "This reset link is invalid or has expired." });
       }
       const customerId = found.rows[0].customer_id;
+      if (stagingReset()) {
+        const allowed = stagingResetEmail();
+        const qa = allowed && await client.query(
+          "SELECT id FROM customers WHERE id = $1 AND email = $2 AND name = $3 AND password_enabled = TRUE FOR UPDATE",
+          [customerId, allowed, QA_NAME]
+        );
+        if (!qa || !qa.rowCount) {
+          await client.query("ROLLBACK");
+          return res.status(400).json({ error: "This reset link is invalid or has expired." });
+        }
+      }
       const updated = await client.query(
         "UPDATE customers SET password_salt = $1, password_hash = $2, updated_at = NOW() WHERE id = $3",
         [salt, hash, customerId]

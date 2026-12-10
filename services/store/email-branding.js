@@ -30,6 +30,7 @@ function emailTemplate({ title, message, action, url, footer, unsubscribe }) {
 
 // Transactional notifications must never affect successful signup, checkout or order updates.
 async function sendTransactional({ to, subject, title, message, action, url, footer, key }) {
+  if (process.env.AERLON_STAGE === "staging") return false;
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(to || ""))) return false;
   const smtpUser = (process.env.GMAIL_USER || process.env.SMTP_USER || process.env.EMAIL_USER || "").trim();
   const smtpPassword = String(process.env.GMAIL_APP_PASSWORD || process.env.SMTP_PASS || process.env.EMAIL_PASS || "").replace(/\s+/g, "");

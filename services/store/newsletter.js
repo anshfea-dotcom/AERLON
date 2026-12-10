@@ -43,6 +43,7 @@ module.exports=function registerNewsletter(app,{pool,requireAdmin,requireOwner,n
   app.post("/api/admin/newsletter/send",requireAdmin,requireOwner,async(req,res,next)=>{
     let transport;
     try{
+      if(process.env.AERLON_STAGE==="staging")return res.status(403).json({error:"Marketing email is disabled in staging."});
       const subject=String(req.body?.subject||"").trim(),message=String(req.body?.message||"").trim();
       if(req.body?.confirmed!==true||!subject||subject.length>120||/[\r\n]/.test(subject)||!message||message.length>3000)
         return res.status(400).json({error:"Enter a valid subject and message, and confirm sending."});

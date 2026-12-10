@@ -2,6 +2,8 @@
 const assert = require("node:assert/strict");
 const {emailTemplate,welcome,orderEmail,LOGO} = require("../services/store/email-branding");
 const registerCustomers = require("../services/store/customers");
+const registerNewsletter = require("../services/store/newsletter");
+const {createDeliveryTracker} = require("../services/store/newsletter-delivery");
 const {confirmCapturedPayment} = require("../services/store/payment");
 
 (async () => {
@@ -10,6 +12,7 @@ const {confirmCapturedPayment} = require("../services/store/payment");
   const sent = [];
   try {
     for (const key of ["GMAIL_USER","SMTP_USER","EMAIL_USER","GMAIL_APP_PASSWORD","SMTP_PASS","EMAIL_PASS","TRANSACTIONAL_FROM"]) delete process.env[key];
+    delete process.env.AERLON_STAGE;
     process.env.RESEND_API_KEY = "mock-only";
     process.env.PASSWORD_RESET_FROM = "AERLON <qa@example.test>";
     process.env.PASSWORD_RESET_BASE_URL = "https://aerlon.in";
@@ -68,6 +71,66 @@ const {confirmCapturedPayment} = require("../services/store/payment");
     }
     global.fetch=async()=>({ok:false});
     assert.equal(await welcome(customer),false);
+    // Staging must never reach the copied customer database for an unapproved recipient.
+    process.env.AERLON_STAGE = "staging";
+    process.env.PASSWORD_RESET_FROM = "AERLON <no-reply@aerlon.in>";
+    process.env.AERLON_RESET_TEST_EMAIL = "qa@example.test";
+    const stageRoutes = {};
+    const stageApp = {...app,post:(path,...handlers)=>stageRoutes[path]=handlers.at(-1)};
+    const calls = [];
+    let qaAccount = true;
+    const stagePool = {
+      query:async(sql,params)=>{
+        calls.push({sql,params});
+        if(sql.startsWith("SELECT id FROM customers")) {
+          assert.deepEqual(params,["qa@example.test","AERLON QA"]);
+          return {rowCount:qaAccount?1:0,rows:qaAccount?[{id:"cus_test"}]:[]};
+        }
+        if(sql.includes("password_reset_tokens"))return {rowCount:1,rows:[]};
+        throw Error("Unexpected staging query");
+      },
+      connect:async()=>({release(){},query:async(sql,params)=>{
+        calls.push({sql,params});
+        if(sql.startsWith("SELECT customer_id"))return {rowCount:1,rows:[{customer_id:"cus_test"}]};
+        if(sql.startsWith("SELECT id FROM customers")) {
+          assert.deepEqual(params,["cus_test","qa@example.test","AERLON QA"]);
+          return {rowCount:qaAccount?1:0,rows:[]};
+        }
+        return {rowCount:1,rows:[]};
+      }})
+    };
+    registerCustomers(stageApp,{pool:stagePool,cleanText:(str,max)=>String(str||"").slice(0,max),hashPassword:()=>({salt:"qa",hash:"qa"})});
+    registerNewsletter(stageApp,{pool:stagePool,requireAdmin:()=>{},requireOwner:()=>{}});
+    let stageSent = [];
+    global.fetch = async(url,opts)=>{assert.equal(url,"https://api.resend.com/emails");stageSent.push(JSON.parse(opts.body));return {ok:true};};
+    await stageRoutes["/api/auth/forgot-password"]({body:{email:"other@example.test"}},res,next);
+    assert.equal(calls.length,0);
+    await welcome(customer); await orderEmail(order); await orderEmail(order,true);
+    await stageRoutes["/api/admin/newsletter/send"]({body:{confirmed:true,subject:"test",message:"test"}},res,next);
+    assert.equal(res.code,403);
+    assert.equal((await createDeliveryTracker(stagePool).refresh()).checked,0);
+    assert.equal(calls.length,0);
+    assert.equal(stageSent.length,0);
+    qaAccount=false;
+    await stageRoutes["/api/auth/forgot-password"]({body:{email:"qa@example.test"}},res,next);
+    assert.equal(stageSent.length,0);
+    await stageRoutes["/api/auth/reset-password"]({body:{token:"test",password:"new-password"}},res,next);
+    assert.equal(res.code,400);
+    assert.ok(!calls.some(c=>c.sql.startsWith("UPDATE customers")));
+    qaAccount=true;
+    await stageRoutes["/api/auth/forgot-password"]({body:{email:"qa@example.test"}},res,next);
+    assert.equal(stageSent.length,1);
+    assert.deepEqual(stageSent[0].to,["qa@example.test"]);
+    assert.match(stageSent[0].text,/https:\/\/aerlon\.anshfea\.workers\.dev\/reset-password\.html\?token=/);
+    await stageRoutes["/api/auth/reset-password"]({body:{token:"test",password:"new-password"}},res,next);
+    assert.equal(res.body.ok,true);
+    assert.ok(calls.some(c=>c.sql.startsWith("UPDATE customers")));
+    delete process.env.AERLON_RESET_TEST_EMAIL;
+    const before=calls.length;
+    await stageRoutes["/api/auth/forgot-password"]({body:{email:"qa@example.test"}},res,next);
+    assert.equal(calls.length,before);
+    assert.equal(stageSent.length,1);
+    console.log("PASS staging password reset isolation: allowlisted QA only; welcome/order/newsletter blocked (mock only)");
     console.log("PASS branded email: signup, secure reset, order, shipment, replay, HTML escaping, provider failure (mock only)");
   } finally {
     global.fetch=originalFetch;

@@ -25,8 +25,9 @@ function configurationIssue() {
   if (env.AERLON_STAGE !== "staging") return "invalid_stage";
   const missing = ["AERLON_TEST_DB_HOST", "SESSION_SECRET", "ADMIN_USERNAME", "ADMIN_PASSWORD", "DATABASE_URL"].filter(key => !env[key]);
   if (missing.length) return "missing:" + missing.join(",");
-  // Do not let a staging copy send real email or reach production helper services.
-  if (["RESEND_API_KEY", "SMTP_PASS", "EMAIL_PASS", "GMAIL_APP_PASSWORD", "CATALOGUE_SERVICE_URL", "MEDIA_SERVICE_URL"].some(key => env[key])) return "external_service_configured";
+  // Password-reset-only Resend is restricted to a dedicated QA recipient in the app.
+  // All other email transports and production helper services remain blocked.
+  if ([ "SMTP_PASS", "EMAIL_PASS", "GMAIL_APP_PASSWORD", "CATALOGUE_SERVICE_URL", "MEDIA_SERVICE_URL"].some(key => env[key])) return "external_service_configured";
   if (env.RAZORPAY_KEY_ID && !env.RAZORPAY_KEY_ID.startsWith("rzp_test_")) return "non_test_payment_key";
   try {
     const url = new URL(env.DATABASE_URL);
