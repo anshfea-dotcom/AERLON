@@ -1,7 +1,10 @@
 
-require("./services/production-runtime").install();
-require("dotenv").config({ quiet: true, debug: false });
-require("./services/production-runtime").disableDebug();
+function createApp(options = {}) {
+if (!options.worker) {
+  require("./services/production-runtime").install();
+  require("dotenv").config({ quiet: true, debug: false });
+  require("./services/production-runtime").disableDebug();
+}
 
 const express = require("express");
 const path = require("path");
@@ -27,10 +30,11 @@ if (
   console.error(
     "Required startup configuration missing"
   );
+  if (options.worker) throw new Error("Required startup configuration missing");
   process.exit(1);
 }
 
-const pool = createPool(8);
+const pool = options.pool || createPool(8);
 const catalogue = createCatalogueClient(() => readCatalogue(pool));
 const createAccessControls = require("./services/store/security");
 const initDatabase = require("./services/store/schema");
@@ -63,6 +67,7 @@ const context = {
 };
 
 app.disable("x-powered-by");
+if (options.onResponse) app.use(options.onResponse);
 app.use((req, res, next) => {
   req.requestId = crypto.randomUUID();
   res.setHeader("X-Request-Id", req.requestId);
@@ -87,6 +92,7 @@ app.set("trust proxy", 1);
 // Public crawler endpoints must not depend on session or database middleware.
 for (const filename of ["robots.txt", "sitemap.xml"]) {
   app.get("/" + filename, (_req, res) => {
+    if (options.templates) return res.type(filename.endsWith(".xml") ? "application/xml" : "text/plain").set("Cache-Control", "public, max-age=300").send(options.templates[filename]);
     res.sendFile(path.join(ROOT, "public", filename), { maxAge: 300000 });
   });
 }
@@ -167,6 +173,7 @@ app.use(
       pool,
       tableName: "user_sessions",
       createTableIfMissing: false,
+      ...(options.worker ? { pruneSessionInterval: false } : {}),
       ttl: Math.floor(SESSION_TTL_MS / 1000)
     }),
     secret: process.env.SESSION_SECRET || process.env.ADMIN_PASSWORD,
@@ -182,23 +189,32 @@ app.use(
   })
 );
 
-require('./services/store/account-pages')(app);
-app.get('/account', (_req, res) => res.set('Cache-Control', 'no-store').sendFile(path.join(ROOT, 'views', 'customer-account.html')));
+require('./services/store/account-pages')(app, options.templates?.account);
+app.get('/account', (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (options.templates) return res.type('html').send(options.templates.customerAccount);
+  return res.sendFile(path.join(ROOT, 'views', 'customer-account.html'));
+});
 
 // Keep published asset URLs usable by cached HTML and existing product records.
-app.use("/editorial", express.static(path.join(ROOT, "public/assets/images/editorial")));
-for (const directory of ["css", "js"]) {
-  app.use(express.static(path.join(ROOT, "public/assets", directory)));
+if (!options.worker) {
+  app.use("/editorial", express.static(path.join(ROOT, "public/assets/images/editorial")));
+  for (const directory of ["css", "js"]) {
+    app.use(express.static(path.join(ROOT, "public/assets", directory)));
+  }
 }
-registerSEO(app,context,path.join(ROOT,"public","index.html"));
+if (options.templates) registerSEO(app,context,null,options.templates.home);
+else registerSEO(app,context,path.join(ROOT,"public","index.html"));
 // Never serve a stale admin shell: old HTML may reference old scripts after a release.
 app.get("/admin.html", (_req, res) => {
   res.set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
   res.set("Pragma", "no-cache");
   res.set("Expires", "0");
+  if (options.templates) return res.type("html").send(options.templates.admin);
   res.sendFile(path.join(ROOT, "public", "admin.html"));
 });
-app.use(express.static(path.join(ROOT, "public")));
+if (options.assetMiddleware) app.use(options.assetMiddleware);
+else app.use(express.static(path.join(ROOT, "public")));
 
 app.get("/health", async (_req, res) => {
   try {
@@ -269,6 +285,7 @@ app.use((req, res, next) => {
     });
   }
 
+  if (options.templates) return res.type("html").send(options.templates.home);
   res.sendFile(
     path.join(ROOT, "public", "index.html"),
     error => {
@@ -301,6 +318,11 @@ async function start() {
   });
 }
 
+return { app, start, pool, catalogue, media, newsletterTracker };
+}
+
+if (require.main === module) {
+const { start, pool, catalogue, media } = createApp();
 start().catch(error => {
   console.error("Could not start AERLON:");
   process.exit(1);
@@ -315,3 +337,6 @@ process.on("SIGTERM", async () => {
     process.exit(0);
   }
 });
+
+}
+module.exports = { createApp };

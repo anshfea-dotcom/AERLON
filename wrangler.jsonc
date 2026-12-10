@@ -1,0 +1,25 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "aerlon",
+  "main": "worker/index.mjs",
+  "compatibility_date": "2026-08-04",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "define": { "__dirname": "\"/bundle\"", "__filename": "\"/bundle/index.js\"" },
+  "alias": { "depd": "depd/lib/browser/index.js" },
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "html_handling": "none",
+    "not_found_handling": "none"
+  },
+  "rules": [
+    { "type": "Text", "globs": ["**/*.html", "**/*.txt", "**/*.xml"], "fallthrough": true }
+  ],
+  "vars": {
+    "NODE_ENV": "production",
+    "AERLON_STAGE": "staging"
+  }
+}

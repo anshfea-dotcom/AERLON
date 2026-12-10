@@ -34,8 +34,8 @@ function render(template,profile,options={}){
     .replace(/<link\s+rel="canonical"[^>]*>/gi,"");
   return head+meta+template.slice(boundary);
 }
-module.exports=function registerSEO(app,{pool,requireAdmin,requireOwner,audit},templatePath){
-  const template=fs.readFileSync(templatePath,"utf8");
+module.exports=function registerSEO(app,{pool,requireAdmin,requireOwner,audit},templatePath,source){
+  const template=source??fs.readFileSync(templatePath,"utf8");
   async function current(){
     const found=await pool.query("SELECT data FROM store_settings WHERE key=$1",["seo_profile"]);
     return {...BASE,...(found.rows[0]?.data||{})};
