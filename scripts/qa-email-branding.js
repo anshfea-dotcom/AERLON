@@ -13,6 +13,7 @@ const {confirmCapturedPayment} = require("../services/store/payment");
   try {
     for (const key of ["GMAIL_USER","SMTP_USER","EMAIL_USER","GMAIL_APP_PASSWORD","SMTP_PASS","EMAIL_PASS","TRANSACTIONAL_FROM"]) delete process.env[key];
     delete process.env.AERLON_STAGE;
+    delete process.env.AERLON_EMAIL_MODE;
     process.env.RESEND_API_KEY = "mock-only";
     process.env.PASSWORD_RESET_FROM = "AERLON <qa@example.test>";
     process.env.PASSWORD_RESET_BASE_URL = "https://aerlon.in";
@@ -130,6 +131,19 @@ const {confirmCapturedPayment} = require("../services/store/payment");
     await stageRoutes["/api/auth/forgot-password"]({body:{email:"qa@example.test"}},res,next);
     assert.equal(calls.length,before);
     assert.equal(stageSent.length,1);
+    // Production Worker must send reset links to the canonical domain, but no other emails.
+    process.env.AERLON_STAGE = "production";
+    process.env.AERLON_EMAIL_MODE = "password-reset-only";
+    process.env.PASSWORD_RESET_BASE_URL = "https://aerlon.in";
+    const beforeLive=stageSent.length;
+    await welcome(customer); await orderEmail(order);
+    await stageRoutes["/api/admin/newsletter/send"]({body:{confirmed:true,subject:"test",message:"test"}},res,next);
+    assert.equal(res.code,403);
+    assert.equal(stageSent.length,beforeLive);
+    await routes["/api/auth/forgot-password"]({body},res,next);
+    assert.equal(stageSent.length,beforeLive+1);
+    assert.match(stageSent.at(-1).text,/https:\/\/aerlon\.in\/reset-password\.html\?token=/);
+    console.log("PASS production password-reset-only isolation (mock only)");
     console.log("PASS staging password reset isolation: allowlisted QA only; welcome/order/newsletter blocked (mock only)");
     console.log("PASS branded email: signup, secure reset, order, shipment, replay, HTML escaping, provider failure (mock only)");
   } finally {

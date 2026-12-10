@@ -1,14 +1,27 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "aerlon",
+  "name": "aerlon-production",
   "main": "worker/index.mjs",
   "compatibility_date": "2026-08-04",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
   "workers_dev": true,
   "preview_urls": false,
-  "observability": { "logs": { "enabled": true, "invocation_logs": true } },
-  "define": { "__dirname": "\"/bundle\"", "__filename": "\"/bundle/index.js\"" },
-  "alias": { "depd": "depd/lib/browser/index.js", "pdfkit": "pdfkit/js/pdfkit.standalone.js" },
+  "observability": {
+    "logs": {
+      "enabled": true,
+      "invocation_logs": true
+    }
+  },
+  "define": {
+    "__dirname": "\"/bundle\"",
+    "__filename": "\"/bundle/index.js\""
+  },
+  "alias": {
+    "depd": "depd/lib/browser/index.js",
+    "pdfkit": "pdfkit/js/pdfkit.standalone.js"
+  },
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
@@ -17,12 +30,28 @@
     "not_found_handling": "none"
   },
   "rules": [
-    { "type": "Text", "globs": ["**/*.html", "**/*.txt", "**/*.xml"], "fallthrough": true }
+    {
+      "type": "Text",
+      "globs": [
+        "**/*.html",
+        "**/*.txt",
+        "**/*.xml"
+      ],
+      "fallthrough": true
+    }
   ],
   "vars": {
     "NODE_ENV": "production",
-    "AERLON_STAGE": "staging",
+    "AERLON_STAGE": "production",
     "PASSWORD_RESET_FROM": "AERLON <no-reply@aerlon.in>",
-    "PASSWORD_RESET_BASE_URL": "https://aerlon.anshfea.workers.dev"
+    "PASSWORD_RESET_BASE_URL": "https://aerlon.in",
+    "AERLON_EMAIL_MODE": "password-reset-only",
+    "STOREFRONT_URL": "https://aerlon.in",
+    "ALLOWED_ORIGIN": "https://aerlon.in,https://www.aerlon.in"
+  },
+  "triggers": {
+    "crons": [
+      "*/15 * * * *"
+    ]
   }
 }

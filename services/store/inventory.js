@@ -8,7 +8,7 @@ module.exports = function registerInventory(app, { pool, requireAdmin, requireOw
   const {stockContext}=require("./stock-context");
   async function withStockActor(req,reason,fn){const db=await pool.connect();try{await db.query("BEGIN");await stockContext(db,reason,req.adminSession.username);const result=await fn(db);await db.query("COMMIT");return result;}catch(error){await db.query("ROLLBACK").catch(()=>{});throw error;}finally{db.release();}}
   async function notifyRestockedVariant(productId, color, size) {
-    if (process.env.AERLON_STAGE === "staging") return;
+    if ((process.env.AERLON_STAGE === "staging" || process.env.AERLON_EMAIL_MODE === "password-reset-only")) return;
     try {
       const subscribers = await pool.query(
         `SELECT sn.id, c.email, c.name, p.data->>'name' AS product_name

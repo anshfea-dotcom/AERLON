@@ -22,7 +22,7 @@ function matchesTime(mail,row){
 function createDeliveryTracker(pool,{fetcher=(...args)=>fetch(...args),pause=delay}={}){
   let inFlight=null;
   async function refresh(){
-    if(process.env.AERLON_STAGE==="staging")return {checked:0,warning:"Delivery tracking is disabled in staging."};
+    if((process.env.AERLON_STAGE==="staging"||process.env.AERLON_EMAIL_MODE==="password-reset-only"))return {checked:0,warning:"Delivery tracking is disabled in this deployment."};
     const key=process.env.RESEND_API_KEY;
     if(!key)return {checked:0,warning:"Resend not configured; delivery confirmation is unavailable."};
     const rows=(await pool.query(`SELECT campaign,email,status,provider_id,provider_event,created_at

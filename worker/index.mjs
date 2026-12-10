@@ -6,6 +6,7 @@ import { isIP } from "node:net";
 import { ipKeyGenerator } from "express-rate-limit";
 import { createApp } from "../server.js";
 import { createPool } from "../services/database.js";
+import automationJobs from "../services/store/advanced-automations.js";
 import { isSourceMapPath } from "../services/store/safe-errors.js";
 import account from "../views/account.html";
 import customerAccount from "../views/customer-account.html";
@@ -16,23 +17,29 @@ import sitemap from "../public/sitemap.xml";
 
 const scope = new AsyncLocalStorage();
 const templates = { account, customerAccount, home, admin, "robots.txt": robots, "sitemap.xml": sitemap };
+const live = () => env.AERLON_STAGE === "production";
+const liveHost = hostname => ["aerlon.in", "www.aerlon.in"].includes(hostname);
+const productionHosts = new Set(["ep-jolly-hat-b4ub1awy.c-6.us-east-2.aws.neon.tech", "ep-jolly-hat-b4ub1awy-pooler.c-6.us-east-2.aws.neon.tech"]);
 const failure = () => Response.json({ error: "Service unavailable" }, { status: 503, headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" } });
 let handler;
 
-// Never connect a branch with an unexpected host. Test credentials must be
-// distinct from the production connection and verified independently in Neon.
+// Require the intended database before initializing the application.
 function configurationIssue() {
-  if (env.AERLON_STAGE !== "staging") return "invalid_stage";
-  const missing = ["AERLON_TEST_DB_HOST", "SESSION_SECRET", "ADMIN_USERNAME", "ADMIN_PASSWORD", "DATABASE_URL"].filter(key => !env[key]);
+  if (!["staging", "production"].includes(env.AERLON_STAGE)) return "invalid_stage";
+  const required = ["SESSION_SECRET", "ADMIN_USERNAME", "ADMIN_PASSWORD", "DATABASE_URL"];
+  if (!live()) required.push("AERLON_TEST_DB_HOST");
+  const missing = required.filter(key => !env[key]);
   if (missing.length) return "missing:" + missing.join(",");
-  // Password-reset-only Resend is restricted to a dedicated QA recipient in the app.
-  // All other email transports and production helper services remain blocked.
-  if ([ "SMTP_PASS", "EMAIL_PASS", "GMAIL_APP_PASSWORD", "CATALOGUE_SERVICE_URL", "MEDIA_SERVICE_URL"].some(key => env[key])) return "external_service_configured";
-  if (env.RAZORPAY_KEY_ID && !env.RAZORPAY_KEY_ID.startsWith("rzp_test_")) return "non_test_payment_key";
+  if (["SMTP_PASS", "EMAIL_PASS", "GMAIL_APP_PASSWORD", "CATALOGUE_SERVICE_URL", "MEDIA_SERVICE_URL"].some(key => env[key])) return "external_service_configured";
+  if (live()) {
+    if (env.AERLON_EMAIL_MODE !== "password-reset-only") return "invalid_email_mode";
+    if (env.PASSWORD_RESET_BASE_URL !== "https://aerlon.in" || env.PASSWORD_RESET_FROM !== "AERLON <no-reply@aerlon.in>") return "invalid_reset_configuration";
+    if (["RAZORPAY_KEY_ID","RAZORPAY_KEY_SECRET","RAZORPAY_WEBHOOK_SECRET","AERLON_RESET_TEST_EMAIL","AERLON_TEST_DB_HOST"].some(key => env[key])) return "unexpected_test_or_payment_config";
+  } else if (env.RAZORPAY_KEY_ID && !env.RAZORPAY_KEY_ID.startsWith("rzp_test_")) return "non_test_payment_key";
   try {
     const url = new URL(env.DATABASE_URL);
     if (!["postgres:", "postgresql:"].includes(url.protocol)) return "invalid_database_url";
-    if (url.hostname !== env.AERLON_TEST_DB_HOST) return "database_host_mismatch";
+    if (live() ? !productionHosts.has(url.hostname) || url.pathname !== "/neondb" : url.hostname !== env.AERLON_TEST_DB_HOST || productionHosts.has(url.hostname)) return "database_host_mismatch";
     return null;
   } catch {
     return "invalid_database_url";
@@ -51,7 +58,7 @@ const pool = {
 };
 
 // Shared PostgreSQL counters enforce the same window in every Worker isolate.
-// Use only the independently verified staging database and never store raw IPs.
+// Never store raw IPs.
 function ratePolicy(method, pathname) {
   const path = pathname.toLowerCase().replace(/\/+$/, "");
   const under = prefix => path === prefix || path.startsWith(prefix + "/");
@@ -142,14 +149,38 @@ function getHandler() {
 }
 
 export default {
+  async scheduled(_controller, _bindings, ctx) {
+    if (!live() || env.AERLON_AUTOMATIONS_ENABLED !== "true" || configurationIssue()) return;
+    const state = {pool:null};
+    ctx.waitUntil(scope.run(state, async () => {
+      try {
+        const db = localPool();
+        await automationJobs.evaluate(db);
+        // Bounded cleanup of expired records only, with existing table indexes.
+        await db.query("DELETE FROM user_sessions WHERE sid IN (SELECT sid FROM user_sessions WHERE expire < NOW() LIMIT 500)");
+        await db.query("DELETE FROM customer_login_limits WHERE key IN (SELECT key FROM customer_login_limits WHERE expires < NOW() LIMIT 500)");
+        console.log("AERLON scheduled maintenance completed");
+      } catch {
+        console.warn("AERLON scheduled maintenance deferred");
+      } finally {
+        if (state.pool) await state.pool.end().catch(()=>{});
+      }
+    }));
+  },
   async fetch(request, bindings, ctx) {
+    const url = new URL(request.url);
+    // Production data is never exposed on the workers.dev or preview hostname.
+    // Only an anonymous, fixed health response is allowed prior to DNS cutover.
+    if (live() && !liveHost(url.hostname) && !(url.pathname === "/health" && ["GET","HEAD"].includes(request.method))) {
+      return new Response("Not found", {status:404,headers:{"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow"}});
+    }
     const issue = configurationIssue();
     if (issue) {
       // Fixed codes and variable names only; never log connection details or secrets.
-      console.warn("AERLON_STAGING_CONFIG", issue);
+      console.warn("AERLON_WORKER_CONFIG", issue);
       return failure();
     }
-    const crawlerResponse = stagingRobots(request);
+    const crawlerResponse = live() ? null : stagingRobots(request);
     if (crawlerResponse) return crawlerResponse;
     const state = { pool: null, finished: null, url: request.url };
     try {
@@ -171,11 +202,11 @@ export default {
         return getHandler().fetch(normalized, bindings, ctx);
       });
       const safeHeaders = new Headers(response.headers);
-      safeHeaders.set("X-Robots-Tag", "noindex, nofollow");
+      if (!live() || !liveHost(url.hostname)) safeHeaders.set("X-Robots-Tag", "noindex, nofollow");
       safeHeaders.set("Cache-Control", "no-store");
       return new Response(response.body, { status: response.status, statusText: response.statusText, headers: safeHeaders });
     } catch {
-      console.error("AERLON_STAGING_RUNTIME_FAILURE");
+      console.error("AERLON_WORKER_RUNTIME_FAILURE");
       return failure();
     } finally {
       if (state.pool) ctx.waitUntil((state.finished || Promise.resolve()).then(() => state.pool.end()).catch(() => {}));
