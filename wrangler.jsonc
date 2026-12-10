@@ -48,6 +48,7 @@
   "vars": {
     "NODE_ENV": "production",
     "AERLON_STAGE": "production",
+    "AERLON_ORDER_ALERTS_ENABLED": "true",
     "PASSWORD_RESET_FROM": "AERLON <no-reply@aerlon.in>",
     "PASSWORD_RESET_BASE_URL": "https://aerlon.in",
     "AERLON_EMAIL_MODE": "password-reset-only",
