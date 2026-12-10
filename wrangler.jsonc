@@ -7,6 +7,11 @@
     "nodejs_compat"
   ],
   "workers_dev": true,
+  "keep_vars": true,
+  "routes": [
+    {"pattern":"aerlon.in","custom_domain":true},
+    {"pattern":"www.aerlon.in","custom_domain":true}
+  ],
   "preview_urls": false,
   "observability": {
     "logs": {
