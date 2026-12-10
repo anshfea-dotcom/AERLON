@@ -8,7 +8,7 @@
   "preview_urls": false,
   "observability": { "logs": { "enabled": true, "invocation_logs": true } },
   "define": { "__dirname": "\"/bundle\"", "__filename": "\"/bundle/index.js\"" },
-  "alias": { "depd": "depd/lib/browser/index.js" },
+  "alias": { "depd": "depd/lib/browser/index.js", "pdfkit": "pdfkit/js/pdfkit.standalone.js" },
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
