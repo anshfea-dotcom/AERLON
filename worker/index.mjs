@@ -6,6 +6,8 @@ import { isIP } from "node:net";
 import { ipKeyGenerator } from "express-rate-limit";
 import { createApp } from "../server.js";
 import { createPool } from "../services/database.js";
+import orderAlerts from "../services/store/order-alerts.js";
+import createAccessControls from "../services/store/security.js";
 import automationJobs from "../services/store/advanced-automations.js";
 import { isSourceMapPath } from "../services/store/safe-errors.js";
 import account from "../views/account.html";
@@ -141,7 +143,7 @@ function assetMiddleware(req, res, next) {
 
 function getHandler() {
   if (!handler) {
-    const { app } = createApp({ worker: true, pool, templates, assetMiddleware, onResponse: trackResponse });
+    const { app } = createApp({ worker: true, pool, templates, assetMiddleware, onResponse: trackResponse, defer: fn => {const state=scope.getStore(); if(state) state.tasks.push(Promise.resolve().then(fn).catch(()=>console.warn("Order alert delivery deferred")));} });
     app.listen(3000);
     handler = httpServerHandler({ port: 3000 });
   }
@@ -156,6 +158,7 @@ export default {
       try {
         const db = localPool();
         await automationJobs.evaluate(db);
+        if(env.AERLON_ORDER_ALERTS_ENABLED === "true") await orderAlerts.drain(db,createAccessControls({pool:db,getStaff:async()=>[]}).can);
         // Bounded cleanup of expired records only, with existing table indexes.
         await db.query("DELETE FROM user_sessions WHERE sid IN (SELECT sid FROM user_sessions WHERE expire < NOW() LIMIT 500)");
         await db.query("DELETE FROM customer_login_limits WHERE key IN (SELECT key FROM customer_login_limits WHERE expires < NOW() LIMIT 500)");
@@ -182,7 +185,7 @@ export default {
     }
     const crawlerResponse = live() ? null : stagingRobots(request);
     if (crawlerResponse) return crawlerResponse;
-    const state = { pool: null, finished: null, url: request.url };
+    const state = { pool: null, finished: null, tasks: [], url: request.url };
     try {
       const headers = new Headers(request.headers);
       headers.delete("x-forwarded-for");
@@ -209,7 +212,7 @@ export default {
       console.error("AERLON_WORKER_RUNTIME_FAILURE");
       return failure();
     } finally {
-      if (state.pool) ctx.waitUntil((state.finished || Promise.resolve()).then(() => state.pool.end()).catch(() => {}));
+      if (state.pool) ctx.waitUntil((state.finished || Promise.resolve()).then(() => Promise.allSettled(state.tasks)).then(() => state.pool.end()).catch(() => {}));
     }
   }
 };
