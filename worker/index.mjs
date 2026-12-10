@@ -18,15 +18,20 @@ let handler;
 
 // Never connect a branch with an unexpected host. Test credentials must be
 // distinct from the production connection and verified independently in Neon.
-function configured() {
-  if (env.AERLON_STAGE !== "staging" || !env.AERLON_TEST_DB_HOST || !env.SESSION_SECRET || !env.ADMIN_USERNAME || !env.ADMIN_PASSWORD) return false;
+function configurationIssue() {
+  if (env.AERLON_STAGE !== "staging") return "invalid_stage";
+  const missing = ["AERLON_TEST_DB_HOST", "SESSION_SECRET", "ADMIN_USERNAME", "ADMIN_PASSWORD", "DATABASE_URL"].filter(key => !env[key]);
+  if (missing.length) return "missing:" + missing.join(",");
   // Do not let a staging copy send real email or reach production helper services.
-  if (["RESEND_API_KEY", "SMTP_PASS", "EMAIL_PASS", "GMAIL_APP_PASSWORD", "CATALOGUE_SERVICE_URL", "MEDIA_SERVICE_URL"].some(key => env[key])) return false;
-  if (env.RAZORPAY_KEY_ID && !env.RAZORPAY_KEY_ID.startsWith("rzp_test_")) return false;
+  if (["RESEND_API_KEY", "SMTP_PASS", "EMAIL_PASS", "GMAIL_APP_PASSWORD", "CATALOGUE_SERVICE_URL", "MEDIA_SERVICE_URL"].some(key => env[key])) return "external_service_configured";
+  if (env.RAZORPAY_KEY_ID && !env.RAZORPAY_KEY_ID.startsWith("rzp_test_")) return "non_test_payment_key";
   try {
-    return new URL(env.DATABASE_URL).hostname === env.AERLON_TEST_DB_HOST;
+    const url = new URL(env.DATABASE_URL);
+    if (!["postgres:", "postgresql:"].includes(url.protocol)) return "invalid_database_url";
+    if (url.hostname !== env.AERLON_TEST_DB_HOST) return "database_host_mismatch";
+    return null;
   } catch {
-    return false;
+    return "invalid_database_url";
   }
 }
 function localPool() {
@@ -89,7 +94,12 @@ function getHandler() {
 
 export default {
   async fetch(request, bindings, ctx) {
-    if (!configured()) return failure();
+    const issue = configurationIssue();
+    if (issue) {
+      // Fixed codes and variable names only; never log connection details or secrets.
+      console.warn("AERLON_STAGING_CONFIG", issue);
+      return failure();
+    }
     const state = { pool: null, finished: null, url: request.url };
     try {
       const headers = new Headers(request.headers);
@@ -105,6 +115,7 @@ export default {
       safeHeaders.set("Cache-Control", "no-store");
       return new Response(response.body, { status: response.status, statusText: response.statusText, headers: safeHeaders });
     } catch {
+      console.error("AERLON_STAGING_RUNTIME_FAILURE");
       return failure();
     } finally {
       if (state.pool) ctx.waitUntil((state.finished || Promise.resolve()).then(() => state.pool.end()).catch(() => {}));
