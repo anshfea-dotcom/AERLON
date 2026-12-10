@@ -2,6 +2,7 @@ const { sendSafeError, publicError } = require("./safe-errors");
 const crypto = require("node:crypto");
 const Razorpay = require("razorpay");
 
+const alerts = require("./order-alerts");
 const { orderEmail } = require("./email-branding");
 const { confirmCapturedPayment } = require("./payment");
 const { affiliateFromRequest } = require("./advanced-affiliates");
@@ -9,7 +10,7 @@ const { rateLimit } = require("express-rate-limit");
 const { addressRoutes, postalAreas, pinPattern } = require("./address");
 const reject = (status, message) => publicError(message, status);
 
-module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin, requireOwner, audit, getProducts, ensureCustomerRecord, safeEqual }) {
+module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin, requireOwner, audit, getProducts, ensureCustomerRecord, safeEqual, can, defer }) {
   addressRoutes(app);
   app.use(["/api/orders/cod", "/api/payments/razorpay", "/api/coupons/validate"], rateLimit({
     windowMs: 60000, limit: 24, message: { error: "Too many checkout requests. Please wait a minute." }
@@ -388,7 +389,10 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
         }
         await client.query("INSERT INTO orders(id,data) VALUES($1,$2::jsonb)", [id, JSON.stringify(order)]);
         if (!online && order.couponCode) await client.query("UPDATE offers SET data=jsonb_set(data,'{usageCount}',to_jsonb(COALESCE((data->>'usageCount')::int,0)+1)) WHERE code=$1", [order.couponCode]);
+        if (!online) await alerts.enqueue(client,id,"new_order");
         await client.query("COMMIT");
+        client.release(); client=null;
+        if (!online && defer) defer(()=>alerts.drain(pool,can,id));
         res.status(201).json(receipt(order));
         if (!online) void orderEmail(order).catch(() => console.warn("Order email unavailable."));
       } catch (error) {
