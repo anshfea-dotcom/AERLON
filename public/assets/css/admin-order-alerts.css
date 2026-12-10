@@ -1,0 +1,70 @@
+/* Scoped to the order-alert workspace and order-item thumbnails. */
+#section-orderalerts { min-width:0; container-type:inline-size; }
+#section-orderalerts .alerts-panel { padding:clamp(14px,2.5vw,24px); margin-bottom:16px; min-width:0; }
+#section-orderalerts .alerts-heading { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:16px; }
+#section-orderalerts .alerts-heading>div { min-width:0; }
+#section-orderalerts h2 { font-size:18px; line-height:1.3; margin:3px 0; }
+#section-orderalerts h3 { font-size:14px; margin:0; }
+#section-orderalerts p { margin:5px 0; line-height:1.5; font-size:12px; }
+#section-orderalerts .alerts-kicker { font-size:10px; font-weight:750; letter-spacing:.13em; text-transform:uppercase; color:var(--accent2); }
+#section-orderalerts .alerts-state { padding:10px 12px; border:1px solid var(--line); border-radius:9px; background:var(--surface2); margin-bottom:16px; font-weight:650; }
+#section-orderalerts .alerts-state[data-enabled=true] { color:var(--good); }
+#section-orderalerts .alerts-state[data-enabled=false] { color:var(--warn); }
+#section-orderalerts .alerts-form { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto; gap:12px; align-items:end; }
+#section-orderalerts .alerts-field { display:grid; gap:5px; min-width:0; color:var(--muted); font-size:12px; font-weight:650; }
+#section-orderalerts .alerts-field .field { width:100%; min-width:0; max-width:100%; height:42px; font-size:14px; }
+#section-orderalerts .btn { min-height:38px; white-space:normal; line-height:1.3; }
+#section-orderalerts .alerts-form .btn { min-height:42px; }
+#section-orderalerts .alerts-help { margin:10px 0 20px; }
+#section-orderalerts .alerts-list-head { display:flex; align-items:end; justify-content:space-between; gap:12px; margin:16px 0 10px; }
+#section-orderalerts .alerts-list-head .alerts-field { width:min(100%,250px); }
+#section-orderalerts .alerts-list { display:grid; gap:8px; min-width:0; }
+#section-orderalerts .alerts-row { display:grid; gap:10px; min-width:0; padding:12px; border:1px solid var(--line); border-radius:10px; }
+#section-orderalerts .alerts-row-top { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
+#section-orderalerts .alerts-identity { min-width:0; overflow-wrap:anywhere; }
+#section-orderalerts .alerts-identity strong { display:block; font-size:14px; line-height:1.4; }
+#section-orderalerts .alerts-meta { display:block; font-size:12px; color:var(--muted); margin-top:3px; overflow-wrap:anywhere; }
+#section-orderalerts .alerts-actions { display:flex; align-items:center; flex-wrap:wrap; gap:7px; min-width:0; }
+#section-orderalerts .alerts-actions .btn { font-size:12px; padding:7px 10px; }
+#section-orderalerts .alerts-pill { flex:none; font-size:11px; font-weight:700; padding:4px 8px; border-radius:999px; background:var(--surface2); }
+#section-orderalerts .alerts-pill.good { color:var(--good); }
+#section-orderalerts .alerts-pill.warn { color:var(--warn); }
+#section-orderalerts .alerts-pill.bad { color:var(--bad); }
+#section-orderalerts .alerts-empty { padding:22px 10px; text-align:center; color:var(--muted); border:1px dashed var(--line); border-radius:10px; }
+#section-orderalerts .alerts-link { color:var(--accent2); text-decoration:underline; text-underline-offset:3px; font-weight:650; }
+#section-orderalerts .alerts-dialog { max-width:min(460px,calc(100vw - 28px)); width:100%; max-height:85vh; overflow:auto; background:var(--surface); color:var(--text); border:1px solid var(--line); border-radius:14px; padding:20px; }
+#section-orderalerts .alerts-dialog::backdrop { background:#0009; }
+#section-orderalerts .alerts-dialog-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:18px; }
+#section-orderalerts .alerts-choice { display:flex; align-items:center; gap:10px; padding:7px 0; font-size:14px; }
+#section-orderalerts .alerts-choice input { width:17px; height:17px; accent-color:var(--accent); }
+@container (max-width:600px) {
+ #section-orderalerts .alerts-form { grid-template-columns:minmax(0,1fr); gap:10px; }
+ #section-orderalerts .alerts-list-head { align-items:stretch; flex-direction:column; }
+ #section-orderalerts .alerts-list-head .alerts-field { width:100%; }
+ #section-orderalerts .alerts-actions .btn { flex:1 1 105px; }
+}
+#section-orders .order-line-preview { display:flex; align-items:center; gap:9px; margin:0 0 8px; min-width:0; }
+#section-orders .order-line-preview:last-child { margin-bottom:0; }
+#section-orders .order-line-thumb { width:48px; height:60px; flex:0 0 48px; border:1px solid var(--line); border-radius:7px; display:grid; place-items:center; background:var(--surface2); overflow:hidden; font-size:10px; color:var(--muted); }
+#section-orders .order-line-thumb img { grid-area:1/1; width:100%; height:100%; object-fit:cover; background:var(--surface2); }
+#section-orders .order-line-thumb span { grid-area:1/1; }
+#section-orders .order-line-info { min-width:0; overflow-wrap:anywhere; }
+@media(max-width:700px) {
+ #section-orders.order-photo-view .tablewrap { overflow:visible; }
+ #section-orders.order-photo-view table { min-width:0!important; width:100%; display:block; }
+ #section-orders.order-photo-view thead { display:none; }
+ #section-orders.order-photo-view tbody,#section-orders.order-photo-view tr { display:block; width:100%; }
+ #section-orders.order-photo-view td { display:grid; grid-template-columns:minmax(78px,28%) minmax(0,1fr); gap:8px; width:100%; padding:12px 10px; text-align:left; overflow-wrap:anywhere; }
+ #section-orders.order-photo-view td::before { font-size:10px; text-transform:uppercase; letter-spacing:.06em; font-weight:750; color:var(--muted); }
+ #section-orders.order-photo-view td:nth-child(1)::before { content:'Order'; }
+ #section-orders.order-photo-view td:nth-child(2)::before { content:'Customer'; }
+ #section-orders.order-photo-view td:nth-child(3)::before { content:'Items'; }
+ #section-orders.order-photo-view td:nth-child(4)::before { content:'Total'; }
+ #section-orders.order-photo-view td:nth-child(5)::before { content:'Payment'; }
+ #section-orders.order-photo-view td:nth-child(6)::before { content:'Status'; }
+ #section-orders.order-photo-view td:nth-child(7)::before { content:'Actions'; }
+ #section-orders.order-photo-view td> * { grid-column:2; min-width:0; }
+ #section-orders.order-photo-view td::before { grid-column:1; grid-row:1; }
+ #section-orders.order-photo-view .table-actions { min-width:0; flex-wrap:wrap; }
+ #section-orders.order-photo-view .statusSelect { max-width:100%; }
+}
