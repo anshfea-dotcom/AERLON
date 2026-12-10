@@ -30,6 +30,19 @@ module.exports = function registerOrderManagement(app, { requireAdmin, requirePe
     }
   );
 
+  // Only authorized viewers of a specific order may retrieve its catalogue photo references.
+  app.get("/api/admin/orders/:id/photos", requireAdmin, requirePermission("orders.view"), async (req, res, next) => {
+    try {
+      const order = await getOrder(req.params.id);
+      if (!order || (order.archivedAt && req.adminSession?.role !== "owner")) return res.status(404).json({error:"Order not found."});
+      const ids = [...new Set((order.items || []).map(item => item.id).filter(id => typeof id === "string"))];
+      const result = ids.length ? await pool.query("SELECT id, data->>'image' AS image, data->'images'->>0 AS first_image FROM products WHERE id=ANY($1::text[])", [ids]) : {rows:[]};
+      const photos = result.rows.map(p => ({id:p.id, image:[p.image,p.first_image].find(value => typeof value === "string" && (/^https:\/\/[^\s]+$/i.test(value) || /^\/(?![\/\\])[^\s\\]+$/.test(value))) || null}));
+      res.set("Cache-Control","private, no-store");
+      res.json({photos});
+    } catch(error) { next(error); }
+  });
+
   app.get(
     "/api/admin/customers",
     requireAdmin,
