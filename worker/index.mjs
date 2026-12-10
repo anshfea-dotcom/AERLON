@@ -1,6 +1,9 @@
 import { env } from "cloudflare:workers";
 import { httpServerHandler } from "cloudflare:node";
 import { AsyncLocalStorage } from "node:async_hooks";
+import { createHmac } from "node:crypto";
+import { isIP } from "node:net";
+import { ipKeyGenerator } from "express-rate-limit";
 import { createApp } from "../server.js";
 import { createPool } from "../services/database.js";
 import { isSourceMapPath } from "../services/store/safe-errors.js";
@@ -45,6 +48,51 @@ const pool = {
   query: (...args) => localPool().query(...args),
   connect: (...args) => localPool().connect(...args)
 };
+
+// Shared PostgreSQL counters enforce the same window in every Worker isolate.
+// Use only the independently verified staging database and never store raw IPs.
+function ratePolicy(method, pathname) {
+  const path = pathname.toLowerCase().replace(/\/+$/, "");
+  const under = prefix => path === prefix || path.startsWith(prefix + "/");
+  if (["/api/orders/cod", "/api/payments/razorpay", "/api/coupons/validate"].some(under)) return ["checkout", 24, 60];
+  if (under("/api/checkout/address")) return ["address", 15, 60];
+  if (["GET", "HEAD"].includes(method) && /^\/r\/[^/]+$/.test(path)) return ["affiliate", 90, 60];
+  if (method !== "POST") return null;
+  return ({
+    "/api/admin/login": ["admin-login", 10, 900],
+    "/api/admin/login-challenge": ["admin-challenge", 60, 900],
+    "/api/auth/signup": ["signup", 10, 900],
+    "/api/auth/forgot-password": ["forgot", 5, 900],
+    "/api/auth/reset-password": ["reset", 10, 900],
+    "/api/orders/track": ["track", 25, 900],
+    "/api/orders/gift": ["gift-payment", 10, 60],
+    "/api/gift-cards/check": ["gift-check", 12, 60],
+    "/api/admin/product-media": ["upload", 24, 60]
+  })[path] || null;
+}
+
+async function reserveWorkerRequest(db, ip, policy, secret) {
+  const [group, limit, seconds] = policy;
+  const digest = createHmac("sha256", secret).update(ipKeyGenerator(ip)).digest("hex");
+  const result = await db.query(
+    `INSERT INTO customer_login_limits AS l (key, attempts, expires)
+       VALUES ($1, 1, NOW() + $3::integer * interval '1 second')
+       ON CONFLICT (key) DO UPDATE SET
+         attempts = CASE WHEN l.expires <= NOW() THEN 1 ELSE l.attempts + 1 END,
+         expires = CASE WHEN l.expires <= NOW() THEN EXCLUDED.expires ELSE l.expires END
+       WHERE l.expires <= NOW() OR l.attempts < $2
+       RETURNING expires`, ["worker:" + group + ":" + digest, limit, seconds]);
+  return result.rows.length > 0;
+}
+
+function stagingRobots(request) {
+  if (!["GET", "HEAD"].includes(request.method)) return null;
+  const path = new URL(request.url).pathname.toLowerCase().replace(/\/+$/, "");
+  const headers = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Content-Type": "text/plain; charset=utf-8" };
+  if (path === "/robots.txt") return new Response(request.method === "HEAD" ? null : "User-agent: *\nDisallow: /\n", { headers });
+  if (path === "/sitemap.xml") return new Response(request.method === "HEAD" ? null : "Not found", { status: 404, headers });
+  return null;
+}
 
 function trackResponse(_req, res, next) {
   const state = scope.getStore();
@@ -100,6 +148,8 @@ export default {
       console.warn("AERLON_STAGING_CONFIG", issue);
       return failure();
     }
+    const crawlerResponse = stagingRobots(request);
+    if (crawlerResponse) return crawlerResponse;
     const state = { pool: null, finished: null, url: request.url };
     try {
       const headers = new Headers(request.headers);
@@ -109,7 +159,16 @@ export default {
       if (ip) headers.set("x-forwarded-for", ip);
       headers.set("x-forwarded-proto", new URL(request.url).protocol.slice(0,-1));
       const normalized = new Request(request, { headers });
-      const response = await scope.run(state, () => getHandler().fetch(normalized, bindings, ctx));
+      const response = await scope.run(state, async () => {
+        const policy = ratePolicy(request.method, new URL(request.url).pathname);
+        if (policy) {
+          if (!ip || !isIP(ip)) return failure();
+          if (!await reserveWorkerRequest(pool, ip, policy, env.SESSION_SECRET)) {
+            return Response.json({ error: "Too many requests. Please try again later." }, { status: 429, headers: { "Retry-After": String(policy[2]) } });
+          }
+        }
+        return getHandler().fetch(normalized, bindings, ctx);
+      });
       const safeHeaders = new Headers(response.headers);
       safeHeaders.set("X-Robots-Tag", "noindex, nofollow");
       safeHeaders.set("Cache-Control", "no-store");
