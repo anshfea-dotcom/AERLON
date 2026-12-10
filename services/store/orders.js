@@ -9,7 +9,7 @@ const VALID_ORDER_STATUSES = new Set([
   "awaiting_payment"
 ]);
 
-module.exports = function registerOrderManagement(app, { requireAdmin, requirePermission, getOrders, pool, ensureCustomerRecord, requireOwner, getOrder, putOrder, audit, cleanText, can }) {
+module.exports = function registerOrderManagement(app, { requireAdmin, requirePermission, getOrders, pool, ensureCustomerRecord, requireOwner, getOrder, putOrder, audit, cleanText, can, defer }) {
   app.get(
     "/api/admin/orders",
     requireAdmin,
@@ -154,6 +154,7 @@ module.exports = function registerOrderManagement(app, { requireAdmin, requirePe
           at: new Date().toISOString()
         });
 
+        const previousStatus = order.orderStatus;
         const newlyShipped = status === "shipped" && order.orderStatus !== "shipped" && !order.shipmentDispatched && order.orderStatus !== "delivered" && (order.paymentStatus === "paid" || order.paymentMethod === "COD");
         if(status==="shipped"||order.orderStatus==="shipped"||order.orderStatus==="delivered")order.shipmentDispatched=true;
         order.orderStatus = status;
@@ -163,8 +164,10 @@ module.exports = function registerOrderManagement(app, { requireAdmin, requirePe
 
         if (status==="cancelled" && !order.shipmentDispatched) await require("./stock-restoration").restoreStock(client,order,{operationId:"full-cancel",reason:"order_cancelled",actor:req.adminSession.username});
         await client.query("UPDATE orders SET data=$2::jsonb,updated_at=NOW() WHERE id=$1", [order.id, JSON.stringify(order)]);
+        if(previousStatus!==status && ["confirmed","processing","shipped","delivered","cancelled"].includes(status)) await require("./order-alerts").enqueue(client,order.id,"status_"+status);
         await client.query("COMMIT");
         client.release(); client = null;
+        if(defer) defer(()=>require("./order-alerts").drain(pool,can,order.id));
 
         await audit(req.adminSession, "order.status.updated", {
           orderId: order.id,
