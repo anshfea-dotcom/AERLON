@@ -12,6 +12,26 @@ function validated(v){
   if(p.ogImage&&(!/^https:\/\//i.test(p.ogImage)||p.ogImage.length>1200))throw Object.assign(new Error("Image URL must be HTTPS."),{status:400});
   return p;
 }
+const STOREFRONT_ORIGIN = "https://aerlon.in";
+function sharingImage(product) {
+  const images = Array.isArray(product.images) ? product.images : [];
+  for (const candidate of [product.image, ...images]) {
+    if (typeof candidate !== "string") continue;
+    const source = candidate.trim();
+    try {
+      if (/^https:\/\//i.test(source)) {
+        const url = new URL(source);
+        if (!url.username && !url.password) return url.href;
+      } else if (source.startsWith("/") && !source.startsWith("//")) {
+        const url = new URL(source, STOREFRONT_ORIGIN);
+        if (url.origin === STOREFRONT_ORIGIN) return url.href;
+      }
+    } catch {
+      // An old or malformed cover should not hide the next usable image.
+    }
+  }
+  return "";
+}
 function render(template,profile,options={}){
   const canonical=options.canonical||"https://aerlon.in/";
   const ogType=options.type||"website";
@@ -40,26 +60,38 @@ module.exports=function registerSEO(app,{pool,requireAdmin,requireOwner,audit},t
     const found=await pool.query("SELECT data FROM store_settings WHERE key=$1",["seo_profile"]);
     return {...BASE,...(found.rows[0]?.data||{})};
   }
-  // Individual product URLs must expose their metadata to crawlers, not only client-side JavaScript.
+  const validSlug = slug => typeof slug === "string" && slug.length <= 110 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug);
+  function renderProduct(res, product, canonical){
+    const title = String(product.seoTitle || product.name || "AERLON product").slice(0, 75);
+    const description = String(product.seoDescription || product.description || "Discover this AERLON product.").replace(/\s+/g, " ").trim().slice(0, 180);
+    const profile = { title, description, ogTitle: title, ogDescription: description, ogImage: sharingImage(product) };
+    return res.set("Cache-Control", "public, max-age=60").type("html").send(render(template, profile, { canonical, type: "product" }));
+  }
+  // Supply server-rendered previews for both current slug links and old catalogue share links.
   app.get("/product/:slug", async (req, res, next) => {
     try {
-      const slug = String(req.params.slug || "");
-      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 110) {
-        return res.status(404).type("text").send("Product not found.");
-      }
+      const slug = req.params.slug;
+      if (!validSlug(slug)) return res.status(404).type("text").send("Product not found.");
       const found = await pool.query("SELECT data FROM products WHERE data->>'slug'=$1 LIMIT 1", [slug]);
       const product = found.rows[0]?.data;
       if (!product || product.active === false) return res.status(404).type("text").send("Product not found.");
-      const title = String(product.seoTitle || product.name || "AERLON product").slice(0, 75);
-      const description = String(product.seoDescription || product.description || "Discover this AERLON product.").replace(/\\s+/g, " ").slice(0, 180);
-      const image = String(product.image || product.images?.[0] || "");
-      const canonical = "https://aerlon.in/product/" + slug;
-      const profile = { title, description, ogTitle: title, ogDescription: description, ogImage: /^https:\/\//i.test(image) ? image : "" };
-      res.set("Cache-Control", "public, max-age=60").type("html").send(render(template, profile, { canonical, type: "product" }));
+      return renderProduct(res, product, STOREFRONT_ORIGIN + "/product/" + slug);
     } catch (error) { next(error); }
   });
   app.get("/",async(req,res)=>{
-    try{const profile=await current();res.set("Cache-Control","public, max-age=120").type("html").send(render(template,profile));}
+    try{
+      const id = req.query?.product;
+      if (typeof id === "string" && /^[a-z0-9_-]{1,120}$/i.test(id)) {
+        const found = await pool.query("SELECT data FROM products WHERE id=$1", [id]);
+        const product = found.rows[0]?.data;
+        if (product && product.active !== false) {
+          const canonical = validSlug(product.slug) ? STOREFRONT_ORIGIN + "/product/" + product.slug
+            : STOREFRONT_ORIGIN + "/?product=" + encodeURIComponent(id);
+          return renderProduct(res, product, canonical);
+        }
+      }
+      const profile=await current();res.set("Cache-Control","public, max-age=120").type("html").send(render(template,profile));
+    }
     catch(e){console.error("SEO render fallback:");res.type("html").send(render(template,BASE));}
   });
   app.get("/api/admin/seo",requireAdmin,requireOwner,async(_req,res,next)=>{
