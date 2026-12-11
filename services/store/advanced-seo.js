@@ -12,6 +12,26 @@ function validated(v){
   if(p.ogImage&&(!/^https:\/\//i.test(p.ogImage)||p.ogImage.length>1200))throw Object.assign(new Error("Image URL must be HTTPS."),{status:400});
   return p;
 }
+const STOREFRONT_ORIGIN = "https://aerlon.in";
+function sharingImage(product) {
+  const images = Array.isArray(product.images) ? product.images : [];
+  for (const candidate of [product.image, ...images]) {
+    if (typeof candidate !== "string") continue;
+    const source = candidate.trim();
+    try {
+      if (/^https:\/\//i.test(source)) {
+        const url = new URL(source);
+        if (!url.username && !url.password) return url.href;
+      } else if (source.startsWith("/") && !source.startsWith("//")) {
+        const url = new URL(source, STOREFRONT_ORIGIN);
+        if (url.origin === STOREFRONT_ORIGIN) return url.href;
+      }
+    } catch {
+      // An old or malformed cover should not hide the next usable image.
+    }
+  }
+  return "";
+}
 function render(template,profile,options={}){
   const canonical=options.canonical||"https://aerlon.in/";
   const ogType=options.type||"website";
@@ -51,10 +71,9 @@ module.exports=function registerSEO(app,{pool,requireAdmin,requireOwner,audit},t
       const product = found.rows[0]?.data;
       if (!product || product.active === false) return res.status(404).type("text").send("Product not found.");
       const title = String(product.seoTitle || product.name || "AERLON product").slice(0, 75);
-      const description = String(product.seoDescription || product.description || "Discover this AERLON product.").replace(/\\s+/g, " ").slice(0, 180);
-      const image = String(product.image || product.images?.[0] || "");
-      const canonical = "https://aerlon.in/product/" + slug;
-      const profile = { title, description, ogTitle: title, ogDescription: description, ogImage: /^https:\/\//i.test(image) ? image : "" };
+      const description = String(product.seoDescription || product.description || "Discover this AERLON product.").replace(/\s+/g, " ").trim().slice(0, 180);
+      const canonical = STOREFRONT_ORIGIN + "/product/" + slug;
+      const profile = { title, description, ogTitle: title, ogDescription: description, ogImage: sharingImage(product) };
       res.set("Cache-Control", "public, max-age=60").type("html").send(render(template, profile, { canonical, type: "product" }));
     } catch (error) { next(error); }
   });

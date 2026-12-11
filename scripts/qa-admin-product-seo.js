@@ -70,6 +70,18 @@ async function routeTest(){
   assert.ok(res.body.includes("Mocha Essence AERLON"));
   assert.ok(res.body.includes('href="https://aerlon.in/product/mocha-shirt"'));
   assert.ok(res.body.includes('https://example.com/mocha.png'));
-  console.log("PASS product SEO: server-side product page metadata and canonical");
+  const uploadedPath = "/product-media/" + "a".repeat(64) + ".webp";
+  Object.assign(product, { image: "", images: [uploadedPath], seoDescription: "Mocha\n   drop-shoulder\tshirt" });
+  await handlers["/product/:slug"]({params:{slug:"mocha-shirt"}},res,err=>{throw err});
+  assert.ok(res.body.includes('property="og:image" content="https://aerlon.in' + uploadedPath + '"'));
+  assert.ok(res.body.includes('name="twitter:image" content="https://aerlon.in' + uploadedPath + '"'));
+  assert.ok(res.body.includes('name="description" content="Mocha drop-shoulder shirt"'));
+
+  Object.assign(product, { image: "//other.example/tracker.png", images: ["javascript:alert(1)", uploadedPath] });
+  await handlers["/product/:slug"]({params:{slug:"mocha-shirt"}},res,err=>{throw err});
+  assert.ok(res.body.includes('property="og:image" content="https://aerlon.in' + uploadedPath + '"'));
+  assert.ok(!res.body.includes("other.example/tracker.png"));
+  assert.ok(!res.body.includes("javascript:alert(1)"));
+  console.log("PASS product SEO: server-side product metadata covers absolute URLs, uploaded covers and whitespace");
 }
 routeTest().then(()=>console.log((checks+1)+"/8 SEO/admin regression checks passed.")).catch(err=>{console.error(err);process.exitCode=1});
