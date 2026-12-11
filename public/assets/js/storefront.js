@@ -107,6 +107,7 @@ async function init(){
     cart = cart.filter(item => validProductIds.has(String(item.id)));
     safeWrite('aerlon_cart_v1', cart);
 
+    dismissIntro();
     renderProducts();
     renderCart();
     renderRecent();
@@ -1016,6 +1017,14 @@ cart=safeRead('aerlon_cart_v1',[]).filter(item=>item&&item.id&&Number.isInteger(
 byId('successContinueBtn').addEventListener('click',()=>closeModal('orderSuccessModal'));
 byId('successTrackBtn').addEventListener('click',()=>{const id=byId('successOrderId').textContent;closeModal('orderSuccessModal');try{if(id&&id!=='Reference unavailable')sessionStorage.setItem('aerlon_track_ref',id)}catch{}location.assign('/track-order.html');});
 byId('loginSuccessContinue').addEventListener('click',()=>closeModal('loginSuccessModal'));
+
+// Luxury puzzle entry: show once per tab; skip for reduced-motion users.
+const intro=byId('mcIntro');
+let introDismissed=false;
+function dismissIntro(){if(introDismissed||!intro)return;introDismissed=true;intro.classList.add('is-leaving');document.body.style.overflow='';setTimeout(()=>intro.remove(),560)}
+let introSeen=false;try{introSeen=sessionStorage.getItem('aerlon-puzzle-entry-v1')==='1'}catch(_e){}
+const reduceIntroMotion=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+if(intro){if(introSeen||reduceIntroMotion){dismissIntro()}else{document.body.style.overflow='hidden';intro.querySelector('.intro-skip')?.addEventListener('click',dismissIntro);try{sessionStorage.setItem('aerlon-puzzle-entry-v1','1')}catch(_e){}setTimeout(dismissIntro,2800)}}
 
 // Keep the existing payment value used by the checkout/API logic, while presenting premium selection cards.
 function syncPaymentButtons(){document.querySelectorAll('[data-payment]').forEach(button=>{const active=button.dataset.payment===byId('payment').value;button.classList.toggle('active',active);button.querySelector('input').checked=active})}
