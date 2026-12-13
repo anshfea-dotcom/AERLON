@@ -88,8 +88,8 @@ check("size selection is mandatory and gives visible red warning",()=>{
   assert.ok(css.includes("#detailSizeWarning"));
 });
 check("responsive themes, syntax and retry/idempotency safeguards remain valid",()=>{
-  assert.ok(html.includes('checkout-onepage.css?v=20261128-6'));
-  assert.ok(html.includes('checkout.js?v=20261128-3'));
+  assert.ok(html.includes('checkout-onepage.css?v=20261213-1'));
+  assert.ok(html.includes('checkout.js?v=20261213-1'));
   assert.ok(css.includes('flex-direction:column!important'));
   assert.ok(css.includes('position:static!important'));
   assert.ok(css.includes('@media(max-width:540px)'));
@@ -107,7 +107,7 @@ check("responsive themes, syntax and retry/idempotency safeguards remain valid",
   assert.ok(client.includes("by('checkoutContinueShopping')"));
   assert.ok(checkout.includes('class="checkout-address-heading"'),"Approved delivery address heading must remain");
   assert.ok(checkout.includes('id="checkoutSaveAddress"'),"Save Address must remain reachable");
-  assert.ok(checkout.indexOf('id="checkoutAddressFields"')<checkout.indexOf('id="locateAddress"'),"Address and type choices must come before location controls");
+  assert.ok(checkout.indexOf('id="locateAddress"')<checkout.indexOf('id="checkoutAddressFields"') && checkout.indexOf('id="email"')<checkout.indexOf('id="checkoutSaveAddress"'),"Location controls must precede address fields and Save Address must follow them");
   assert.ok(checkout.includes('checkout-back-icon'),"Premium return-to-shopping icon must remain");
   assert.ok(css.includes('Approved AERLON third checkout concept'),"Restored card styling must remain");
   assert.ok(css.includes('#checkout .checkout-address-radio'),"Saved address radio selection must remain");
