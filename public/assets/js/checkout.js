@@ -46,7 +46,7 @@ function endCheckoutAttempt(){
     showCheckout(false);
     document.querySelector('#products')?.scrollIntoView({behavior:'smooth',block:'start'});
   });
-  let addresses=[],activeId=null,account=null,loadingAddresses=false,lookupId=0,revision=0,previousPin='',gpsRetry=false;
+  let addresses=[],activeId=null,account=null,loadingAddresses=false,lookupId=0,revision=0,previousPin='',gpsRetry=false,locationRequest=0;
   function setError(text){
     error.hidden=!text;
     error.textContent=text||'';
@@ -167,7 +167,7 @@ function endCheckoutAttempt(){
   }
   save.addEventListener('click',async()=>{
     save.disabled=true;addressNote.textContent='Saving address…';
-    try{await persistAddress(true);}catch(err){addressNote.textContent='Could not save address: '+err.message;}
+    try{const saved=await persistAddress(true);if(saved||!account)addressNote.scrollIntoView({block:'nearest'});}catch(err){addressNote.textContent='Could not save address: '+err.message;addressNote.scrollIntoView({block:'nearest'});}
     finally{save.disabled=false;}
   });
   addNew.addEventListener('click',()=>{
@@ -186,7 +186,7 @@ function endCheckoutAttempt(){
   window.aerlonSaveCheckoutAddress=()=>account?persistAddress(false).catch(()=>false):Promise.resolve(false);
   new MutationObserver(()=>{
     if(dialog.classList.contains('show')){setError('');loadAddresses();}
-    else{lookupId++;gpsRetry=false;locate.disabled=false;locate.removeAttribute('aria-busy');locate.textContent='⌖ Use my location';}
+    else{lookupId++;revision++;locationRequest++;gpsRetry=false;locationStatus('','');locate.disabled=false;locate.removeAttribute('aria-busy');locate.textContent='⌖ Use my location';}
   }).observe(dialog,{attributes:true,attributeFilter:['class']});
   const syncGift=()=>{
     const gift=by('payment').value==='GIFT';
@@ -228,6 +228,8 @@ function endCheckoutAttempt(){
     }catch(err){if(id===lookupId)locationStatus('error',err.message+' You may enter the details manually.');}
   });
   by('enterPin').addEventListener('click',()=>{
+    revision++;locationRequest++;lookupId++;
+    locate.disabled=false;locate.removeAttribute('aria-busy');locate.textContent='⌖ Use my location';
     setAddressFieldsOpen(true);
     locationStatus('','Enter your six-digit PIN code to find the area.');
     pin.focus();
@@ -239,7 +241,7 @@ function endCheckoutAttempt(){
       pin.focus();return;
     }
     locate.disabled=true;locate.setAttribute('aria-busy','true');locate.textContent='Finding location…';
-    const current=++revision;lookupId++;
+    const current=++revision,request=++locationRequest;lookupId++;
     locationStatus('loading','Requesting your location. You can also enter your address manually.');
     try{
       const position=await new Promise((resolve,reject)=>
@@ -247,23 +249,26 @@ function endCheckoutAttempt(){
           enableHighAccuracy:gpsRetry,timeout:gpsRetry?30000:20000,maximumAge:gpsRetry?0:120000
         })
       );
+      if(request!==locationRequest)return;
       if(current!==revision){locationStatus('','Location lookup stopped because the address was edited.');return;}
       if(position.coords.accuracy>1200)throw new Error('Your location is approximate. Retry or enter a PIN.');
       locationStatus('loading','Location received. Finding your city, state and PIN…');
       const found=await api('/api/checkout/address/location',{
         lat:position.coords.latitude,lon:position.coords.longitude
       },12000);
+      if(request!==locationRequest)return;
       if(current!==revision){locationStatus('','Location lookup stopped because the address was edited.');return;}
       for(const key of ['pin','city','state','address'])if(found[key])by(key).value=found[key];
       previousPin=found.pin||'';
       locationStatus('success','Area fetched successfully. Check your PIN and add your house and street before placing the order.');
       gpsRetry=false;locate.textContent='⌖ Update location';
     }catch(err){
+      if(request!==locationRequest)return;
       if(current!==revision){locationStatus('','Location lookup stopped because the address was edited.');return;}
       gpsRetry=true;locate.textContent='⌖ Retry location';
       const explanation={1:'Location permission was denied.',2:'Your device could not determine location.',3:'Location request timed out.'};
       locationStatus('error',(explanation[err.code]||err.message)+' Enter the address manually or retry.');
-    }finally{locate.disabled=false;locate.removeAttribute('aria-busy');if(locate.textContent==='Finding location…')locate.textContent='⌖ Use my location';}
+    }finally{if(request===locationRequest){locate.disabled=false;locate.removeAttribute('aria-busy');if(locate.textContent==='Finding location…')locate.textContent='⌖ Use my location';}}
   });
   by('removeCoupon').onclick=()=>clearAppliedCoupon('Coupon removed.');
   by('checkoutItems').addEventListener('click',e=>{

@@ -34,6 +34,30 @@ async function checkSequence(page){
  assert.ok(result.boxWidth<=result.viewport+2,"Checkout must not overflow the device: "+JSON.stringify(result));
  assert.equal(result.horizontalOverflow,false,"Checkout should scroll vertically without sideways overflow");
 }
+async function checkAddressControls(page){
+ const locate=page.locator("#locateAddress"),pin=page.locator("#enterPin"),save=page.locator("#checkoutSaveAddress");
+ // A signed-in shopper may start with the saved address form collapsed.
+ if(!await save.isVisible())await page.locator("#checkoutAddAddress").click();
+ const layout=await page.evaluate(()=>{
+   const rect=id=>document.getElementById(id).getBoundingClientRect();
+   const a=rect("locateAddress"),b=rect("enterPin"),name=rect("name"),email=rect("email"),save=rect("checkoutSaveAddress"),card=rect("deliveryFields");
+   return {ordered:a.bottom<=name.top&&b.bottom<=name.top&&email.bottom<=save.top,
+     aligned:Math.abs(a.top-b.top)<1&&Math.abs(a.height-b.height)<1&&Math.abs(a.width-b.width)<1,
+     targets:a.height>=44&&b.height>=44&&save.height>=44,
+     contained:[a,b,save].every(r=>r.left>=card.left&&r.right<=card.right)};
+ });
+ assert.ok(Object.values(layout).every(Boolean),"Address control layout at "+page.viewportSize().width+"px: "+JSON.stringify(layout));
+ for(const id of ["checkoutAddAddress","locateAddress","enterPin","checkoutSaveAddress"]){
+   await page.locator("#"+id).click({trial:true});
+ }
+ for(const type of ["Home","Work","Other"]){
+   await page.locator('[data-address-type="'+type+'"]').click();
+   assert.equal(await page.locator("#addressType").inputValue(),type);
+ }
+ await pin.click();
+ assert.equal(await page.locator("#pin").evaluate(el=>el===document.activeElement),true);
+ await page.locator('[data-address-type="Home"]').click();
+}
 async function checkCheckoutAboveHeader(page){
  const result=await page.evaluate(()=>{
    const checkout=document.getElementById('checkout');
@@ -251,7 +275,7 @@ async function openCheckout(page,url){
  const url="http://127.0.0.1:"+server.address().port+"/";
  let browser;
  try{
-   browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
+   browser=await chromium.launch({headless:true,args:["--no-sandbox"],...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
    const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,
       geolocation:{latitude:25.3176,longitude:82.9739},permissions:["geolocation"],reducedMotion:"reduce"});
    const page=await context.newPage(),errors=[];
@@ -261,6 +285,7 @@ async function openCheckout(page,url){
    assert.equal(await page.locator("#checkout .checkout-box").isVisible(),true);
    await checkSequence(page);
    await checkCheckoutAboveHeader(page);
+   await checkAddressControls(page);
    const initialAction=await page.locator("#placeOrder").evaluate(el=>{
      const r=el.getBoundingClientRect();
      return {top:r.top,bottom:r.bottom,viewport:innerHeight,position:getComputedStyle(el.closest('.checkout-action')).position};
@@ -277,6 +302,7 @@ async function openCheckout(page,url){
      await openCheckout(mobile,url);
      await checkSequence(mobile);
      await checkCheckoutAboveHeader(mobile);
+     await checkAddressControls(mobile);
      const buttonBox=await mobile.locator('#placeOrder').boundingBox();
      const backBox=await mobile.locator('#checkoutContinueShopping').boundingBox();
      assert.ok(buttonBox&&buttonBox.y>=-1&&buttonBox.y+buttonBox.height<=762,
@@ -367,6 +393,9 @@ async function openCheckout(page,url){
    await openCheckout(dp,url);
    await checkSequence(dp);
    await checkCheckoutAboveHeader(dp);
+   await checkAddressControls(dp);
+   await dp.evaluate(()=>document.body.classList.add("dark"));
+   await checkAddressControls(dp);
    assert.equal(await dp.locator("#placeOrder").isVisible(),true);
    assert.equal(await dp.locator("#checkoutContinueShopping").isVisible(),true);
    assert.equal(await dp.locator('[data-checkout-quantity][data-delta="1"]').count(),1);
