@@ -124,3 +124,24 @@ check("responsive themes, syntax and retry/idempotency safeguards remain valid",
   new vm.Script(store,{filename:"storefront.js"});
 });
 console.log("7/7 AERLON single-page checkout regression checks passed.");
+
+check("closed bag excludes its controls from the keyboard and restores focus",()=>{
+  assert.match(html,/<aside[^>]*id="drawer"[^>]* inert/);
+  const snippet=store.slice(store.indexOf('function showBag('),store.indexOf('function showCheckout('));
+  const doc={activeElement:null},close={},trigger={},drawer={inert:true},shade={};
+  close.focus=()=>{doc.activeElement=close};
+  trigger.focus=()=>{doc.activeElement=trigger};
+  trigger.setAttribute=(key,value)=>{trigger[key]=value};
+  drawer.contains=el=>el===close;
+  for(const el of [drawer,shade])el.classList={toggle:(key,on)=>{el[key]=on}};
+  const elements={drawer,bagBtn:trigger,closeBag:close,shade};
+  const state={document:doc,$:key=>elements[key.slice(1)]};
+  vm.runInNewContext(snippet+';showBag(true)',state);
+  assert.equal(drawer.inert,false);
+  assert.equal(trigger['aria-expanded'],'true');
+  assert.equal(doc.activeElement,close);
+  state.showBag(false);
+  assert.equal(drawer.inert,true);
+  assert.equal(trigger['aria-expanded'],'false');
+  assert.equal(doc.activeElement,trigger);
+});
