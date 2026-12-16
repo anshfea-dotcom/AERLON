@@ -513,6 +513,9 @@ async function openCheckout(page,url){
      for (const mode of ["dark","light"]) {
        await panel.locator('[data-mode="'+mode+'"]').click();
        assert.equal(await drawer.evaluate(()=>document.body.classList.contains("dark")),mode==="dark");
+       const tones=await panel.locator("svg path,summary span,#themeSymbol,[data-close]").evaluateAll(nodes=>
+         nodes.map(node=>getComputedStyle(node)[node.matches("path")?"stroke":"color"]));
+       assert.ok(tones.length>=12 && tones.every(tone=>tone==="rgb(255, 244, 222)"),JSON.stringify(tones));
      }
      await drawer.keyboard.press("Escape");
      assert.ok(await panel.isHidden());
