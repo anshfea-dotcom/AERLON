@@ -496,6 +496,32 @@ async function openCheckout(page,url){
    assert.ok(await pp.evaluate(()=>JSON.parse(localStorage.getItem('aerlon_wishlist_v1')).includes('qa-shirt')));
    await popupContext.close();
    console.log('PASS product popup share and wishlist persistence');
+   const drawer = await browser.newPage({reducedMotion:"reduce"});
+   drawer.setDefaultTimeout(5000);
+   await drawer.addInitScript(()=>sessionStorage.setItem("aerlon-puzzle-entry-v1","1"));
+   await drawer.goto(url);
+   for (const [width,height] of [[320,568],[360,740],[390,844],[1440,900]]) {
+     await drawer.setViewportSize({width,height});
+     await drawer.click("#menuBtn");
+     const panel=drawer.locator("#settingsModal .menu-box");
+     const scroll=panel.locator(".veil-scroll");
+     const rect=await panel.boundingBox();
+     assert.ok(rect.x>=0 && rect.x+rect.width<=width+1 && rect.y+rect.height<=height+1,JSON.stringify(rect));
+     assert.ok(await scroll.evaluate(e=>e.scrollWidth<=e.clientWidth+1 && e.scrollTop===0));
+     await panel.locator("summary").click();
+     assert.equal(await panel.locator("details[open] a").count(),4);
+     for (const mode of ["dark","light"]) {
+       await panel.locator('[data-mode="'+mode+'"]').click();
+       assert.equal(await drawer.evaluate(()=>document.body.classList.contains("dark")),mode==="dark");
+     }
+     await drawer.keyboard.press("Escape");
+     assert.ok(await panel.isHidden());
+     await drawer.click("#menuBtn");
+     assert.equal(await scroll.evaluate(e=>e.scrollTop),0);
+     await panel.locator("[data-close]").click();
+     console.log("PASS Obsidian Veil menu, collections, theme and reset",width,height);
+   }
+   await drawer.close();
    await desktop.close();await context.close();
    console.log("4/4 AERLON checkout Chromium browser smoke scenarios passed.");
  }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}
