@@ -1,0 +1,59 @@
+/* Obsidian Veil stays smoked in both storefront themes. */
+html:has(#settingsModal.show),body:has(#settingsModal.show){overflow:hidden}
+#storeHeader #menuBtn[aria-expanded=true] .hamburger-lines i{transform:none;opacity:1}
+#settingsModal.menu-modal{
+  --gold:#e7c78f;--line:#efd9b447;
+  justify-content:flex-start;align-items:flex-start;padding:9px 0 max(9px,env(safe-area-inset-bottom)) 8px;
+  background:rgb(10 8 6 / 30%);backdrop-filter:none;
+}
+#settingsModal.menu-modal .menu-box{
+  box-sizing:border-box;display:flex;flex-direction:column;
+  width:min(365px,max(82vw,285px),calc(100vw - 22px));height:auto;max-height:100%;margin:0;
+  padding:0;overflow:hidden;color:#fffaf2;color-scheme:dark;
+  background:linear-gradient(145deg,#b98a4826,transparent 28%,#93633a12),#171412;
+  border:1px solid #d8b276a6;border-radius:20px;
+  box-shadow:inset 0 1px 0 #ffe7b955,0 16px 44px #0004;
+  animation:veil-in .2s ease-out;
+}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  #settingsModal.menu-modal .menu-box{
+    background:linear-gradient(145deg,#b98a4830,transparent 28%,#93633a14),rgb(16 14 13 / 84%);
+    -webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px);
+  }
+}
+@keyframes veil-in{from{opacity:0;transform:translateX(-18px)}}
+@media(prefers-reduced-motion:reduce){#settingsModal.menu-modal .menu-box{animation:none}}
+#settingsModal .menu-box .modalhead{
+  flex:none;display:flex;align-items:center;justify-content:space-between;position:static;
+  background:none;border:0;border-bottom:1px solid var(--line);margin:0 19px;padding:clamp(3px,1.4dvh,14px) 0;
+}
+#settingsModal .modalhead h2{font:normal 31px/1.15 Georgia,serif;letter-spacing:-.6px;color:#fff6e7;margin:0}
+#settingsModal .modalhead button{font:300 28px/1 Arial;color:inherit;background:none;border:0;padding:0;width:44px;height:44px;margin-right:-10px}
+#settingsModal .veil-scroll{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#dfc28f66 transparent;padding:10px}
+#settingsModal .mobile-store-menu,#settingsModal .menu-actions{display:block;padding:0;margin:0}
+#settingsModal :is(.mobile-store-menu>a,summary,.menu-actions>*,.veil-theme){
+  display:flex;align-items:center;justify-content:flex-start;gap:13px;box-sizing:border-box;
+  width:100%;min-height:clamp(44px,5.75dvh,52px);padding:6px 10px;margin:0;
+  background:none;border:none;box-shadow:none;color:#fffaf5;border-radius:12px;
+  font:500 15px/1.32 system-ui,sans-serif;letter-spacing:0;text-align:left;text-decoration:none;text-transform:none;
+}
+#settingsModal :is(summary,button){cursor:pointer}
+#settingsModal svg{flex:none}
+#settingsModal summary::-webkit-details-marker{display:none}
+#settingsModal summary span{margin-left:auto;width:9px;height:9px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(45deg)}
+#settingsModal details[open] summary span{transform:rotate(225deg)}
+#settingsModal details>div{display:grid;grid-template-columns:1fr 1fr;background:none;padding:0 8px 0 38px}
+#settingsModal details>div a{display:flex;align-items:center;min-height:44px;color:#f6e9d9;padding:4px 6px;font:14px system-ui}
+#settingsModal .veil-scroll :is(a,summary,button):hover{background:#ffffff10}
+#settingsModal .veil-scroll a[aria-current]{background:#e4bd8026;box-shadow:inset 0 0 0 1px #f3d5aa24;border-radius:12px}
+#settingsModal nav>a[aria-current]::after{content:"";width:7px;height:7px;background:var(--gold);border-radius:50%;margin-left:auto}
+#settingsModal .veil-label,#settingsModal .veil-scroll .veil-theme{border-top:1px solid var(--line);border-radius:0;margin:9px 9px 0;padding:12px 0 3px;width:auto}
+#settingsModal .veil-label{font:600 11px/1.5 system-ui;letter-spacing:.24em;text-transform:uppercase;color:var(--gold)}
+#settingsModal #menuWishCount{color:#d2c1ac;margin-left:-6px}
+#settingsModal .veil-scroll .veil-theme{gap:8px;font-size:14px}
+#settingsModal #themeSymbol{font:22px/1 Georgia;width:21px;text-align:center}
+#settingsModal #veilModes:not([hidden]){margin-left:auto;display:flex;align-items:center;position:relative}
+#veilModes::before{content:"";position:absolute;inset:6px 0;border:1px solid #e7c78f99;border-radius:24px;pointer-events:none}
+#settingsModal #veilModes button{position:relative;background:none;color:#fff4e3;border:none;min-width:48px;height:44px;padding:0 10px;font:500 13px system-ui;border-radius:20px}
+#settingsModal #veilModes button[aria-pressed=true]{background:linear-gradient(#f3dbad,#deba7c) padding-box;border-block:6px solid transparent;color:#211a12;font-weight:650;padding:0;min-width:55px;border-radius:22px}
+#settingsModal :focus-visible{outline:2px solid var(--gold);outline-offset:-3px}
