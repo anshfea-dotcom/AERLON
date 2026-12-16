@@ -12,16 +12,19 @@ const end=html.indexOf('<div class="modal" id="productModal"',start);
 assert.ok(start>=0&&end>start,"Checkout modal must remain intact");
 const checkout=html.slice(start,end);
 const check=(title,fn)=>{fn();console.log("PASS checkout:",title);};
-check("one-page order form has exactly one real Place Order button and no three-stage blockers",()=>{
+check("three-step checkout has exactly one real Place Order button and preserves the original fields",()=>{
   for(const id of ["checkout","orderForm","deliveryFields","paymentStep","name","phone","pin","city","state","house","address","landmark","addressType","email","checkoutGiftDetails","checkoutGiftCode","checkoutCheckGift","checkoutGiftMessage","couponPanel","couponInput","applyCouponBtn","removeCoupon","checkoutItems","checkoutSubtotal","checkoutGrandTotal","placeOrder","checkoutError"]){
     assert.equal((checkout.match(new RegExp('\\bid="'+id+'"','g'))||[]).length,1,"Missing/duplicate "+id);
   }
   assert.equal((checkout.match(/id="placeOrder"/g)||[]).length,1);
   assert.ok(checkout.includes('type="submit" class="btn" form="orderForm" id="placeOrder"'));
-  for(const id of ["checkoutNext","checkoutBack","reviewStep","checkoutStageHeading","editCheckoutPayment","editCheckoutAddress"]){
-    assert.ok(!checkout.includes('id="'+id+'"'),"Remove legacy step "+id);
+  for(const id of ["checkoutNext","checkoutBack","checkoutMain","checkoutSummaryToggle","checkoutDeliveryReview","checkoutEditAddress"]){
+    assert.ok(checkout.includes('id="'+id+'"'),"Missing Obsidian flow control "+id);
   }
-  assert.ok(!checkout.includes("checkout-steps")&&!checkout.includes("STEP 01"));
+  assert.equal((checkout.match(/data-checkout-stage="/g)||[]).length,3);
+  assert.ok(checkout.includes('data-obsidian-step="1"'));
+  assert.ok(client.includes('function advance()')&&client.includes("if(stage!==3||!validateBag()||invalidField())return false;"));
+  assert.ok(client.includes("document.getElementById('checkout').dataset.obsidianStep!=='3'"));
   const positions=['checkout-order-summary','id="deliveryFields"','id="couponPanel"','id="paymentStep"','id="placeOrder"'].map(marker=>checkout.indexOf(marker));
   assert.ok(positions.every((value,index)=>value>=0 && (!index || value>positions[index-1])),"Checkout must follow Summary > Address > Coupon > Payment > Place Order in the DOM");
   assert.ok(checkout.indexOf('class="checkout-layout"')<checkout.indexOf('checkout-order-summary'));
@@ -89,7 +92,10 @@ check("size selection is mandatory and gives visible red warning",()=>{
 });
 check("responsive themes, syntax and retry/idempotency safeguards remain valid",()=>{
   assert.ok(html.includes('checkout-onepage.css?v=20261213-1'));
-  assert.ok(html.includes('checkout.js?v=20261213-1'));
+  assert.ok(html.includes('checkout.js?v=20261216-obsidian-1'));
+  assert.ok(html.includes('checkout-obsidian.css?v=20261216-1'));
+  const obsidian=fs.readFileSync('public/assets/css/checkout-obsidian.css','utf8');
+  assert.ok(obsidian.includes('data-obsidian-step')&&obsidian.includes('prefers-reduced-motion')&&obsidian.includes('env(safe-area-inset-bottom)'));
   assert.ok(css.includes('flex-direction:column!important'));
   assert.ok(css.includes('position:static!important'));
   assert.ok(css.includes('@media(max-width:540px)'));
@@ -123,4 +129,4 @@ check("responsive themes, syntax and retry/idempotency safeguards remain valid",
   new vm.Script(client,{filename:"checkout.js"});
   new vm.Script(store,{filename:"storefront.js"});
 });
-console.log("7/7 AERLON single-page checkout regression checks passed.");
+console.log("7/7 AERLON Obsidian checkout regression checks passed.");
