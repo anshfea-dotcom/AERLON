@@ -53,6 +53,17 @@ for(const width of [360,1280]){
  assert.equal(await page.locator("#accountModal").count(),0);assert.ok(await page.locator("#ac-grid").isVisible());assert.ok(await page.locator("#ac-logout").isVisible());
  assert.equal(await page.locator("#ac-logout").evaluate(el=>getComputedStyle(el).color),"rgb(255, 181, 173)");assert.ok((await page.locator("#ac-logout").boundingBox()).width<150);
  await page.locator("#ac-logout").click();await page.waitForURL(base+"/");await page.locator("#menuBtn").click();await page.locator("#profileMenuBtn").click();await page.waitForURL(base+"/account");await page.locator("#ac-guest").waitFor({state:"visible"});assert.equal(await page.locator("#ac-content").isVisible(),false);
- assert.deepEqual(errors,[]);console.log("PASS customer account browser: "+width+"px, profile persistence, address CRUD/default, invoice link, preferences, dark theme, signed-in menu and logout");await page.close();
+ assert.ok(await page.getByRole("heading",{name:"My account",exact:true}).isVisible());
+ assert.equal(await page.locator(".ac-heading").isVisible(),false);
+ const guest=page.locator("#ac-guest");
+ for(const [label,url] of [
+   ["Sign in","/login.html?next=/account"],["Create account","/signup.html?next=/account"],
+   ["Forgot password?","/reset-password.html"],["Track order","/track-order.html"],
+   ["Wishlist","/wishlist.html"],["Get help","/customer-care.html"]
+ ])assert.equal(await guest.getByRole("link",{name:label,exact:true}).getAttribute("href"),url);
+ await guest.locator(".ac-guest-image").evaluate(el=>el.decode());
+ assert.ok(await guest.locator(".ac-guest-image").evaluate(el=>el.naturalWidth===790));
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+ assert.deepEqual(errors,[]);console.log("PASS customer account browser: "+width+"px, profile persistence, address CRUD/default, invoice link, preferences, dark theme, signed-in menu, logout and editorial guest actions");await page.close();
 }
 }finally{await browser?.close();server.close()}})().catch(e=>{console.error(e);process.exitCode=1});
