@@ -155,6 +155,13 @@
 #checkout.checkout-modal[data-obsidian-step] :is(button,input,select,summary):focus-visible{outline:2px solid var(--cx-accent)!important;outline-offset:2px!important}
 #checkout.checkout-modal[data-obsidian-step] :is(input,select):user-invalid{border-color:#ce8b87!important}
 #checkout.checkout-modal[data-obsidian-step] [hidden]{display:none!important}
+/* A compact summary cannot fit image, long product name, quantity controls,
+   and sale pricing in one horizontal row. Place pricing under the copy. */
+#checkout.checkout-modal[data-obsidian-step]:not([data-obsidian-step="1"]) .checkout-line-item{grid-template-columns:68px minmax(0,1fr)!important;align-items:start!important;row-gap:5px!important}
+#checkout.checkout-modal[data-obsidian-step]:not([data-obsidian-step="1"]) .checkout-line-item img{grid-column:1;grid-row:1 / span 2;align-self:start!important}
+#checkout.checkout-modal[data-obsidian-step]:not([data-obsidian-step="1"]) .checkout-line-copy{grid-column:2;grid-row:1;min-width:0!important}
+#checkout.checkout-modal[data-obsidian-step]:not([data-obsidian-step="1"]) .checkout-line-price{grid-column:2!important;grid-row:2;justify-self:start;text-align:left!important;white-space:normal!important;padding:0!important}
+#checkout.checkout-modal[data-obsidian-step]:not([data-obsidian-step="1"]) .checkout-line-price .aerlon-price{margin:0!important}
 /* Mobile: independent scrollable content and persistent, thumb-friendly action dock. */
 @media(max-width:780px){
  #checkout.checkout-modal[data-obsidian-step] .checkout-box{border:0!important;border-radius:0!important}
@@ -184,6 +191,14 @@
  #checkout.checkout-modal[data-obsidian-step] .checkout-back-shopping{min-height:49px!important;flex:0 1 auto;padding:8px 12px!important;font-size:12px!important}
  #checkout.checkout-modal[data-obsidian-step] .checkout-form-error{margin:10px 13px 0!important}
 }
+@media(max-width:780px){
+ #checkout.checkout-modal[data-obsidian-step] .checkout-line-item,
+ #checkout.checkout-modal[data-obsidian-step]:not([data-obsidian-step="1"]) .checkout-line-item{grid-template-columns:55px minmax(0,1fr)!important;align-items:start!important;row-gap:5px!important}
+ #checkout.checkout-modal[data-obsidian-step] .checkout-line-item img{grid-column:1;grid-row:1 / span 2;align-self:start!important}
+ #checkout.checkout-modal[data-obsidian-step] .checkout-line-copy{grid-column:2;grid-row:1;min-width:0!important}
+ #checkout.checkout-modal[data-obsidian-step] .checkout-line-price{grid-column:2!important;grid-row:2;justify-self:start;text-align:left!important;white-space:normal!important;padding:0!important}
+ #checkout.checkout-modal[data-obsidian-step] .checkout-line-price .aerlon-price{margin:0!important}
+}
 @media(max-width:360px){
  #checkout.checkout-modal[data-obsidian-step] .checkout-shell-top{padding:10px!important}
  #checkout.checkout-modal[data-obsidian-step] .checkout-wordmark{font-size:17px!important;letter-spacing:.18em!important}
@@ -194,7 +209,7 @@
  #checkout .obsidian-step-icon{width:23px;height:23px;flex-basis:23px;font-size:10px}
  #checkout.checkout-modal[data-obsidian-step] .checkout-layout,
  #checkout.checkout-modal[data-obsidian-step]:not([data-obsidian-step="1"]) .checkout-layout{padding:9px!important}
- #checkout.checkout-modal[data-obsidian-step] .checkout-line-item{grid-template-columns:44px minmax(0,1fr) auto!important;gap:7px!important}
+ #checkout.checkout-modal[data-obsidian-step] .checkout-line-item,#checkout.checkout-modal[data-obsidian-step]:not([data-obsidian-step="1"]) .checkout-line-item{grid-template-columns:44px minmax(0,1fr)!important;gap:7px!important}
  #checkout.checkout-modal[data-obsidian-step] .checkout-line-item img{width:44px!important;height:61px!important}
  #checkout.checkout-modal[data-obsidian-step] .checkout-line-copy strong{font-size:13px!important}
  #checkout.checkout-modal[data-obsidian-step] .checkout-summary-head h3{font-size:18px!important}
