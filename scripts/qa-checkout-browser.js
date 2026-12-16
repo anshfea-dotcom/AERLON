@@ -25,6 +25,17 @@ async function checkSequence(page){
  assert.ok(result.flow,"DOM sequence: summary, address, coupon, payment, place order");
  assert.ok(result.boxWidth<=result.viewport+2,"Checkout must not overflow the device: "+JSON.stringify(result));
  assert.equal(result.horizontalOverflow,false);assert.equal(result.contentOverflow,false);
+ const visual=await page.evaluate(()=>{
+  const root=document.getElementById("checkout"),layout=root.querySelector(".checkout-layout"),summary=root.querySelector(".checkout-order-summary");
+  const luminance=rgb=>{const c=rgb.match(/\d+(?:\.\d+)?/g).slice(0,3).map(Number).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return c[0]*.2126+c[1]*.7152+c[2]*.0722;};
+  const contrast=(el,bg)=>{const a=luminance(getComputedStyle(el).color),b=luminance(bg);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);};
+  const r=layout.getBoundingClientRect(),s=summary.getBoundingClientRect();
+  const labels=[...root.querySelectorAll(".obsidian-progress button>span:not(.obsidian-step-icon),#checkoutContinueShopping>span:not(.checkout-back-icon)")];
+  return {centered:Math.abs((r.left+r.right-s.left-s.right)/2)<=12,labels:labels.map(el=>({name:el.textContent,contrast:contrast(el,"rgb(41,45,45)") })),gutter:getComputedStyle(root.querySelector(".checkout-box")).scrollbarGutter};
+ });
+ assert.ok(visual.centered,"Review card must be centered: "+JSON.stringify(visual));
+ assert.ok(visual.labels.every(el=>el.contrast>=4.5),"Checkout controls must maintain readable dark-theme contrast: "+JSON.stringify(visual));
+ assert.equal(visual.gutter,"auto","Modal must not reserve a phantom scrollbar gutter");
 }
 async function toAddress(page){
  if(await page.locator("#checkout").getAttribute("data-obsidian-step")==="1")await page.locator("#checkoutNext").click();
