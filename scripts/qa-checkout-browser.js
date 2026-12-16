@@ -8,6 +8,13 @@ const {chromium}=require("playwright");
 const root=path.resolve(__dirname,"../public");
 const data={signedIn:false,addresses:[],orders:[],gifts:[]};
 const giftCode="AGC-"+("A".repeat(24));
+async function checkSummarySpacing(page){
+ const result=await page.evaluate(()=>Array.from(document.querySelectorAll("#checkout .checkout-line-item")).filter(el=>el.getClientRects().length).map(el=>{
+  const copy=el.querySelector(".checkout-line-copy"), price=el.querySelector(".checkout-line-price"), r=el.getBoundingClientRect(), c=copy.getBoundingClientRect(), p=price.getBoundingClientRect(), q=copy.querySelector(".checkout-quantity").getBoundingClientRect();
+  return {separated:c.bottom<=p.top+1||c.right<=p.left+1,quantityContained:q.right<=c.right+1,priceContained:p.right<=r.right+1,copyWithin:c.right<=r.right+1};
+ }));
+ assert.ok(result.every(row=>Object.values(row).every(Boolean)),"Summary copy, quantity and pricing must not overlap: "+JSON.stringify(result));
+}
 async function checkSequence(page){
  const root=page.locator("#checkout");
  assert.equal(await root.getAttribute("data-obsidian-step"),"1");
@@ -25,6 +32,18 @@ async function checkSequence(page){
  assert.ok(result.flow,"DOM sequence: summary, address, coupon, payment, place order");
  assert.ok(result.boxWidth<=result.viewport+2,"Checkout must not overflow the device: "+JSON.stringify(result));
  assert.equal(result.horizontalOverflow,false);assert.equal(result.contentOverflow,false);
+ const visual=await page.evaluate(()=>{
+  const root=document.getElementById("checkout"),layout=root.querySelector(".checkout-layout"),summary=root.querySelector(".checkout-order-summary");
+  const luminance=rgb=>{const c=rgb.match(/\d+(?:\.\d+)?/g).slice(0,3).map(Number).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return c[0]*.2126+c[1]*.7152+c[2]*.0722;};
+  const contrast=(el,bg)=>{const a=luminance(getComputedStyle(el).color),b=luminance(bg);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);};
+  const r=layout.getBoundingClientRect(),s=summary.getBoundingClientRect();
+  const labels=[...root.querySelectorAll(".obsidian-progress button>span:not(.obsidian-step-icon),#checkoutContinueShopping>span:not(.checkout-back-icon)")];
+  return {centered:Math.abs((r.left+r.right-s.left-s.right)/2)<=12,labels:labels.map(el=>({name:el.textContent,contrast:contrast(el,"rgb(41,45,45)") })),gutter:getComputedStyle(root.querySelector(".checkout-box")).scrollbarGutter};
+ });
+ assert.ok(visual.centered,"Review card must be centered: "+JSON.stringify(visual));
+ assert.ok(visual.labels.every(el=>el.contrast>=4.5),"Checkout controls must maintain readable dark-theme contrast: "+JSON.stringify(visual));
+ assert.equal(visual.gutter,"auto","Modal must not reserve a phantom scrollbar gutter");
+ await checkSummarySpacing(page);
 }
 async function toAddress(page){
  if(await page.locator("#checkout").getAttribute("data-obsidian-step")==="1")await page.locator("#checkoutNext").click();
@@ -33,6 +52,10 @@ async function toAddress(page){
  assert.equal(await page.locator("#paymentStep").isHidden(),true);
  assert.equal(await page.locator("#placeOrder").isHidden(),true);
  assert.equal(await page.locator('[data-checkout-stage="2"]').getAttribute("aria-current"),"step");
+ const toggle=page.locator("#checkoutSummaryToggle");
+ if(await toggle.isVisible()&&await toggle.getAttribute("aria-expanded")==="false"){
+  await toggle.click();await checkSummarySpacing(page);await toggle.click();
+ }else await checkSummarySpacing(page);
 }
 async function toPayment(page){
  await page.locator("#checkoutNext").click();
