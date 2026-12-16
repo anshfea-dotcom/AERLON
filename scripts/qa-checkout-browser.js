@@ -8,6 +8,13 @@ const {chromium}=require("playwright");
 const root=path.resolve(__dirname,"../public");
 const data={signedIn:false,addresses:[],orders:[],gifts:[]};
 const giftCode="AGC-"+("A".repeat(24));
+async function checkSummarySpacing(page){
+ const result=await page.evaluate(()=>Array.from(document.querySelectorAll("#checkout .checkout-line-item")).filter(el=>el.getClientRects().length).map(el=>{
+  const copy=el.querySelector(".checkout-line-copy"), price=el.querySelector(".checkout-line-price"), r=el.getBoundingClientRect(), c=copy.getBoundingClientRect(), p=price.getBoundingClientRect(), q=copy.querySelector(".checkout-quantity").getBoundingClientRect();
+  return {separated:c.bottom<=p.top+1||c.right<=p.left+1,quantityContained:q.right<=c.right+1,priceContained:p.right<=r.right+1,copyWithin:c.right<=r.right+1};
+ }));
+ assert.ok(result.every(row=>Object.values(row).every(Boolean)),"Summary copy, quantity and pricing must not overlap: "+JSON.stringify(result));
+}
 async function checkSequence(page){
  const root=page.locator("#checkout");
  assert.equal(await root.getAttribute("data-obsidian-step"),"1");
@@ -36,6 +43,7 @@ async function checkSequence(page){
  assert.ok(visual.centered,"Review card must be centered: "+JSON.stringify(visual));
  assert.ok(visual.labels.every(el=>el.contrast>=4.5),"Checkout controls must maintain readable dark-theme contrast: "+JSON.stringify(visual));
  assert.equal(visual.gutter,"auto","Modal must not reserve a phantom scrollbar gutter");
+ await checkSummarySpacing(page);
 }
 async function toAddress(page){
  if(await page.locator("#checkout").getAttribute("data-obsidian-step")==="1")await page.locator("#checkoutNext").click();
@@ -44,6 +52,10 @@ async function toAddress(page){
  assert.equal(await page.locator("#paymentStep").isHidden(),true);
  assert.equal(await page.locator("#placeOrder").isHidden(),true);
  assert.equal(await page.locator('[data-checkout-stage="2"]').getAttribute("aria-current"),"step");
+ const toggle=page.locator("#checkoutSummaryToggle");
+ if(await toggle.isVisible()&&await toggle.getAttribute("aria-expanded")==="false"){
+  await toggle.click();await checkSummarySpacing(page);await toggle.click();
+ }else await checkSummarySpacing(page);
 }
 async function toPayment(page){
  await page.locator("#checkoutNext").click();
