@@ -1,4 +1,4 @@
-// AERLON single-page checkout. Request retry keys contain no address or gift code.
+// AERLON Obsidian Flow. Request retry keys contain no address or gift code.
 let lastCheckoutAttempt;
 async function checkoutAttempt(method,body){
   const bytes=new TextEncoder().encode(JSON.stringify([method,body]));
@@ -52,6 +52,68 @@ function endCheckoutAttempt(){
     error.textContent=text||'';
     if(text){error.scrollIntoView({block:'nearest',behavior:'auto'});}
   }
+  let stage=1,summaryExpanded=false;
+  const layout=dialog.querySelector('.checkout-layout');
+  const next=by('checkoutNext'),back=by('checkoutBack'),place=by('placeOrder');
+  const summaryToggle=by('checkoutSummaryToggle');
+  function syncSummary(){
+    dialog.dataset.summaryExpanded=String(summaryExpanded);
+    summaryToggle.setAttribute('aria-expanded',String(summaryExpanded));
+    summaryToggle.textContent=summaryExpanded?'Hide details −':'Show details +';
+  }
+  function setStep(step,{scroll=true,clear=true}={}){
+    stage=step;
+    dialog.dataset.obsidianStep=String(step);
+    by('checkoutMain').hidden=step===1;
+    delivery.hidden=step!==2;
+    by('couponPanel').hidden=step!==3;
+    by('paymentStep').hidden=step!==3;
+    by('checkoutContinueShopping').hidden=step!==1;
+    next.hidden=step===3;
+    back.hidden=step===1;
+    place.hidden=step!==3;
+    next.textContent=step===1?'Continue to address':'Continue to payment';
+    by('checkoutTitle').textContent=['Your selection','Delivery details','Secure payment'][step-1];
+    by('checkoutStageCaption').textContent='Step '+step+' of 3';
+    for(const button of dialog.querySelectorAll('[data-checkout-stage]')){
+      const n=Number(button.dataset.checkoutStage);
+      button.disabled=n>step||place.disabled;
+      button.classList.toggle('is-complete',n<step);
+      button.querySelector('.obsidian-step-icon').textContent=n<step?'✓':String(n).padStart(2,'0');
+      if(n===step)button.setAttribute('aria-current','step');else button.removeAttribute('aria-current');
+    }
+    if(step===3){
+      const a=addressData();
+      by('checkoutDeliveryReview').textContent=[a.name,a.house,a.address,a.city,a.state,a.postalCode].filter(Boolean).join(', ')+' · '+a.phone;
+    }
+    summaryExpanded=false;syncSummary();
+    if(clear)setError('');
+    if(scroll)layout.scrollTop=0;
+  }
+  function advance(){
+    if(place.disabled)return;
+    if(stage===1){if(validateBag())setStep(2);}
+    else if(stage===2){if(!invalidField())setStep(3);}
+  }
+  next.addEventListener('click',advance);
+  back.addEventListener('click',()=>{if(!place.disabled&&stage>1)setStep(stage-1);});
+  by('checkoutEditAddress').addEventListener('click',()=>setStep(2));
+  summaryToggle.addEventListener('click',()=>{summaryExpanded=!summaryExpanded;syncSummary();});
+  dialog.querySelectorAll('[data-checkout-stage]').forEach(button=>button.addEventListener('click',()=>{
+    const target=Number(button.dataset.checkoutStage);
+    if(!place.disabled&&target<stage)setStep(target);
+  }));
+  form.addEventListener('keydown',event=>{
+    if(event.key==='Enter'&&stage!==3&&event.target.matches('input:not([type=button]):not([type=submit])')){
+      event.preventDefault();advance();
+    }
+  });
+  window.aerlonCheckoutProcessing=busy=>{
+    next.disabled=busy;back.disabled=busy;by('checkoutEditAddress').disabled=busy;by('closeCheckout').disabled=busy;
+    dialog.querySelectorAll('[data-checkout-stage]').forEach(button=>button.disabled=busy||Number(button.dataset.checkoutStage)>stage);
+    if(busy){place.setAttribute('aria-busy','true');form.setAttribute('aria-busy','true');}
+    else{place.removeAttribute('aria-busy');form.removeAttribute('aria-busy');}
+  };
   function locationStatus(state,text){
     status.dataset.state=state;
     status.setAttribute('aria-live',state==='error'?'assertive':'polite');
@@ -60,6 +122,8 @@ function endCheckoutAttempt(){
   function invalidField(){
     const input=delivery.querySelector('input:invalid,select:invalid');
     if(input){
+      if(stage!==2)setStep(2,{clear:false});
+      setAddressFieldsOpen(true);
       setError('Please complete your delivery address. Check the highlighted field and try again.');
       input.focus();input.reportValidity();
       return true;
@@ -68,6 +132,8 @@ function endCheckoutAttempt(){
   }
   form.addEventListener('invalid',event=>{
     if(delivery.contains(event.target)){
+      if(stage!==2)setStep(2,{clear:false});
+      setAddressFieldsOpen(true);
       setError('Please enter your delivery details correctly before placing your order.');
     }
   },true);
@@ -185,7 +251,7 @@ function endCheckoutAttempt(){
   // The account ID lives on the server; no address or phone is placed in localStorage.
   window.aerlonSaveCheckoutAddress=()=>account?persistAddress(false).catch(()=>false):Promise.resolve(false);
   new MutationObserver(()=>{
-    if(dialog.classList.contains('show')){setError('');loadAddresses();}
+    if(dialog.classList.contains('show')){setStep(1);loadAddresses();}
     else{lookupId++;revision++;locationRequest++;gpsRetry=false;locationStatus('','');locate.disabled=false;locate.removeAttribute('aria-busy');locate.textContent='⌖ Use my location';}
   }).observe(dialog,{attributes:true,attributeFilter:['class']});
   const syncGift=()=>{
@@ -292,7 +358,7 @@ function endCheckoutAttempt(){
     showCheckout(false);
     if(product)openProduct(product.id);
   });
-  window.aerlonCheckoutValidate=()=>{
+  function validateBag(){
     if(!cart.length){setError('Your bag is empty. Add a product before ordering.');return false;}
     const incomplete=cart.find(item=>{
       const p=products.find(x=>String(x.id)===String(item.id));
@@ -300,11 +366,15 @@ function endCheckoutAttempt(){
       return !item.size || (!item.color && (variants.length||p?.colors?.length));
     });
     if(incomplete){
+      if(stage!==1)setStep(1,{clear:false});
       setError('⚠ Please select your size'+(!incomplete.color?' and colour':'')+' for every product before placing an order. Use “Select size” in the order summary.');
       by('checkoutItems').scrollIntoView({block:'nearest'});
       return false;
     }
-    if(invalidField())return false;
+    return true;
+  }
+  window.aerlonCheckoutValidate=()=>{
+    if(stage!==3||!validateBag()||invalidField())return false;
     if(by('payment').value==='GIFT'&&!giftInput.value.trim()){
       setError('Enter a valid gift code to pay with Gift Code.');
       giftInput.focus();return false;
@@ -314,7 +384,7 @@ function endCheckoutAttempt(){
   form.addEventListener('reset',()=>{
     activeId=null;gpsRetry=false;previousPin='';status.textContent='';
     setAddressFieldsOpen(true);
-    setTimeout(()=>{syncGift();syncAddressType();setError('');},0);
+    setTimeout(()=>{syncGift();syncAddressType();setStep(1);},0);
   });
 })();
 
@@ -362,10 +432,10 @@ function finishCheckout(result,method){
 document.getElementById('orderForm').addEventListener('submit',async event=>{
   event.preventDefault();
   const button=document.getElementById('placeOrder');
-  if(button.disabled || !window.aerlonCheckoutValidate?.())return;
+  if(document.getElementById('checkout').dataset.obsidianStep!=='3'||button.disabled||!window.aerlonCheckoutValidate?.())return;
   const method=document.getElementById('payment').value;
   if(!['COD','GIFT'].includes(method))return;
-  button.disabled=true;button.textContent='Placing your order…';
+  button.disabled=true;window.aerlonCheckoutProcessing?.(true);button.textContent='Placing your order…';
   try{
     const body=payload();
     body.expectedTotal=Math.max(0,total()-(Number(appliedCoupon?.discount)||0));
@@ -379,7 +449,7 @@ document.getElementById('orderForm').addEventListener('submit',async event=>{
     node.textContent='⚠ '+(error.message||'Could not place the order. Please retry.');
     node.hidden=false;node.scrollIntoView({block:'nearest'});
   }finally{
-    button.disabled=false;
+    button.disabled=false;window.aerlonCheckoutProcessing?.(false);
     updateCheckoutSummary();
   }
 });

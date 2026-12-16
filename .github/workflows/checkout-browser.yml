@@ -1,7 +1,7 @@
 name: AERLON checkout mobile and desktop browser QA
 on:
   pull_request:
-    branches: [main]
+    branches: [main, migration/cloudflare-production]
   workflow_dispatch:
 jobs:
   checkout-browser:
