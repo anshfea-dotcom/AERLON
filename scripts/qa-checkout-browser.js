@@ -18,6 +18,12 @@ async function checkSummarySpacing(page){
 async function checkSequence(page){
  const root=page.locator("#checkout");
  assert.equal(await root.getAttribute("data-obsidian-step"),"1");
+ const glass=await page.evaluate(()=>["#storeHeader","#checkout","#checkout .checkout-shell-top","#checkout .checkout-order-summary","#deliveryFields","#couponPanel","#paymentStep","#checkout .checkout-action"].map(selector=>{
+  const style=getComputedStyle(document.querySelector(selector));
+  return [selector,style.backdropFilter||style.webkitBackdropFilter||"none"];
+ }));
+ assert.ok(glass.every(([,filter])=>filter==="none"),"Checkout and its background must not stack live blur: "+JSON.stringify(glass));
+
  assert.equal(await page.locator("#checkoutNext").isVisible(),true);
  assert.equal(await page.locator("#deliveryFields").isHidden(),true);
  assert.equal(await page.locator("#paymentStep").isHidden(),true);
@@ -505,6 +511,11 @@ async function openCheckout(page,url){
      await drawer.click("#menuBtn");
      const panel=drawer.locator("#settingsModal .menu-box");
      const scroll=panel.locator(".veil-scroll");
+     assert.equal(await panel.evaluate(el=>getComputedStyle(el).backdropFilter||"none"),"none",
+       "The smoked Veil should not request a live blur layer");
+     const backdrop=await drawer.locator("#settingsModal").evaluate(el=>getComputedStyle(el).backdropFilter||"none");
+     assert.equal(backdrop,"none");
+
      const rect=await panel.boundingBox();
      assert.ok(rect.x>=0 && rect.x+rect.width<=width+1 && rect.y+rect.height<=height+1,JSON.stringify(rect));
      assert.ok(await scroll.evaluate(e=>e.scrollWidth<=e.clientWidth+1 && e.scrollTop===0));
