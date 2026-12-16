@@ -57,3 +57,9 @@ html:has(#settingsModal.show),body:has(#settingsModal.show){overflow:hidden}
 #settingsModal #veilModes button{position:relative;background:none;color:#fff4e3;border:none;min-width:48px;height:44px;padding:0 10px;font:500 13px system-ui;border-radius:20px}
 #settingsModal #veilModes button[aria-pressed=true]{background:linear-gradient(#f3dbad,#deba7c) padding-box;border-block:6px solid transparent;color:#211a12;font-weight:650;padding:0;min-width:55px;border-radius:22px}
 #settingsModal :focus-visible{outline:2px solid var(--gold);outline-offset:-3px}
+/* Keep foregrounds independent of the page's light-mode universal color. */
+#settingsModal .menu-box :is(svg,svg path,summary span,#themeSymbol,.modalhead button){
+  color:#fff4de!important;
+}
+#settingsModal .menu-box svg path{stroke:currentColor!important}
+#settingsModal .menu-box summary span{border-color:currentColor!important}
