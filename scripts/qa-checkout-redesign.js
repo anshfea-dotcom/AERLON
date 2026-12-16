@@ -77,6 +77,12 @@ check("location lookup surfaces loading, success and errors without revealing pr
 check("coupon is compact, real amount and live gift verification are wired",()=>{
   assert.ok(checkout.includes('class="checkout-compact-coupon"'));
   assert.ok(checkout.includes('class="coupon-entry"'));
+  const coupon=checkout.slice(checkout.indexOf('<section id="couponPanel"'),checkout.indexOf('<section id="paymentStep"'));
+  assert.ok(coupon.startsWith('<section id="couponPanel"'));
+  assert.ok(coupon.includes('for="couponInput">Coupon code'));
+  assert.ok(!coupon.includes('<summary')&&!coupon.includes('<details')&&!coupon.includes('checkout-coupon-chevron'),"Coupon entry must stay open without a disclosure control");
+  assert.ok(!client.includes("getElementById('couponPanel').open"),"Checkout reset must not collapse coupons");
+
   assert.ok(client.includes("'/api/gift-cards/check'"));
   assert.ok(store.includes('function updateCheckoutSummary()'));
   assert.ok(store.includes("$('#checkoutGrandTotal')")||store.includes('$("#checkoutGrandTotal")'));
@@ -92,8 +98,8 @@ check("size selection is mandatory and gives visible red warning",()=>{
 });
 check("responsive themes, syntax and retry/idempotency safeguards remain valid",()=>{
   assert.ok(html.includes('checkout-onepage.css?v=20261213-1'));
-  assert.ok(html.includes('checkout.js?v=20261216-obsidian-1'));
-  assert.ok(html.includes('checkout-obsidian.css?v=20261216-2'));
+  assert.ok(html.includes('checkout.js?v=20261216-obsidian-2'));
+  assert.ok(html.includes('checkout-obsidian.css?v=20261216-3'));
   const obsidian=fs.readFileSync('public/assets/css/checkout-obsidian.css','utf8');
   assert.ok(obsidian.includes('data-obsidian-step')&&obsidian.includes('prefers-reduced-motion')&&obsidian.includes('env(safe-area-inset-bottom)'));
   assert.ok(css.includes('flex-direction:column!important'));
