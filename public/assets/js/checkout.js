@@ -423,7 +423,6 @@ function finishCheckout(result,method){
   appliedCoupon=null;
   document.getElementById('orderForm').reset();
   document.getElementById('couponMessage').textContent='';
-  document.getElementById('couponPanel').open=false;
   syncPaymentButtons();
   renderCart();
   showOrderSuccess(result.orderId,result.message,method);

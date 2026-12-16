@@ -111,8 +111,19 @@
 #checkout.checkout-modal[data-obsidian-step] #addressMessage[data-state=success]{color:var(--ob-green)!important}
 #checkout.checkout-modal[data-obsidian-step] #addressMessage[data-state=error]{color:var(--ob-error)!important}
 #checkout.checkout-modal[data-obsidian-step] #addressMessage[data-state=loading]{color:var(--cx-accent)!important}
-#checkout.checkout-modal[data-obsidian-step] #couponPanel summary{color:var(--cx-ink)!important;font-size:14px!important}
-#checkout.checkout-modal[data-obsidian-step] #couponMessage{color:var(--cx-muted)!important}
+/* The promotion field stays visible on payment; no accordion affordance or redundant label. */
+#checkout.checkout-modal[data-obsidian-step] #couponPanel{padding:13px 16px!important;margin:0 0 12px!important}
+#checkout.checkout-modal[data-obsidian-step] #couponLabel{display:block!important;margin:0 0 8px!important;color:#f5f0e6!important;font-size:13px!important;font-weight:700;line-height:1.35;letter-spacing:0;text-transform:none}
+#checkout.checkout-modal[data-obsidian-step] #couponPanel .coupon-entry{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(84px,max-content);align-items:stretch!important;gap:8px!important;margin:0!important;min-width:0}
+#checkout.checkout-modal[data-obsidian-step] #couponPanel #couponInput{width:100%!important;min-width:0!important;min-height:46px!important;height:46px!important;margin:0!important;padding:0 12px!important;line-height:1.2;font-size:16px!important;letter-spacing:.02em;font-weight:500;color:#f5f0e6!important}
+#checkout.checkout-modal[data-obsidian-step] #couponPanel #couponInput::placeholder{letter-spacing:0;color:#bcb9af!important}
+#checkout.checkout-modal[data-obsidian-step] #couponPanel #applyCouponBtn{min-width:84px!important;min-height:46px!important;height:46px!important;padding:0 12px!important;margin:0!important;white-space:nowrap;display:grid!important;place-items:center;font-size:13px!important;font-weight:750;letter-spacing:0}
+#checkout.checkout-modal[data-obsidian-step] #couponPanel #applyCouponBtn:disabled{opacity:.75;cursor:wait}
+#checkout.checkout-modal[data-obsidian-step] #couponMessage{margin:8px 0 0!important;line-height:1.4;color:var(--cx-muted)!important}
+#checkout.checkout-modal[data-obsidian-step] #couponMessage:empty{display:none!important}
+@media(max-width:780px){
+ #checkout.checkout-modal[data-obsidian-step] #couponPanel{padding:12px 13px!important;margin:0 0 10px!important}
+}
 #checkout.checkout-modal[data-obsidian-step] #removeCoupon{color:var(--ob-error)!important;min-height:44px}
 #checkout.checkout-modal[data-obsidian-step] #couponTotals{color:var(--cx-ink)!important}
 #checkout.checkout-modal[data-obsidian-step] #paymentStep .payment-methods{grid-template-columns:1fr!important}
