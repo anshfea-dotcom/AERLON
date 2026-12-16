@@ -64,7 +64,9 @@ async function checkCouponLayout(page){
  const layout=await page.evaluate(()=>{
   const panel=document.getElementById("couponPanel"),label=document.getElementById("couponLabel"),input=document.getElementById("couponInput"),apply=document.getElementById("applyCouponBtn"),message=document.getElementById("couponMessage");
   const p=panel.getBoundingClientRect(),l=label.getBoundingClientRect(),i=input.getBoundingClientRect(),a=apply.getBoundingClientRect();
-  return {sameRow:Math.abs(i.top-a.top)<1&&Math.abs(i.height-a.height)<1,contained:i.left>=p.left&&a.right<=p.right&&i.right<a.left,targets:i.height>=44&&a.height>=44,labelAbove:l.bottom<=i.top+1,compact:p.height<=110||message.textContent.trim().length>0,labelReadable:getComputedStyle(label).color==="rgb(245, 240, 230)",noEmptyStatus:message.textContent.trim().length>0||getComputedStyle(message).display==="none"};
+  const luminance=rgb=>rgb.match(/\d+(?:\.\d+)?/g).slice(0,3).map(Number).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((sum,v,index)=>sum+v*[.2126,.7152,.0722][index],0);
+  const contrast=(foreground,background)=>{const a=luminance(foreground),b=luminance(background);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);};
+  return {sameRow:Math.abs(i.top-a.top)<1&&Math.abs(i.height-a.height)<1,contained:i.left>=p.left&&a.right<=p.right&&i.right<a.left,targets:i.height>=44&&a.height>=44,labelAbove:l.bottom<=i.top+1,compact:p.height<=110||message.textContent.trim().length>0,labelReadable:contrast(getComputedStyle(label).color,getComputedStyle(panel).backgroundColor)>=4.5,inputReadable:contrast(getComputedStyle(input).color,getComputedStyle(input).backgroundColor)>=4.5,applyReadable:contrast(getComputedStyle(apply).color,getComputedStyle(apply).backgroundColor)>=4.5,noEmptyStatus:message.textContent.trim().length>0||getComputedStyle(message).display==="none"};
  });
  assert.ok(Object.values(layout).every(Boolean),"Always-open coupon layout at "+page.viewportSize().width+"px: "+JSON.stringify(layout));
  console.log("PASS always-open coupon at "+page.viewportSize().width+"px");
