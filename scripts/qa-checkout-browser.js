@@ -9,32 +9,42 @@ const root=path.resolve(__dirname,"../public");
 const data={signedIn:false,addresses:[],orders:[],gifts:[]};
 const giftCode="AGC-"+("A".repeat(24));
 async function checkSequence(page){
+ const root=page.locator("#checkout");
+ assert.equal(await root.getAttribute("data-obsidian-step"),"1");
+ assert.equal(await page.locator("#checkoutNext").isVisible(),true);
+ assert.equal(await page.locator("#deliveryFields").isHidden(),true);
+ assert.equal(await page.locator("#paymentStep").isHidden(),true);
+ assert.equal(await page.locator("#placeOrder").isHidden(),true);
+ assert.equal(await page.locator('[data-checkout-stage="1"]').getAttribute("aria-current"),"step");
+ assert.equal(await page.locator('[data-checkout-stage="3"]').isDisabled(),true);
  const result=await page.evaluate(()=>{
-  const root=document.getElementById("checkout");
-  const ids=[
-    root.querySelector(".checkout-order-summary"),
-    document.getElementById("deliveryFields"),
-    document.getElementById("couponPanel"),
-    document.getElementById("paymentStep"),
-    document.getElementById("placeOrder")
-  ];
-  const flow=ids.every((el,index)=>!!el&&(!index||!!(ids[index-1].compareDocumentPosition(el)&Node.DOCUMENT_POSITION_FOLLOWING)));
-  const layout=getComputedStyle(root.querySelector(".checkout-layout"));
-  const box=root.querySelector(".checkout-box");
-  const orderSummary=ids[0].getBoundingClientRect(),address=ids[1].getBoundingClientRect();
-  return {flow,display:layout.display,direction:layout.flexDirection,
-   verticalSummaryBeforeAddress:orderSummary.top<address.top,
-   boxWidth:box.getBoundingClientRect().width,viewport:innerWidth,
-   horizontalOverflow:box.scrollWidth>box.clientWidth+2};
+  const root=document.getElementById("checkout"),box=root.querySelector(".checkout-box");
+  const ids=[root.querySelector(".checkout-order-summary"),document.getElementById("deliveryFields"),document.getElementById("couponPanel"),document.getElementById("paymentStep"),document.getElementById("placeOrder")];
+  return {flow:ids.every((el,index)=>!!el&&(!index||!!(ids[index-1].compareDocumentPosition(el)&Node.DOCUMENT_POSITION_FOLLOWING))),boxWidth:box.getBoundingClientRect().width,viewport:innerWidth,horizontalOverflow:box.scrollWidth>box.clientWidth+2,contentOverflow:root.querySelector(".checkout-layout").scrollWidth>root.querySelector(".checkout-layout").clientWidth+2};
  });
- assert.ok(result.flow,"DOM sequence: order summary, address, coupon, payment, place order");
- assert.equal(result.display,"flex");
- assert.equal(result.direction,"column");
- assert.ok(result.verticalSummaryBeforeAddress,"Order summary must be visually before address");
+ assert.ok(result.flow,"DOM sequence: summary, address, coupon, payment, place order");
  assert.ok(result.boxWidth<=result.viewport+2,"Checkout must not overflow the device: "+JSON.stringify(result));
- assert.equal(result.horizontalOverflow,false,"Checkout should scroll vertically without sideways overflow");
+ assert.equal(result.horizontalOverflow,false);assert.equal(result.contentOverflow,false);
+}
+async function toAddress(page){
+ if(await page.locator("#checkout").getAttribute("data-obsidian-step")==="1")await page.locator("#checkoutNext").click();
+ assert.equal(await page.locator("#checkout").getAttribute("data-obsidian-step"),"2");
+ assert.equal(await page.locator("#deliveryFields").isVisible(),true);
+ assert.equal(await page.locator("#paymentStep").isHidden(),true);
+ assert.equal(await page.locator("#placeOrder").isHidden(),true);
+ assert.equal(await page.locator('[data-checkout-stage="2"]').getAttribute("aria-current"),"step");
+}
+async function toPayment(page){
+ await page.locator("#checkoutNext").click();
+ assert.equal(await page.locator("#checkout").getAttribute("data-obsidian-step"),"3");
+ assert.equal(await page.locator("#deliveryFields").isHidden(),true);
+ assert.equal(await page.locator("#paymentStep").isVisible(),true);
+ assert.equal(await page.locator("#placeOrder").isVisible(),true);
+ assert.equal(await page.locator('[data-checkout-stage="3"]').getAttribute("aria-current"),"step");
+ assert.match(await page.locator("#checkoutDeliveryReview").innerText(),/QA Buyer/);
 }
 async function checkAddressControls(page){
+ await toAddress(page);
  const locate=page.locator("#locateAddress"),pin=page.locator("#enterPin"),save=page.locator("#checkoutSaveAddress");
  // A signed-in shopper may start with the saved address form collapsed.
  if(!await save.isVisible())await page.locator("#checkoutAddAddress").click();
@@ -265,10 +275,10 @@ async function openCheckout(page,url){
  await page.locator("#detailSizeOptions .size-option").filter({hasText:"M"}).first().click();
  await page.locator("#detailBuyNow").click();
  await page.locator("#checkout").waitFor({state:"visible"});
- assert.equal(await page.locator("#checkoutNext").count(),0);
+ assert.equal(await page.locator("#checkoutNext").count(),1);
  assert.equal(await page.locator("#reviewStep").count(),0);
  assert.equal(await page.locator("[data-payment]").count(),2);
- await page.locator("#placeOrder").waitFor({state:"visible"});
+ await page.locator("#checkoutNext").waitFor({state:"visible"});
 }
 (async()=>{
  await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
@@ -286,13 +296,13 @@ async function openCheckout(page,url){
    await checkSequence(page);
    await checkCheckoutAboveHeader(page);
    await checkAddressControls(page);
-   const initialAction=await page.locator("#placeOrder").evaluate(el=>{
+   const initialAction=await page.locator("#checkoutNext").evaluate(el=>{
      const r=el.getBoundingClientRect();
      return {top:r.top,bottom:r.bottom,viewport:innerHeight,position:getComputedStyle(el.closest('.checkout-action')).position};
    });
    assert.equal(initialAction.position,'static',"Mobile actions should remain docked outside the scrollable form");
    assert.ok(initialAction.top>=-1 && initialAction.bottom<=initialAction.viewport+2,"Place Order must fit above mobile browser controls: "+JSON.stringify(initialAction));
-   assert.equal(await page.locator("#checkoutContinueShopping").isVisible(),true);
+   assert.equal(await page.locator("#checkoutBack").isVisible(),true);
    // Each device receives a fresh viewport: resizing one mobile emulation
    // retains its original device screen width and yields misleading 100vw geometry.
    for(const width of [320,360,430,768]){
@@ -303,14 +313,15 @@ async function openCheckout(page,url){
      await checkSequence(mobile);
      await checkCheckoutAboveHeader(mobile);
      await checkAddressControls(mobile);
-     const buttonBox=await mobile.locator('#placeOrder').boundingBox();
-     const backBox=await mobile.locator('#checkoutContinueShopping').boundingBox();
+     const buttonBox=await mobile.locator('#checkoutNext').boundingBox();
+     const backBox=await mobile.locator('#checkoutBack').boundingBox();
      assert.ok(buttonBox&&buttonBox.y>=-1&&buttonBox.y+buttonBox.height<=762,
        'Place Order must be on-screen at '+width+'px');
      assert.ok(backBox&&backBox.y>=-1&&backBox.y+backBox.height<=762,
        'Back to Shopping must be on-screen at '+width+'px');
      await device.close();
    }
+   await page.locator("#checkoutBack").click();
    await page.locator("#checkoutContinueShopping").click();
    assert.equal(await page.locator("#checkout").isVisible(),false,"Back to Shopping must exit checkout");
    await page.locator("#bagBtn").click();
@@ -328,9 +339,10 @@ async function openCheckout(page,url){
    assert.ok((await page.locator('#checkoutGrandTotal').innerText()).includes('2,000'));
    await page.locator('[data-checkout-quantity][data-delta="-1"]').first().click();
    assert.equal((await page.locator('.checkout-quantity-value').first().innerText()).trim(),'1');
+   await toAddress(page);
    assert.equal(await page.locator('#checkout .checkout-address-heading').isVisible(),true);
    assert.equal(await page.locator('#checkoutAddAddress').isVisible(),true);
-   await page.locator("#placeOrder").click();
+   await page.locator("#checkoutNext").click();
    await page.locator("#checkoutError").waitFor({state:"visible"});
    assert.match(await page.locator("#checkoutError").innerText(),/address|delivery/i);
    await page.locator("#checkoutSaveAddress").click();
@@ -339,11 +351,16 @@ async function openCheckout(page,url){
    await page.locator('#addressMessage[data-state="success"]').waitFor({timeout:18000});
    assert.match(await page.locator("#addressMessage").innerText(),/fetched successfully/i);
    await fill(page);
+   await toPayment(page);
    await page.locator("#couponPanel > summary").click();
    await page.locator("#couponInput").fill("SAVE10");
    await page.locator("#applyCouponBtn").click();
    await page.waitForFunction(()=>document.querySelector("#checkoutGrandTotal").textContent.includes("900"));
    assert.equal(await page.locator("#couponPanel").getAttribute("open"),"");
+   await page.locator("#checkoutEditAddress").click();
+   assert.equal(await page.locator("#address").inputValue(),"Station Road");
+   await toPayment(page);
+   assert.ok((await page.locator("#checkoutDockTotal").innerText()).includes("900"),"Coupon is preserved across stage changes");
    await page.locator("#placeOrder").click();
    await page.locator("#orderSuccessModal.show").waitFor({timeout:10000});
    await page.locator("#successTrackBtn").click();
@@ -359,7 +376,9 @@ async function openCheckout(page,url){
    console.log("PASS browser/mobile: explicit size choice, invalid-address warning, geolocation success and real COD submit path");
 
    await openCheckout(page,url);
+   await toAddress(page);
    await fill(page);
+   await toPayment(page);
    await page.locator('[data-payment="GIFT"]').click();
    await page.locator("#checkoutGiftDetails").waitFor({state:"visible"});
    await page.locator("#checkoutGiftCode").fill(giftCode);
@@ -374,6 +393,7 @@ async function openCheckout(page,url){
 
    data.signedIn=true;
    await openCheckout(page,url);
+   await toAddress(page);
    await page.locator("#checkoutAddressSaveMessage").getByText(/account|address/i).waitFor({timeout:8000}).catch(()=>{});
    await fill(page);
    await page.locator("#checkoutSaveAddress").click();
@@ -396,13 +416,18 @@ async function openCheckout(page,url){
    await checkAddressControls(dp);
    await dp.evaluate(()=>document.body.classList.add("dark"));
    await checkAddressControls(dp);
+   await fill(dp);
+   await toPayment(dp);
    assert.equal(await dp.locator("#placeOrder").isVisible(),true);
-   assert.equal(await dp.locator("#checkoutContinueShopping").isVisible(),true);
+   assert.equal(await dp.locator("#checkoutBack").isVisible(),true);
    assert.equal(await dp.locator('[data-checkout-quantity][data-delta="1"]').count(),1);
    assert.equal(await dp.locator("[data-payment]").count(),2);
    assert.ok(await dp.locator(".payment-icon-cod svg").isVisible());
    assert.ok(await dp.locator(".payment-icon-gift svg").isVisible());
-   console.log("PASS browser/desktop: exact five-part order, genuine payment icons, accessible Place Order");
+   await dp.locator('[data-checkout-stage="1"]').click();
+   assert.equal(await dp.locator("#checkoutContinueShopping").isVisible(),true);
+   assert.equal(await dp.locator("#placeOrder").isHidden(),true);
+   console.log("PASS browser/desktop: guarded three stages, genuine payment icons, accessible action dock");
    assert.deepEqual(errors,[],"Unexpected browser runtime errors");
    await dp.goto(url);
    await dp.locator('[data-footer-action="track"]').click();
