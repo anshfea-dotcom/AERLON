@@ -57,6 +57,18 @@ async function toAddress(page){
   await toggle.click();await checkSummarySpacing(page);await toggle.click();
  }else await checkSummarySpacing(page);
 }
+async function checkCouponLayout(page){
+ const coupon=page.locator("#couponPanel"),input=page.locator("#couponInput"),apply=page.locator("#applyCouponBtn");
+ assert.ok(await coupon.isVisible()&&await input.isVisible()&&await apply.isVisible(),"Coupon input and Apply must be visible immediately on payment");
+ assert.equal(await coupon.locator("summary,details,.checkout-coupon-chevron").count(),0);
+ const layout=await page.evaluate(()=>{
+  const panel=document.getElementById("couponPanel"),label=document.getElementById("couponLabel"),input=document.getElementById("couponInput"),apply=document.getElementById("applyCouponBtn"),message=document.getElementById("couponMessage");
+  const p=panel.getBoundingClientRect(),l=label.getBoundingClientRect(),i=input.getBoundingClientRect(),a=apply.getBoundingClientRect();
+  return {sameRow:Math.abs(i.top-a.top)<1&&Math.abs(i.height-a.height)<1,contained:i.left>=p.left&&a.right<=p.right&&i.right<a.left,targets:i.height>=44&&a.height>=44,labelAbove:l.bottom<=i.top+1,compact:p.height<=110||message.textContent.trim().length>0,labelReadable:getComputedStyle(label).color==="rgb(245, 240, 230)",noEmptyStatus:message.textContent.trim().length>0||getComputedStyle(message).display==="none"};
+ });
+ assert.ok(Object.values(layout).every(Boolean),"Always-open coupon layout at "+page.viewportSize().width+"px: "+JSON.stringify(layout));
+ console.log("PASS always-open coupon at "+page.viewportSize().width+"px");
+}
 async function toPayment(page){
  await page.locator("#checkoutNext").click();
  assert.equal(await page.locator("#checkout").getAttribute("data-obsidian-step"),"3");
@@ -65,6 +77,7 @@ async function toPayment(page){
  assert.equal(await page.locator("#placeOrder").isVisible(),true);
  assert.equal(await page.locator('[data-checkout-stage="3"]').getAttribute("aria-current"),"step");
  assert.match(await page.locator("#checkoutDeliveryReview").innerText(),/QA Buyer/);
+ await checkCouponLayout(page);
 }
 async function checkAddressControls(page){
  await toAddress(page);
@@ -342,6 +355,8 @@ async function openCheckout(page,url){
        'Place Order must be on-screen at '+width+'px');
      assert.ok(backBox&&backBox.y>=-1&&backBox.y+backBox.height<=762,
        'Back to Shopping must be on-screen at '+width+'px');
+     await fill(mobile);
+     await toPayment(mobile);
      await device.close();
    }
    await page.locator("#checkoutBack").click();
@@ -375,11 +390,18 @@ async function openCheckout(page,url){
    assert.match(await page.locator("#addressMessage").innerText(),/fetched successfully/i);
    await fill(page);
    await toPayment(page);
-   await page.locator("#couponPanel > summary").click();
+   await page.locator("#applyCouponBtn").click();
+   assert.match(await page.locator("#couponMessage").innerText(),/enter a coupon code/i);
    await page.locator("#couponInput").fill("SAVE10");
    await page.locator("#applyCouponBtn").click();
    await page.waitForFunction(()=>document.querySelector("#checkoutGrandTotal").textContent.includes("900"));
-   assert.equal(await page.locator("#couponPanel").getAttribute("open"),"");
+   assert.equal(await page.locator("#couponInput").isVisible(),true);
+   await page.locator("#removeCoupon").click();
+   assert.match(await page.locator("#couponMessage").innerText(),/coupon removed/i);
+   assert.ok((await page.locator("#checkoutDockTotal").innerText()).includes("1,000"));
+   await page.locator("#couponInput").fill("SAVE10");
+   await page.locator("#couponInput").press("Enter");
+   await page.waitForFunction(()=>document.querySelector("#checkoutGrandTotal").textContent.includes("900"));
    await page.locator("#checkoutEditAddress").click();
    assert.equal(await page.locator("#address").inputValue(),"Station Road");
    await toPayment(page);
