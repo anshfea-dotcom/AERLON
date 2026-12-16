@@ -3,7 +3,8 @@
  --cx-ink:#f5f0e6;--cx-muted:#bcb9af;--cx-border:#454541;--cx-soft:#333631;
  --cx-paper:#151819;--cx-card:#242729;--cx-accent:#d0b785;--ob-fill:#1c1f21;
  --ob-selected:#3c382f;--ob-gold:#d7c097;--ob-error:#ffc3bf;--ob-green:#add3b5;
- color-scheme:dark;background:rgba(12,14,15,.79)!important;backdrop-filter:blur(13px);
+ /* Layered colors retain the glass appearance without live backdrop sampling. */
+ color-scheme:dark;background:rgba(12,14,15,.85)!important;-webkit-backdrop-filter:none;backdrop-filter:none;
 }
 #checkout.checkout-modal[data-obsidian-step] .checkout-box{
  width:min(1060px,100%)!important;border:1px solid #4c4d48!important;border-radius:22px!important;
@@ -11,8 +12,8 @@
  color:var(--cx-ink)!important;box-shadow:0 30px 110px #0008!important;scrollbar-gutter:auto!important;
 }
 #checkout.checkout-modal[data-obsidian-step] .checkout-shell-top{
- background:linear-gradient(125deg,#262a2bdf,#262727ec)!important;border-bottom:1px solid var(--cx-border)!important;
- padding:16px 28px 15px!important;backdrop-filter:blur(16px);
+ background:linear-gradient(125deg,#2b2d2d,#262727)!important;border-bottom:1px solid var(--cx-border)!important;
+ padding:16px 28px 15px!important;-webkit-backdrop-filter:none;backdrop-filter:none;
 }
 #checkout.checkout-modal[data-obsidian-step] .checkout-head{margin:0 0 12px!important}
 #checkout.checkout-modal[data-obsidian-step] .checkout-wordmark{
@@ -43,9 +44,9 @@
 #checkout.checkout-modal[data-obsidian-step]:not([data-obsidian-step="1"]) .checkout-main{grid-column:1;grid-row:1}
 #checkout.checkout-modal[data-obsidian-step] .checkout-order-summary,
 #checkout.checkout-modal[data-obsidian-step] :is(#deliveryFields,#couponPanel,#paymentStep){
- background:linear-gradient(145deg,#cfb98a0b,transparent 45%),#242729e8!important;
+ background:linear-gradient(145deg,#cfb98a0b,transparent 45%),#242729!important;
  color:var(--cx-ink)!important;border:1px solid #4a4d48!important;border-radius:16px!important;
- box-shadow:inset 0 1px 0 #c4b99e1a,0 14px 36px #0002!important;backdrop-filter:blur(12px);
+ box-shadow:inset 0 1px 0 #c4b99e1a,0 14px 36px #0002!important;-webkit-backdrop-filter:none;backdrop-filter:none;
 }
 #checkout.checkout-modal[data-obsidian-step] .checkout-order-summary{padding:19px!important}
 #checkout.checkout-modal[data-obsidian-step] :is(#deliveryFields,#couponPanel,#paymentStep){padding:19px!important;margin:0 0 13px!important}
@@ -146,6 +147,7 @@
 #checkout.checkout-modal[data-obsidian-step] .checkout-action{
  display:flex!important;position:static!important;flex:0 0 auto!important;
  background:#25292a!important;border-top:1px solid #54544c!important;color:var(--cx-ink)!important;
+ -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
  padding:14px 28px calc(14px + env(safe-area-inset-bottom))!important;
  box-shadow:inset 0 1px 0 #ffffff0b,0 -12px 38px #0003!important;
 }
