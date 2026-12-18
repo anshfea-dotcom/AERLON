@@ -241,3 +241,37 @@
 #orderSuccessModal.success-modal .order-reference{background:#1b1e1f!important;border-color:#55584c!important}
 #orderSuccessModal.success-modal .success-actions .btn{color:#171918!important;background:#d7c097!important;border-color:#d7c097!important}
 #orderSuccessModal.success-modal .success-actions .success-secondary{color:#f5f0e6!important;background:#252829!important;border-color:#767064!important}
+
+/* Checkout viewport safety: prevent focus/keyboard scrolling the fixed shell.
+   The form pane is the sole scroll container; the header and dock never move
+   with its contents. Keep hidden fallback for older browsers supporting no clip. */
+html:has(#checkout.show),body:has(#checkout.show){overflow:hidden;overscroll-behavior:none}
+#checkout.checkout-modal[data-obsidian-step],
+#checkout.checkout-modal[data-obsidian-step] .checkout-box{
+ overflow:hidden!important;overflow:clip!important;
+ scroll-behavior:auto!important;overflow-anchor:none;
+}
+#checkout.checkout-modal[data-obsidian-step] .checkout-box{
+ animation:none!important;transform:none!important;flex-shrink:0!important;
+}
+#checkout.checkout-modal[data-obsidian-step] .checkout-layout{
+ scroll-behavior:auto!important;overflow-anchor:none;
+}
+#checkout #checkoutTitle:focus{outline:none}
+@media(max-width:780px){
+ #checkout.checkout-modal[data-obsidian-step]{
+  position:fixed!important;inset:var(--checkout-viewport-top,0px) 0 auto!important;
+  height:var(--checkout-viewport-height,100dvh)!important;
+  max-height:var(--checkout-viewport-height,100dvh)!important;
+ }
+ #checkout.checkout-modal[data-obsidian-step] .checkout-box{
+  height:100%!important;max-height:100%!important;
+ }
+ /* Leave sufficient editable space when the on-screen keyboard is open. */
+ #checkout.checkout-modal[data-compact-viewport="true"] .checkout-shell-top{padding:7px 12px!important}
+ #checkout.checkout-modal[data-compact-viewport="true"] .checkout-head{margin-bottom:4px!important}
+ #checkout.checkout-modal[data-compact-viewport="true"] .checkout-lead h2{font-size:23px!important}
+ #checkout.checkout-modal[data-compact-viewport="true"] .obsidian-progress,
+ #checkout.checkout-modal[data-compact-viewport="true"] .checkout-bottom-note{display:none!important}
+ #checkout.checkout-modal[data-compact-viewport="true"] .checkout-action{padding:6px 12px!important;gap:5px!important}
+}
