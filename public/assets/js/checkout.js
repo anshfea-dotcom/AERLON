@@ -447,7 +447,7 @@ function endCheckoutAttempt(){
   window.aerlonCheckoutValidate=()=>{
     if(stage!==3||!validateBag()||invalidField())return false;
     if(by('payment').value==='GIFT'&&!giftInput.value.trim()){
-      setError('Enter a valid gift code to pay with Gift Code.');
+      setError('Enter your gift card code to continue.');
       giftInput.focus();return false;
     }
     setError('');return true;

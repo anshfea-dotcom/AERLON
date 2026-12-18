@@ -27,7 +27,7 @@ function render(order){
 }
 async function lookup(query){if(!query||busy)return;busy=true;submit.disabled=true;const refresh=result.querySelector('button');if(refresh)refresh.disabled=true;setMessage('Checking your order securely…');
  try{const response=await fetch('/api/orders/track',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(query),cache:'no-store'});if(!response.ok){if(response.status===429)throw new Error('rate');if(response.status===404||response.status===400)throw new Error('invalid');throw new Error('network');}const data=await response.json();if(!data.order||!data.order.id)throw new Error('network');lastQuery=query;render(data.order);setMessage('');}
- catch(error){setMessage(error.message==='rate'?'Too many attempts. Please try again later.':error.message==='invalid'?'No matching order. Check your order reference and mobile number.':'Unable to retrieve updates right now. Please try again.',true);}
+ catch(error){setMessage(error.message==='rate'?'Too many attempts. Please try again later.':error.message==='invalid'?'No matching order. Check your order ID and mobile number.':'Unable to retrieve updates right now. Please try again.',true);}
  finally{busy=false;submit.disabled=false;const button=result.querySelector('button');if(button)button.disabled=false;}
 }
 form.addEventListener('submit',event=>{event.preventDefault();lastQuery=null;result.replaceChildren();result.hidden=true;const fields=new FormData(form);lookup({orderId:String(fields.get('orderId')).trim(),phone:String(fields.get('phone')).trim()});});

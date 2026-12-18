@@ -46,3 +46,14 @@
 @media(max-width:365px) {
   #storeHeader .navin { grid-template-columns: 44px minmax(0,1fr) 140px; padding-inline: 8px; }
 }
+
+/* The visible search field handles text queries. Keep camera search alongside the bag. */
+#storeHeader .site-wordmark{font-family:Georgia,'Times New Roman',serif;font-weight:500;letter-spacing:.13em}
+#storeHeader .aerlon-header-search-field svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7}
+@media(max-width:720px){
+ #storeHeader .navin{grid-template-columns:44px minmax(0,1fr) 94px}
+ #storeHeader #mobileSearchBtn{display:none!important}
+ #storeHeader .aerlon-header-search-field{gap:9px;padding-inline:13px}
+ #storeHeader .aerlon-header-search-field input{min-width:0;font-size:16px}
+ #storeHeader .aerlon-header-search-field input::placeholder{font-size:13px}
+}
