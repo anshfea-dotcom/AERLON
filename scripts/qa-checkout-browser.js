@@ -77,6 +77,48 @@ async function checkCouponLayout(page){
  assert.ok(Object.values(layout).every(Boolean),"Always-open coupon layout at "+page.viewportSize().width+"px: "+JSON.stringify(layout));
  console.log("PASS always-open coupon at "+page.viewportSize().width+"px");
 }
+// Checking CSS visibility alone misses a panned-off-screen checkout shell.
+async function checkViewportDock(page,{payment=false}={}){
+ const state=await page.evaluate(payment=>{
+   const root=document.getElementById('checkout'),box=root.querySelector('.checkout-box');
+   const layout=root.querySelector('.checkout-layout'),header=root.querySelector('.checkout-shell-top');
+   const button=document.getElementById(payment?'placeOrder':'checkoutNext');
+   const r=button.getBoundingClientRect(),h=header.getBoundingClientRect(),l=layout.getBoundingClientRect();
+   const v=window.visualViewport,top=v?.offsetTop||0,bottom=top+(v?.height||innerHeight);
+   const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+   const coupon=document.getElementById('couponPanel').getBoundingClientRect();
+   return {headerVisible:h.top>=top-2&&h.bottom<=bottom+2,contentSpace:l.height>=65,
+     dockVisible:r.top>=l.bottom-2&&r.bottom<=bottom+2,buttonTouchable:button===hit||button.contains(hit),
+     shellAtTop:Math.abs(root.scrollTop)<1&&Math.abs(box.scrollTop)<1,
+     couponVisible:!payment||(coupon.top<l.bottom&&coupon.bottom>l.top),
+     layoutScroll:layout.scrollTop};
+ },payment);
+ assert.ok(Object.entries(state).every(([key,value])=>key==='layoutScroll'||value===true),
+   'Checkout shell/dock must remain on screen: '+JSON.stringify(state));
+ if(payment)assert.equal(state.layoutScroll,0,'Payment starts at the top of its scroll pane');
+}
+async function keyboardHeightTransition(page){
+ const original=page.viewportSize();
+ const email=page.locator('#email');
+ await email.focus();
+ await page.setViewportSize({width:original.width,height:380});
+ await page.waitForFunction(()=>document.getElementById('checkout').dataset.compactViewport==='true');
+ await email.scrollIntoViewIfNeeded();
+ await checkViewportDock(page);
+ // Enter from the last address field mimics completion with mobile keyboard open.
+ await email.press('Enter');
+ assert.equal(await page.locator('#checkout').getAttribute('data-obsidian-step'),'3');
+ assert.equal(await page.locator('#checkoutTitle').evaluate(el=>el===document.activeElement),true);
+ await page.setViewportSize(original);
+ await page.waitForFunction(()=>document.getElementById('checkout').dataset.compactViewport==='false');
+ await checkViewportDock(page,{payment:true});
+ await checkCouponLayout(page);
+ await page.locator('#checkoutBack').click();
+ assert.equal(await email.inputValue(),'buyer@example.test');
+ await checkViewportDock(page);
+ await toPayment(page);
+ console.log('PASS checkout recovery after keyboard-like viewport change at '+original.width+'px');
+}
 async function toPayment(page){
  await page.locator("#checkoutNext").click();
  assert.equal(await page.locator("#checkout").getAttribute("data-obsidian-step"),"3");
@@ -85,6 +127,7 @@ async function toPayment(page){
  assert.equal(await page.locator("#placeOrder").isVisible(),true);
  assert.equal(await page.locator('[data-checkout-stage="3"]').getAttribute("aria-current"),"step");
  assert.match(await page.locator("#checkoutDeliveryReview").innerText(),/QA Buyer/);
+ await checkViewportDock(page,{payment:true});
  await checkCouponLayout(page);
 }
 async function checkAddressControls(page){
@@ -125,6 +168,9 @@ async function checkCheckoutAboveHeader(page){
      modalZ:Number(getComputedStyle(checkout).zIndex),
      headerZ:Number(getComputedStyle(header).zIndex),
      headerCovered:checkout.contains(at(headerRect)),
+     headerRect:{top:headerRect.top,bottom:headerRect.bottom,left:headerRect.left,right:headerRect.right},
+     viewport:{width:innerWidth,height:innerHeight},
+     headerHit:at(headerRect)?.id||at(headerRect)?.className||null,
      closeTouchable:close===at(closeRect)||close.contains(at(closeRect)),
      pageLocked:getComputedStyle(document.body).overflow==='hidden'
    };
@@ -364,7 +410,7 @@ async function openCheckout(page,url){
      assert.ok(backBox&&backBox.y>=-1&&backBox.y+backBox.height<=762,
        'Back to Shopping must be on-screen at '+width+'px');
      await fill(mobile);
-     await toPayment(mobile);
+     if(width===360)await keyboardHeightTransition(mobile);else await toPayment(mobile);
      await device.close();
    }
    await page.locator("#checkoutBack").click();

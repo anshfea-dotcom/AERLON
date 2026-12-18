@@ -55,13 +55,49 @@ function endCheckoutAttempt(){
   let stage=1,summaryExpanded=false;
   const layout=dialog.querySelector('.checkout-layout');
   const next=by('checkoutNext'),back=by('checkoutBack'),place=by('placeOrder');
-  const summaryToggle=by('checkoutSummaryToggle');
+  const summaryToggle=by('checkoutSummaryToggle'),title=by('checkoutTitle');
+  title.tabIndex=-1;
+  // The keyboard and collapsing browser chrome can change the visual viewport
+  // without changing the layout viewport on mobile Chrome/WebView/Safari.
+  // Only the content pane may scroll; keep the shell and action dock in view.
+  let viewportFrame=0;
+  function syncViewport(){
+    if(!dialog.classList.contains('show'))return;
+    const viewport=window.visualViewport;
+    const mobile=window.matchMedia('(max-width:780px)').matches;
+    if(mobile&&viewport&&Math.abs(viewport.scale-1)<.02){
+      const height=Math.round(viewport.height);
+      dialog.style.setProperty('--checkout-viewport-height',height+'px');
+      dialog.style.setProperty('--checkout-viewport-top',Math.max(0,Math.round(viewport.offsetTop))+'px');
+      dialog.dataset.compactViewport=String(height<480);
+    }else{
+      dialog.style.removeProperty('--checkout-viewport-height');
+      dialog.style.removeProperty('--checkout-viewport-top');
+      delete dialog.dataset.compactViewport;
+    }
+  }
+  function scheduleViewport(){
+    if(!dialog.classList.contains('show')||viewportFrame)return;
+    viewportFrame=requestAnimationFrame(()=>{viewportFrame=0;syncViewport();});
+  }
+  window.addEventListener('resize',scheduleViewport,{passive:true});
+  window.visualViewport?.addEventListener('resize',scheduleViewport,{passive:true});
+  window.visualViewport?.addEventListener('scroll',scheduleViewport,{passive:true});
+  function resetStageScroll(){
+    // overflow:hidden alone can still be scrolled by focus/scrollIntoView.
+    // Reset both outer containers for browsers without overflow:clip.
+    dialog.scrollTop=0;box.scrollTop=0;layout.scrollTop=0;
+  }
   function syncSummary(){
     dialog.dataset.summaryExpanded=String(summaryExpanded);
     summaryToggle.setAttribute('aria-expanded',String(summaryExpanded));
     summaryToggle.textContent=summaryExpanded?'Hide details −':'Show details +';
   }
   function setStep(step,{scroll=true,clear=true}={}){
+    const changed=stage!==step;
+    // Release a focused address/coupon input before hiding its step. Otherwise
+    // a mobile keyboard may leave the modal panned up even after the step changes.
+    if(changed&&layout.contains(document.activeElement))document.activeElement.blur();
     stage=step;
     dialog.dataset.obsidianStep=String(step);
     by('checkoutMain').hidden=step===1;
@@ -73,7 +109,7 @@ function endCheckoutAttempt(){
     back.hidden=step===1;
     place.hidden=step!==3;
     next.textContent=step===1?'Continue to address':'Continue to payment';
-    by('checkoutTitle').textContent=['Your selection','Delivery details','Secure payment'][step-1];
+    title.textContent=['Your selection','Delivery details','Secure payment'][step-1];
     by('checkoutStageCaption').textContent='Step '+step+' of 3';
     for(const button of dialog.querySelectorAll('[data-checkout-stage]')){
       const n=Number(button.dataset.checkoutStage);
@@ -88,7 +124,11 @@ function endCheckoutAttempt(){
     }
     summaryExpanded=false;syncSummary();
     if(clear)setError('');
-    if(scroll)layout.scrollTop=0;
+    if(scroll){
+      syncViewport();
+      if(changed&&dialog.classList.contains('show'))title.focus({preventScroll:true});
+      resetStageScroll();
+    }
   }
   function advance(){
     if(place.disabled)return;
@@ -251,8 +291,12 @@ function endCheckoutAttempt(){
   // The account ID lives on the server; no address or phone is placed in localStorage.
   window.aerlonSaveCheckoutAddress=()=>account?persistAddress(false).catch(()=>false):Promise.resolve(false);
   new MutationObserver(()=>{
-    if(dialog.classList.contains('show')){setStep(1);loadAddresses();}
-    else{lookupId++;revision++;locationRequest++;gpsRetry=false;locationStatus('','');locate.disabled=false;locate.removeAttribute('aria-busy');locate.textContent='⌖ Use my location';}
+    if(dialog.classList.contains('show')){syncViewport();setStep(1);loadAddresses();}
+    else{if(viewportFrame){cancelAnimationFrame(viewportFrame);viewportFrame=0;}
+      dialog.style.removeProperty('--checkout-viewport-height');
+      dialog.style.removeProperty('--checkout-viewport-top');
+      delete dialog.dataset.compactViewport;
+      lookupId++;revision++;locationRequest++;gpsRetry=false;locationStatus('','');locate.disabled=false;locate.removeAttribute('aria-busy');locate.textContent='⌖ Use my location';}
   }).observe(dialog,{attributes:true,attributeFilter:['class']});
   const syncGift=()=>{
     const gift=by('payment').value==='GIFT';
