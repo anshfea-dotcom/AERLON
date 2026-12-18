@@ -46,3 +46,19 @@ function catalogueProducts(records) {
       })
       .filter(item => item.id && item.name && !String(item.id).toLowerCase().startsWith("preview-") && item.demo !== true && item.previewOnly !== true && item.isPreview !== true && item.preview_only !== true);
 }
+
+function orderProductSizes(sizes){
+  const rank=label=>{
+    const value=String(label).trim().toUpperCase().replace(/\s+/g,'');
+    const standard={S:0,M:1,L:2};
+    if(Object.hasOwn(standard,value))return [0,standard[value]];
+    const xs=value.match(/^(X+)S$/),xl=value.match(/^(X+)L$/),numbered=value.match(/^(\d+)X([SL])$/);
+    if(xs)return [0,-xs[1].length];
+    if(xl)return [0,2+xl[1].length];
+    if(numbered)return [0,numbered[2]==='S'?-Number(numbered[1]):2+Number(numbered[1])];
+    if(/^\d+(?:\.\d+)?$/.test(value))return [1,Number(value)];
+    if(/^(FREE(SIZE)?|ONESIZE|OS|OSFA)$/.test(value))return [3,0];
+    return [2,0];
+  };
+  return [...sizes].sort((a,b)=>{const x=rank(a),y=rank(b);return x[0]-y[0]||x[1]-y[1]});
+}

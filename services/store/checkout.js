@@ -243,7 +243,7 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
       if (!Number.isFinite(unitPrice) || unitPrice < 0) throw reject(409, "Product price is unavailable.");
       items.push({
         id: product.id,
-        name: product.name,
+        name: require('../catalogue/catalogue').storefrontProduct(product).name,
         color: color || undefined,
         size: size || undefined,
         unitPrice,

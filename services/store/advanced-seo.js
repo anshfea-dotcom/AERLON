@@ -48,7 +48,8 @@ module.exports=function registerSEO(app,{pool,requireAdmin,requireOwner,audit},t
         return res.status(404).type("text").send("Product not found.");
       }
       const found = await pool.query("SELECT data FROM products WHERE data->>'slug'=$1 LIMIT 1", [slug]);
-      const product = found.rows[0]?.data;
+      const record = found.rows[0]?.data;
+      const product = record && require('../catalogue/catalogue').storefrontProduct(record);
       if (!product || product.active === false) return res.status(404).type("text").send("Product not found.");
       const title = String(product.seoTitle || product.name || "AERLON product").slice(0, 75);
       const description = String(product.seoDescription || product.description || "Discover this AERLON product.").replace(/\\s+/g, " ").slice(0, 180);

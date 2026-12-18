@@ -16,6 +16,29 @@ async function getProducts(pool) {
   return result.rows.map(row => row.data).sort((a, b) => Number(a.sortOrder ?? 999999) - Number(b.sortOrder ?? 999999));
 }
 
+// Keep original inventory, order history and supplier records intact. Present mixed
+// legacy copy under a neutral style name, with a separate customer-facing notice.
+function storefrontProduct(product) {
+  const name=String(product.name||'').trim();
+  const description=String(product.description||'').trim().replace(/^:\s*/,'');
+  const legacy=/\bModeCraft\b/i.test(name+' '+description) ||
+    (product.id==='mc-prod-f5a1acceed25' && /Maroon Zip-Up Hoodie/i.test(name));
+  const result={...product};
+  if(legacy){
+    result.name=name.replace(/^(?:modecraft|aerlon)\b™?\s*[-–—|:]?\s*/i,'')||name;
+    result.labelNote='Earlier branding • This style may carry a ModeCraft label.';
+    result.description=description.replace(/\s+by ModeCraft™?\.?$/i,'.')
+      .replace(/\s+by ModeCraft™?\./ig,'.').replace(/\bModeCraft\b™?\s*/ig,'')
+      .replace(/\s+with subtle collar branding\.$/i,'.').trim();
+    if(/modecraft/i.test(product.seoTitle||''))result.seoTitle=result.name;
+    if(/modecraft/i.test(product.seoDescription||''))result.seoDescription=result.description;
+  }else{
+    if(name)result.name=name.replace(/^aerlon™?\s+(?:[—–]\s*)?/i,'AERLON™ ');
+    if(description)result.description=description;
+  }
+  return result;
+}
+
 async function readCatalogue(pool) {
   const products = await getProducts(pool);
   const activeProducts = products.filter(product =>
@@ -88,7 +111,7 @@ async function readCatalogue(pool) {
     categories,
     lowStockThreshold,
     products: activeProducts.map(product => ({
-      ...product,
+      ...storefrontProduct(product),
       colorVariants: safeLinksByParent.get(String(product.id)) || {},
       isColorVariantChild: claimedChildren.has(String(product.id)),
       inventoryVariants: inventoryByProduct.get(String(product.id)) || []
@@ -96,4 +119,4 @@ async function readCatalogue(pool) {
   };
 }
 
-module.exports = { cleanText, normalizeProductFamilyValue, getProducts, readCatalogue };
+module.exports = { cleanText, normalizeProductFamilyValue, getProducts, readCatalogue, storefrontProduct };

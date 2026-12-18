@@ -53,13 +53,14 @@ function variantOptions(product) {
   for (const color of colors.filter(Boolean)) {
     const linked = product.colorVariants?.[color];
     const source = linked ? catalogue.find(p => p.id === String(linked)) : product;
-    if (!source) continue;
+    if (!source || source.active===false) continue;
     const stock = source.inventoryVariants || [];
     const sizeMap = source.sizesByColor || {};
     const key = Object.keys(sizeMap).find(k => k.toLowerCase() === color.toLowerCase());
     const sizes = stock.length ? stock.filter(v => String(v.color).toLowerCase() === color.toLowerCase() && Number(v.quantity) > 0).map(v => v.size)
       : sizeMap[key] || ['XS','S','M','L','XL','XXL','XXXL','Free Size','One Size'];
-    for (const size of new Set(sizes)) options.push({color,size:String(size),source});
+    if(!stock.length && source.stock!=null && Number(source.stock)<=0)continue;
+    for (const size of orderProductSizes(new Set(sizes))) options.push({color,size:String(size),source});
   }
   return options;
 }
@@ -78,22 +79,28 @@ function createCard(product) {
   select.setAttribute('aria-label', 'Colour and size for ' + product.name);
   const options = variantOptions(product);
   const multipleColors = new Set(options.map(v => v.color)).size > 1;
+  select.add(new Option(multipleColors?'Choose colour & size':'Choose size','',true,true));
+  select.options[0].disabled=true;
+  select.required=true;
+  const buy = card.querySelector('.buy');
   options.forEach(({color,size}, index) => select.add(new Option(multipleColors ? color + ' · ' + size : size, String(index))));
   const update = () => {
+    buy.disabled=!options[select.value];
     const source = options[select.value]?.source || product;
+    image.alt=source.name||product.name;
     const src = source.image || product.image;
     if (src) image.src = src;
     card.querySelector('.pricing').replaceChildren(makePriceElement(source));
   };
   select.onchange = update;
   update();
-  const buy = card.querySelector('.buy');
   if (!options.length) {
     select.closest('label').hidden = true;
     buy.textContent = 'Sold out';
     buy.disabled = true;
   }
   buy.onclick = () => {
+    if(!options[select.value])return;
     const {color,size} = options[select.value];
     try {
       sessionStorage.setItem('aerlon_wishlist_selection', JSON.stringify({id:product.id,color,size}));

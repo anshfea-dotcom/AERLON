@@ -374,12 +374,67 @@ async function openCheckout(page,url){
  assert.equal(await page.locator("[data-payment]").count(),2);
  await page.locator("#checkoutNext").waitFor({state:"visible"});
 }
+async function phaseOneCheck(browser,url,width,records){
+ const session=await browser.newContext({viewport:{width,height:820},reducedMotion:'reduce',isMobile:width<600,hasTouch:width<600});
+ const page=await session.newPage();page.setDefaultTimeout(6000);
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ const {storefrontProduct}=require('../services/catalogue/catalogue');
+ const items=(records||[
+  {...product,id:'test1',audience:'Men',name:'ModeCraft™ Black Regular Fit Shirt',description:'Cotton blend shirt by ModeCraft.',sizesByColor:{Black:['XXL','M','S','XL','L']},inventoryVariants:[]},
+  {...product,id:'test2',name:'Yellow Kurti',audience:'Women',category:'Kurti',description:'Pair with denim or trousers.'},
+  {...product,id:'test3',name:'Grey Hoodie',category:'Hoodies',description:'320 GSM fleece hoodie'},
+  {...product,id:'test4',name:'New style',category:'New Arrivals'}
+ ]).map(storefrontProduct);
+ await page.route('**/api/products',r=>r.fulfill({json:{products:items,categories:['T-Shirts','Shirts','Sneakers','Jackets','Hoodies','Kurti']}}));
+ await page.route('**/api/storefront/footer',r=>r.fulfill({json:{footer:{brandText:'AERLON..',tagline:'AERLON.'}}}));
+ await page.goto(url+'#jackets');
+ await page.waitForSelector('#products .product-open');
+ assert.equal(new URL(page.url()).hash,'#shop');
+ assert.equal(await page.locator('#products .product-open').count(),items.length);
+ assert.equal((await page.locator('#mcFooterBrand').textContent()).trim(),'AERLON.');
+ assert.equal(await page.locator('#mcFooterTagline').isVisible(),false);
+ assert.equal(await page.locator('#products').innerText().then(t=>/ModeCraft/i.test(t)),false);
+ assert.equal(await page.locator('#rackCategoryChips').innerText().then(t=>/T-Shirts|Jackets|Sneakers/i.test(t)),false);
+ assert.equal(await page.locator('a[href="#jackets"]:visible,a[href="#sneakers"]:visible').count(),0);
+ for(const k of ['hoodies','kurtis','new-arrivals','shirts']){
+   await page.locator('button[data-collection="'+k+'"]').click();
+   await page.waitForSelector('button[data-collection="'+k+'"][aria-pressed=true]');
+   assert.ok(await page.locator('#products .product-open').count());
+ }
+ await page.locator('#aerlonHeaderSearchInput').fill('nomatch777');
+ await page.locator('.rack-clear').click();
+ assert.equal(await page.locator('#products .product-open').count(),items.length);
+ assert.equal(await page.locator('.collection-box[aria-pressed=true]').count(),0);
+ assert.equal(new URL(page.url()).hash,'#shop');
+ await page.reload();await page.waitForSelector('#products .product-open');
+ assert.equal(await page.locator('#products .product-open').count(),items.length);
+ const p=items.find(x=>x.labelNote);
+ await page.locator('#products .product-open').filter({hasText:p.name}).first().click();
+ assert.match(await page.locator('#productLabelNote').innerText(),/ModeCraft/);
+ await page.keyboard.press('Escape');
+ await page.evaluate(id=>localStorage.setItem('aerlon_wishlist_v1',JSON.stringify([id])),p.id);
+ await page.goto(url+'wishlist.html');
+ await page.waitForSelector('#grid select');
+ assert.deepEqual(await page.locator('#grid select option').allTextContents(),['Choose size','S','M','L','XL','XXL']);
+ assert.ok(await page.locator('.buy').isDisabled());
+ await page.locator('#grid select').selectOption({label:'M'});
+ assert.ok(await page.locator('.buy').isEnabled());
+ await page.locator('.buy').click();
+ await page.waitForSelector('#drawer .qty');
+ assert.match(await page.locator('#drawer').innerText(),/Black · M/);
+ assert.match(await page.locator('#drawer').innerText(),/Shipping included/i);
+ assert.deepEqual(errors,[]);
+ await session.close();
+ console.log('PASS Phase 1',width,items.length,'products');
+}
+
 (async()=>{
  await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
  const url="http://127.0.0.1:"+server.address().port+"/";
  let browser;
  try{
    browser=await chromium.launch({headless:true,args:["--no-sandbox"],...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
+   await phaseOneCheck(browser,url,390);
    const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,
       geolocation:{latitude:25.3176,longitude:82.9739},permissions:["geolocation"],reducedMotion:"reduce"});
    const page=await context.newPage(),errors=[];
