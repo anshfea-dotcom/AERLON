@@ -225,14 +225,25 @@ module.exports = function registerStorefront(app, { cleanText, pool, requireAdmi
   app.put("/api/admin/storefront/header", requireAdmin, requireOwner, async (req, res, next) => {
     try {
       const input = req.body || {};
+      const announcement = cleanText(input.announcement, 180);
+      const selection = input.announcementHighlight;
       const header = {
-        announcement: cleanText(input.announcement, 180),
+        announcement,
         brandText: cleanText(input.brandText, 60) || "AERLON",
         tagline: cleanText(input.tagline, 100) || "Wear Your Identity.",
         logoUrl: typeof input.logoUrl === "string" && /^https:\/\//i.test(input.logoUrl.trim()) ? input.logoUrl.trim().slice(0, 1500) : "",
         showAnnouncement: input.showAnnouncement !== false,
         showTagline: input.showTagline !== false
       };
+      if (selection != null) {
+        const { start, end } = selection;
+        if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end <= start ||
+            end > announcement.length || !announcement.slice(start, end).trim() ||
+            /[\uDC00-\uDFFF]/.test(announcement.charAt(start)) || /[\uDC00-\uDFFF]/.test(announcement.charAt(end))) {
+          return res.status(400).json({ error: "Select the announcement words to highlight again." });
+        }
+        header.announcementHighlight = { start, end };
+      }
       await pool.query(`INSERT INTO store_settings (key, data, updated_at) VALUES ($1, $2::jsonb, NOW()) ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()`, ["storefront_header", JSON.stringify(header)]);
       await audit(req.session.admin, "storefront.header.update", { brandText: header.brandText });
       res.json({ ok: true, header });
