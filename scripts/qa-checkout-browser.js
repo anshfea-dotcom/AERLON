@@ -168,6 +168,9 @@ async function checkCheckoutAboveHeader(page){
      modalZ:Number(getComputedStyle(checkout).zIndex),
      headerZ:Number(getComputedStyle(header).zIndex),
      headerCovered:checkout.contains(at(headerRect)),
+     headerRect:{top:headerRect.top,bottom:headerRect.bottom,left:headerRect.left,right:headerRect.right},
+     viewport:{width:innerWidth,height:innerHeight},
+     headerHit:at(headerRect)?.id||at(headerRect)?.className||null,
      closeTouchable:close===at(closeRect)||close.contains(at(closeRect)),
      pageLocked:getComputedStyle(document.body).overflow==='hidden'
    };

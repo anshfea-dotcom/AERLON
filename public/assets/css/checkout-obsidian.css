@@ -245,7 +245,8 @@
 /* Checkout viewport safety: prevent focus/keyboard scrolling the fixed shell.
    The form pane is the sole scroll container; the header and dock never move
    with its contents. Keep hidden fallback for older browsers supporting no clip. */
-html:has(#checkout.show),body:has(#checkout.show){overflow:hidden;overscroll-behavior:none}
+html:has(#checkout.show){overscroll-behavior:none}
+body:has(#checkout.show){overflow:hidden;overscroll-behavior:none}
 #checkout.checkout-modal[data-obsidian-step],
 #checkout.checkout-modal[data-obsidian-step] .checkout-box{
  overflow:hidden!important;overflow:clip!important;
