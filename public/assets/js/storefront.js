@@ -599,6 +599,8 @@ function closeModal(id){
   const modal=byId(id);
   modal.classList.remove('show');
   if(id==='productModal'){
+    restoreShopMetadata?.();
+    restoreShopMetadata=null;
     modal.classList.remove('product-modal-below-header');
     const target=productOpener;
     productOpener=null;
@@ -719,9 +721,24 @@ function renderRelatedProducts(product){
   const prev=byId('relatedPrev'),next=byId('relatedNext');if(prev&&!prev.dataset.bound){prev.dataset.bound='1';prev.addEventListener('click',()=>root.scrollBy({left:-root.clientWidth*.8,behavior:'smooth'}))}if(next&&!next.dataset.bound){next.dataset.bound='1';next.addEventListener('click',()=>root.scrollBy({left:root.clientWidth*.8,behavior:'smooth'}))}
 }
 
+let restoreShopMetadata=null;
+function captureShopMetadata(){
+  const title=document.title;
+  const nodes=[...document.head.querySelectorAll('meta[name="description"],meta[property="og:title"],meta[property="og:description"],link[rel="canonical"]')];
+  const originals=nodes.map(node=>node.cloneNode(true));
+  const schema=byId('aerlonProductSchema')?.cloneNode(true);
+  return ()=>{
+    document.title=title;
+    nodes.forEach((node,i)=>node.replaceWith(originals[i]));
+    const active=byId('aerlonProductSchema');
+    if(schema)active?.replaceWith(schema);
+    else active?.remove();
+  };
+}
 function updateProductSEO(product){
   if(!product)return;
   const name=String(product.name||'AERLON product');
+  restoreShopMetadata??=captureShopMetadata();
   const seoTitle=String(product.seoTitle||name+' | AERLON');
   document.title=seoTitle;
   const description=String(product.seoDescription||product.description||product.shortDescription||'Shop '+name+' at AERLON.').replace(/\s+/g,' ').slice(0,160);
