@@ -1264,7 +1264,7 @@ async function applyStorefrontHeader(){
       else if(typeof h.announcement==='string'&&h.announcement.trim()){
         strip.hidden=false;
         const formatter=window.AerlonAnnouncement;
-        const parts=formatter ? formatter.parts(h.announcement,h.announcementHighlight) :
+        const parts=formatter ? formatter.parts(h.announcement,h.announcementHighlights ?? h.announcementHighlight) :
           h.announcement.split(/[✦|·•]/).map(x=>x.trim()).filter(Boolean).slice(0,8).map(value=>({value}));
         if(parts.length){
           strip.classList.toggle('single-message', parts.length === 1);

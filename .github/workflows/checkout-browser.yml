@@ -18,9 +18,11 @@ jobs:
         run: npm install --ignore-scripts --no-audit --no-fund
       - name: Install isolated browser smoke dependency
         run: npm install --no-save --ignore-scripts --no-audit --no-fund playwright@1.56.1
-      - name: Install Chromium browser and system libraries
-        run: npx playwright install --with-deps chromium
+      - name: Install Chromium browser
+        run: npx playwright install chromium
       - name: Run real mobile and desktop checkout flows against mock API
         run: node scripts/qa-checkout-browser.js
       - name: Run account centre mobile and desktop browser QA
         run: node scripts/qa-customer-account-browser.js
+      - name: Run announcement editor and storefront browser QA
+        run: node scripts/qa-announcement.js

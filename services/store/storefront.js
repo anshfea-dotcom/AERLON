@@ -226,7 +226,9 @@ module.exports = function registerStorefront(app, { cleanText, pool, requireAdmi
     try {
       const input = req.body || {};
       const announcement = cleanText(input.announcement, 180);
-      const selection = input.announcementHighlight;
+      const selection = input.announcementHighlights !== undefined
+        ? input.announcementHighlights
+        : input.announcementHighlight == null ? [] : [input.announcementHighlight];
       const header = {
         announcement,
         brandText: cleanText(input.brandText, 60) || "AERLON",
@@ -235,14 +237,29 @@ module.exports = function registerStorefront(app, { cleanText, pool, requireAdmi
         showAnnouncement: input.showAnnouncement !== false,
         showTagline: input.showTagline !== false
       };
-      if (selection != null) {
-        const { start, end } = selection;
+      const invalidSelection = () => res.status(400).json({ error: "Select the announcement words to highlight again." });
+      if (!Array.isArray(selection) || selection.length > 180) return invalidSelection();
+      const ranges = [];
+      for (const range of selection) {
+        const { start, end } = range || {};
         if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end <= start ||
             end > announcement.length || !announcement.slice(start, end).trim() ||
             /[\uDC00-\uDFFF]/.test(announcement.charAt(start)) || /[\uDC00-\uDFFF]/.test(announcement.charAt(end))) {
-          return res.status(400).json({ error: "Select the announcement words to highlight again." });
+          return invalidSelection();
         }
-        header.announcementHighlight = { start, end };
+        ranges.push({start,end});
+      }
+      ranges.sort((a,b) => a.start - b.start);
+      const merged = [];
+      for (const range of ranges) {
+        const last = merged[merged.length - 1];
+        if (last && range.start <= last.end) last.end = Math.max(last.end, range.end);
+        else merged.push(range);
+      }
+      if (merged.length) {
+        header.announcementHighlights = merged;
+        // Keep the first range readable by clients cached before multi-highlight support.
+        header.announcementHighlight = merged[0];
       }
       await pool.query(`INSERT INTO store_settings (key, data, updated_at) VALUES ($1, $2::jsonb, NOW()) ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()`, ["storefront_header", JSON.stringify(header)]);
       await audit(req.session.admin, "storefront.header.update", { brandText: header.brandText });
