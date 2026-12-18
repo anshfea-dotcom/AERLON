@@ -154,6 +154,17 @@ function endCheckoutAttempt(){
     if(busy){place.setAttribute('aria-busy','true');form.setAttribute('aria-busy','true');}
     else{place.removeAttribute('aria-busy');form.removeAttribute('aria-busy');}
   };
+  const inferredArea=new Map();
+  function resetAreaLookup(){
+    lookupId++;
+    locationRequest++;
+    previousPin='';
+    inferredArea.clear();
+    locate.disabled=false;
+    locate.removeAttribute('aria-busy');
+    locate.textContent='⌖ Use my location';
+    locationStatus('','');
+  }
   function locationStatus(state,text){
     status.dataset.state=state;
     status.setAttribute('aria-live',state==='error'?'assertive':'polite');
@@ -190,7 +201,7 @@ function endCheckoutAttempt(){
       if(address[actual]!==undefined)by(key).value=address[actual];
     }
     activeId=address.id||null;
-    revision++;lookupId++;previousPin=by('pin').value;
+    revision++;resetAreaLookup();
     setError('');syncAddressType();setAddressFieldsOpen(edit);drawAddresses();
     addressNote.textContent=edit?'Editing this saved address. Tap Save address when ready.':'Saved address selected. Tap Edit to change it.';
   }
@@ -277,7 +288,7 @@ function endCheckoutAttempt(){
     finally{save.disabled=false;}
   });
   addNew.addEventListener('click',()=>{
-    activeId=null;revision++;lookupId++;previousPin='';
+    activeId=null;revision++;resetAreaLookup();
     for(const key of keys)if(key!=='email')by(key).value=key==='addressType'?'Home':'';
     if(account){
       by('name').value=account.name||'';
@@ -322,18 +333,32 @@ function endCheckoutAttempt(){
     finally{button.disabled=false;button.textContent='Check balance';}
   };
   const pin=by('pin');
-  delivery.addEventListener('input',()=>{revision++;setError('');});
+  delivery.addEventListener('input',event=>{
+    revision++;setError('');
+    inferredArea.delete(event.target.id);
+  });
   pin.addEventListener('input',async()=>{
-    const code=pin.value,id=++lookupId;
-    if(code!==previousPin)previousPin='';
-    if(!/^[1-9]\d{5}$/.test(code)||previousPin===code)return;
+    const code=pin.value;
+    if(code===previousPin && code && status.dataset.state==='success')return;
+    for(const [key,value] of inferredArea){
+      if(by(key).value===value)by(key).value='';
+    }
+    resetAreaLookup();
+    if(!/^[1-9]\d{5}$/.test(code)){
+      if(code)locationStatus('','Enter a six-digit PIN code.');
+      return;
+    }
+    const id=lookupId;
     locationStatus('loading','Checking PIN and delivery area…');
     const old=[by('city').value,by('state').value];
     try{
       const found=await api('/api/checkout/address/pin',{pin:code},9000);
       if(id!==lookupId||pin.value!==code)return;
       previousPin=code;
-      for(const [index,key] of ['city','state'].entries())if(found[key]&&by(key).value===old[index])by(key).value=found[key];
+      for(const [index,key] of ['city','state'].entries())if(found[key]&&by(key).value===old[index]){
+        by(key).value=found[key];
+        inferredArea.set(key,found[key]);
+      }
       locationStatus('success','PIN verified. Please confirm your city and state.');
     }catch(err){if(id===lookupId)locationStatus('error',err.message+' You may enter the details manually.');}
   });
@@ -369,6 +394,8 @@ function endCheckoutAttempt(){
       if(request!==locationRequest)return;
       if(current!==revision){locationStatus('','Location lookup stopped because the address was edited.');return;}
       for(const key of ['pin','city','state','address'])if(found[key])by(key).value=found[key];
+      inferredArea.clear();
+      for(const key of ['city','state'])if(found[key])inferredArea.set(key,found[key]);
       previousPin=found.pin||'';
       locationStatus('success','Area fetched successfully. Check your PIN and add your house and street before placing the order.');
       gpsRetry=false;locate.textContent='⌖ Update location';
@@ -426,7 +453,7 @@ function endCheckoutAttempt(){
     setError('');return true;
   };
   form.addEventListener('reset',()=>{
-    activeId=null;gpsRetry=false;previousPin='';status.textContent='';
+    activeId=null;gpsRetry=false;resetAreaLookup();
     setAddressFieldsOpen(true);
     setTimeout(()=>{syncGift();syncAddressType();setStep(1);},0);
   });

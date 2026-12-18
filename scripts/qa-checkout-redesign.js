@@ -98,7 +98,7 @@ check("size selection is mandatory and gives visible red warning",()=>{
 });
 check("responsive themes, syntax and retry/idempotency safeguards remain valid",()=>{
   assert.ok(html.includes('checkout-onepage.css?v=20261213-1'));
-  assert.ok(html.includes('checkout.js?v=20261218-viewport-1'));
+  assert.ok(html.includes('checkout.js?v=20261218-pin-focus-2'));
   assert.ok(html.includes('checkout-obsidian.css?v=20261218-viewport-1'));
   const obsidian=fs.readFileSync('public/assets/css/checkout-obsidian.css','utf8');
   assert.ok(obsidian.includes('data-obsidian-step')&&obsidian.includes('prefers-reduced-motion')&&obsidian.includes('env(safe-area-inset-bottom)'));
