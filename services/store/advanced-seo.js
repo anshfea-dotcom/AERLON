@@ -61,7 +61,8 @@ module.exports=function registerSEO(app,{pool,requireAdmin,requireOwner,audit},t
     return {...BASE,...(found.rows[0]?.data||{})};
   }
   const validSlug = slug => typeof slug === "string" && slug.length <= 110 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug);
-  function renderProduct(res, product, canonical){
+  function renderProduct(res, record, canonical){
+    const product=require('../catalogue/catalogue').storefrontProduct(record);
     const title = String(product.seoTitle || product.name || "AERLON product").slice(0, 75);
     const description = String(product.seoDescription || product.description || "Discover this AERLON product.").replace(/\s+/g, " ").trim().slice(0, 180);
     const profile = { title, description, ogTitle: title, ogDescription: description, ogImage: sharingImage(product) };

@@ -78,7 +78,7 @@ function resetTransientPanels() {
 }
 async function init(){
   const root=$("#products");
-  root.innerHTML='<p class="muted" role="status">Loading collection… If the store server is waking up, this may take a moment.</p>';
+  root.innerHTML='<p class="muted" role="status">Loading the collection…</p>';
   try {
     // Load products independently so a payment-config error cannot hide the collection.
     let p;
@@ -98,7 +98,7 @@ async function init(){
     // Normalize database/admin product records before rendering. Older records may
     // use title/productName, string prices, or optional image/category fields.
     products = catalogueProducts(p.products);
-    savedStoreCategories = Array.isArray(p.categories) ? p.categories : null;
+    catalogueReady=true;
     lowStockThreshold=Number.isInteger(p.lowStockThreshold)?p.lowStockThreshold:3;
     // Only real active products from the store API are rendered. Never fabricate catalog items.
     // Reconcile the persisted bag only after the catalogue has loaded. This prevents
@@ -108,7 +108,7 @@ async function init(){
     safeWrite('aerlon_cart_v1', cart);
 
     dismissIntro();
-    renderProducts();
+    syncCollections();
     renderCart();
     renderRecent();
     renderWish();
@@ -134,7 +134,7 @@ async function init(){
         const color = Array.from(byId('detailColourSwatches').children).find(button => button.title === selection.color && !button.disabled);
         color?.click();
         const size = Array.from(byId('detailSizeOptions').querySelectorAll('.size-option')).find(button => button.textContent === selection.size);
-        if (color && size) {
+        if (color && size && !size.disabled) {
           size.click();
           if (!byId('detailAdd').disabled) byId('detailAdd').click();
         }
@@ -142,7 +142,7 @@ async function init(){
     }
   } catch (e) {
     console.error("AERLON products API/render error.");
-    const message = String(e?.message || "Unknown error");
+
 
     // Build the error state from DOM nodes instead of querying an element
     // immediately after replacing innerHTML. This avoids a null textContent
@@ -154,7 +154,7 @@ async function init(){
       title.textContent = "We couldn’t load the collection.";
       const detail = document.createElement("p");
       detail.id = "productsErrorDetail";
-      detail.textContent = message;
+      detail.textContent = "Check your connection and try again.";
       const retry = document.createElement("button");
       retry.className = "add";
       retry.id = "retryProducts";
@@ -169,7 +169,7 @@ async function init(){
 
 }
 // RACK cards reuse the legacy .card, .pic, .pinfo, pricing and wishlist hooks.
-let savedStoreCategories = null;
+let catalogueReady=false;
 function rackCategoryOrder(label){
   const name=String(label||"").toLowerCase();
   if(/hoodie/.test(name))return 0;
@@ -232,17 +232,13 @@ function rackSection(name,items,number,firstIndex){
 function renderProducts(){
   const root=$("#products"),tools=document.querySelector("#shop .tools");
   const chips=document.getElementById("rackCategoryChips");
-  if(activeCollection==="sneakers"){
-    if(tools)tools.style.display="none";if(chips)chips.hidden=true;
-    root.innerHTML='<section class="sneaker-coming-simple" aria-label="Sneakers coming soon"><span class="sneaker-coming-mark">A.</span><p class="sneaker-coming-label">THE NEXT DROP</p><h3> sneakers <span>coming soon.</span></h3><p>We’re working on something fresh. Stay tuned.</p></section>';
-    return;
-  }
+  if(!catalogueReady)return;
   if(tools)tools.style.display="";if(chips)chips.hidden=false;
   const q=($("#aerlonHeaderSearchInput")?.value||"").toLowerCase().trim();
   const categorySelect=$("#category"),sortSelect=$("#sort");
   const previousCategory=categorySelect?.value||"All categories";
   const allCatalog=products.filter(p=>!isPreviewOnlyProduct(p)&&!p.isColorVariantChild);
-  const categories=[...new Set(savedStoreCategories || allCatalog.map(p=>String(p.category||"New Arrivals").trim()).filter(Boolean))].sort((a,b)=>rackCategoryOrder(a)-rackCategoryOrder(b)||a.localeCompare(b));
+  const categories=[...new Set(allCatalog.filter(p=>collectionMatches(p,activeCollection)).map(p=>String(p.category||"New Arrivals").trim()).filter(Boolean))].sort((a,b)=>rackCategoryOrder(a)-rackCategoryOrder(b)||a.localeCompare(b));
   if(categorySelect){
     categorySelect.replaceChildren(new Option("All Categories","All categories"));
     categories.forEach(name=>categorySelect.add(new Option(name,name)));
@@ -270,13 +266,15 @@ function renderProducts(){
   if(sort==="available")list.sort((a,b)=>Number(soldOut(a))-Number(soldOut(b)));
   root.replaceChildren();
   if(!list.length){
-    const message=document.createElement("p");message.className="empty";message.textContent="No products found. Try another category or search.";
+    const message=document.createElement("p");message.className="empty";message.textContent="No matching styles. Try a different search or view all styles.";
     const clear=document.createElement("button");clear.type="button";clear.className="rack-clear";clear.textContent="Clear filters";
     clear.addEventListener("click",()=>{
-      if(categorySelect)categorySelect.value="All categories";
-      if(sortSelect)sortSelect.value="featured";
-      const search=$("#aerlonHeaderSearchInput");if(search)search.value="";
-      renderProducts();
+      resetCollectionControls();
+      const url=new URL(location.href);
+      url.hash='shop';
+      history.replaceState(history.state,'',url);
+      setCollectionFromHash();
+      byId('shop').scrollIntoView({block:'start'});
     });
     root.append(message,clear);return;
   }
@@ -284,7 +282,7 @@ function renderProducts(){
   const allCategories=cat.toLowerCase()==="all categories";
   let position=0;
   if(!resultsMode&&allCategories){
-    const featured=weeklyBestsellers.map(id=>list.find(p=>String(p.id)===id&&!soldOut(p))).find(Boolean)||list.find(p=>!soldOut(p));
+    const featured=weeklyBestsellers.map(id=>list.find(p=>String(p.id)===id&&!soldOut(p))).find(Boolean)||list.find(p=>!soldOut(p)&&!p.labelNote)||list.find(p=>!soldOut(p));
     if(featured){root.append(rackProductCard(featured,position++,true));list=list.filter(p=>p!==featured);}
   }
   if(!list.length)return;
@@ -307,9 +305,11 @@ function isPreviewOnlyProduct(p){
     ||status==="preview"||status==="preview only"||status==="draft preview";
 }
 let activeCollection="all";
-const collectionMeta={jackets:{title:"Jackets Collection",eyebrow:"LAYER UP IN STYLE",copy:"Versatile outerwear and everyday layers designed to finish your fit with confidence.",mark:"J."},men:{title:"Men’s Collection",eyebrow:"THE EVERYDAY EDIT",copy:"Modern menswear made for everyday confidence. Discover elevated essentials and easy-to-wear favourites.",mark:"M."},women:{title:"Women’s Collection",eyebrow:"YOUR STYLE, YOUR RULES",copy:"Versatile pieces, confident silhouettes and everyday styles made to feel like you.",mark:"W."},sneakers:{title:"Sneaker Collection",eyebrow:"STEP INTO SOMETHING NEW",copy:"Finish your fit with fresh everyday sneakers and street-ready footwear.",mark:"S."}};
 function collectionMatches(p,key){
   if(key==="all")return true;
+  if(key==="new-arrivals")return String(p.category||"New Arrivals").trim().toLowerCase()==="new arrivals";
+  if(key==="shirts"||key==="hoodies"||key==="kurtis")
+    return String(p.category||'').trim().toLowerCase().replace(/s$/,'')===key.slice(0,-1);
   const rawAudience=String(p.audience||p.gender||p.department||"").trim().toLowerCase().replace(/[’']/g,"").replace(/[._-]+/g," ").replace(/\s+/g," ");
   const audience=rawAudience.replace(/\s/g,"");
   const type=String(p.productType||p.category||p.type||"").toLowerCase();
@@ -353,9 +353,77 @@ function initialiseLookbook() {
   sync();
 }
 initialiseLookbook();
-function setCollectionFromHash(){const key=location.hash.toLowerCase().replace(/^#/ ,"");activeCollection=["men","women","sneakers","jackets"].includes(key)?key:"all";document.body.classList.toggle("collection-page",activeCollection!=="all");document.querySelectorAll("[data-collection]").forEach(a=>{a.classList.toggle("active",a.dataset.collection===activeCollection);if(a.tagName==="BUTTON")a.setAttribute("aria-pressed",String(a.dataset.collection===activeCollection));});const heading=document.querySelector("#shop .heading h2"),sub=document.querySelector("#shop .heading .muted");if(activeCollection!=="all"){heading.textContent=collectionMeta[activeCollection].title;sub.textContent="CURATED FOR YOU."}else{heading.textContent="Shop the collection";sub.textContent="FIND YOUR FIT."}if(typeof renderProducts==="function")renderProducts();}
-document.querySelectorAll(".collection-box[data-collection]").forEach(button=>button.addEventListener("click",()=>{const key=button.dataset.collection;location.hash=activeCollection===key?"shop":key;}));
-window.addEventListener("hashchange",setCollectionFromHash);
+const collectionLabels={men:'Men',women:'Women',shirts:'Shirts',hoodies:'Hoodies',kurtis:'Kurtis','new-arrivals':'New Arrivals',jackets:'Jackets',sneakers:'Sneakers'};
+const collectionKeys=Object.keys(collectionLabels);
+let availableCollections=new Set();
+function syncCollections(){
+  const visible=products.filter(p=>!isPreviewOnlyProduct(p)&&!p.isColorVariantChild);
+  availableCollections=new Set(collectionKeys.filter(k=>visible.some(p=>collectionMatches(p,k))));
+  const group=document.querySelector('.collection-boxes');
+  const tiles=[...group.querySelectorAll('button')];
+  const keys=['shirts','hoodies','kurtis','new-arrivals','jackets','sneakers','men','women'].filter(k=>availableCollections.has(k));
+  // A tile should open the same category as its photograph.
+  tiles.forEach((button,i)=>{
+    const k=keys[i];
+    button.hidden=!k;
+    if(!k){button.removeAttribute('data-collection');return;}
+    button.dataset.collection=k;
+    button.querySelector('span').textContent=collectionLabels[k];
+    const choices=visible.filter(p=>collectionMatches(p,k));
+    const hero=choices.find(p=>!soldOut(p)&&!p.labelNote)||choices.find(p=>!soldOut(p))||choices[0];
+    const img=button.querySelector('img');
+    const src=productImages(hero)[0];
+    if(src&&img.getAttribute('src')!==src)img.src=src;
+    if(!src)img.removeAttribute('src');
+  });
+  group.hidden=!keys.length;
+  if(keys.length)group.style.gridTemplateColumns='repeat('+Math.min(keys.length,tiles.length)+',minmax(0,1fr))';
+  syncCollectionLinks();
+  setCollectionFromHash();
+}
+function syncCollectionLinks(){
+  for(const scope of document.querySelectorAll('#settingsModal details,#settingsModal .mobile-menu-collections,.mc-footer-links')){
+    const used=new Set();
+    for(const a of scope.querySelectorAll('a[href^="#"]')){
+      const key=a.dataset.originalCollection||a.hash.slice(1);
+      if(!collectionKeys.includes(key))continue;
+      a.dataset.originalCollection=key;
+      const choice=availableCollections.has(key)&&!used.has(key)?key:
+        ['shirts','hoodies','kurtis','men','women','jackets','sneakers'].find(k=>availableCollections.has(k)&&!used.has(k));
+      a.hidden=!choice;
+      if(choice){used.add(choice);a.href='#'+choice;a.textContent=collectionLabels[choice];}
+    }
+  }
+}
+function setCollectionFromHash(){
+  const key=location.hash.slice(1).toLowerCase();
+  if(catalogueReady&&collectionKeys.includes(key)&&!availableCollections.has(key)){
+    history.replaceState(history.state,'',location.pathname+location.search+'#shop');
+    requestAnimationFrame(()=>byId('shop')?.scrollIntoView({block:'start'}));
+  }
+  activeCollection=availableCollections.has(key)?key:'all';
+  document.body.classList.toggle('collection-page',activeCollection!=='all');
+  document.querySelectorAll('button[data-collection]').forEach(a=>{
+    const selected=a.dataset.collection===activeCollection;
+    a.classList.toggle('active',selected);a.setAttribute('aria-pressed',String(selected));
+  });
+  document.querySelector('#shop .heading h2').textContent=activeCollection==='all'?'Shop the collection':collectionLabels[activeCollection];
+  document.querySelector('#shop .heading .muted').textContent=activeCollection==='all'?'FIND YOUR FIT.':'CURATED FOR YOU.';
+  renderProducts();
+}
+function resetCollectionControls(){
+  $('#category').value='All categories';$('#sort').value='featured';$('#aerlonHeaderSearchInput').value='';
+  const url=new URL(location.href);
+  if(url.searchParams.has('q')){url.searchParams.delete('q');history.replaceState(history.state,'',url);}
+}
+document.querySelectorAll('.collection-box[data-collection]').forEach(button=>button.addEventListener('click',()=>{
+  const key=button.dataset.collection;
+  location.hash=activeCollection===key?'shop':key;
+}));
+window.addEventListener('hashchange',()=>{
+  if(collectionKeys.includes(location.hash.slice(1))||location.hash==='#shop'||!location.hash)resetCollectionControls();
+  setCollectionFromHash();
+});
 function clearAppliedCoupon(message="Cart changed. Please re-apply your coupon."){
   if(!appliedCoupon)return;
   appliedCoupon=null;
@@ -371,8 +439,8 @@ function updateCheckoutSummary(){
   const finalTotal=Math.max(0,subtotal-discount);
   const summary=$("#checkoutSummary");
   if(summary)summary.textContent=appliedCoupon
-    ? "Subtotal: "+money(subtotal)+". Coupon "+appliedCoupon.code+" saves "+money(discount)+". Estimated total: "+money(finalTotal)+". Shipping fees, if any, must be confirmed."
-    : "Order subtotal: "+money(subtotal)+". Shipping fees, if any, must be confirmed.";
+    ? "Subtotal: "+money(subtotal)+". Coupon "+appliedCoupon.code+" saves "+money(discount)+". Estimated total: "+money(finalTotal)+". Shipping included."
+    : "Order subtotal: "+money(subtotal)+". Shipping included.";
   const checkoutSubtotal=$("#checkoutSubtotal"),checkoutDiscount=$("#checkoutDiscount"),checkoutDiscountRow=$("#checkoutDiscountRow"),checkoutGrand=$("#checkoutGrandTotal");
   if(checkoutSubtotal)checkoutSubtotal.textContent=money(subtotal);
   if(checkoutDiscount)checkoutDiscount.textContent="−"+money(discount);
@@ -665,21 +733,6 @@ function updateProductSEO(product){
   schema.textContent=JSON.stringify({'@context':'https://schema.org','@type':'Product',name,description,image:image?[image]:undefined,sku:String(product.sku||product.id),brand:{'@type':'Brand',name:'AERLON'},offers:price>0?{'@type':'Offer',priceCurrency:'INR',price:price.toFixed(2),availability,url:productUrl.toString()}:undefined});
 }
 // Sort display labels without changing the original variant keys used for stock and checkout.
-function orderProductSizes(sizes){
-  const rank=label=>{
-    const value=String(label).trim().toUpperCase().replace(/\s+/g,'');
-    const standard={S:0,M:1,L:2};
-    if(Object.hasOwn(standard,value))return [0,standard[value]];
-    const xs=value.match(/^(X+)S$/),xl=value.match(/^(X+)L$/),numbered=value.match(/^(\d+)X([SL])$/);
-    if(xs)return [0,-xs[1].length];
-    if(xl)return [0,2+xl[1].length];
-    if(numbered)return [0,numbered[2]==='S'?-Number(numbered[1]):2+Number(numbered[1])];
-    if(/^\d+(?:\.\d+)?$/.test(value))return [1,Number(value)];
-    if(/^(FREE(SIZE)?|ONESIZE|OS|OSFA)$/.test(value))return [3,0];
-    return [2,0];
-  };
-  return [...sizes].sort((a,b)=>{const x=rank(a),y=rank(b);return x[0]-y[0]||x[1]-y[1]});
-}
 function openProduct(id){const p=products.find(x=>String(x.id)===String(id));if(!p||isPreviewOnlyProduct(p))return;resetInteractiveRating();selectedProduct=p;selectedColorProduct=p;rememberProduct(id);updateProductSEO(p);const palette=[['Black','#171717'],['White','#ffffff'],['Grey','#858585'],['Charcoal','#454545'],['Navy Blue','#172c50'],['Blue','#355c91'],['Sky Blue','#83b9df'],['Red','#c63737'],['Maroon','#711d32'],['Pink','#e6a4b4'],['Purple','#7751a8'],['Lavender','#c5b2e2'],['Green','#35734a'],['Olive','#777744'],['Mint Green','#a8d5bd'],['Yellow','#f0d34f'],['Mustard','#c69b25'],['Orange','#e57b36'],['Beige','#d8c2a4'],['Cream','#f1e6ce'],['Brown','#795548'],['Tan','#bd9168'],['Khaki','#b8aa79'],['Teal','#208c8c'],['Turquoise','#43c6c6'],['Coral','#f08080'],['Wine','#722f37'],['Multicolour','#a58b69'],['Other','#b8b0a5']];const colorRaw=Array.isArray(p.colors)&&p.colors.length?p.colors:(Array.isArray(p.colours)&&p.colours.length?p.colours:[]);const allInventory=Array.isArray(p.inventoryVariants)?p.inventoryVariants:[];const configuredColorNames=colorRaw.map(c=>typeof c==='string'?c:(c.name||c.color||c.colour||'' )).filter(Boolean);const inventory=allInventory.filter(v=>Number(v.quantity)>0&&(!configuredColorNames.length||configuredColorNames.some(c=>String(c).toLowerCase()===String(v.color).toLowerCase())));const inventoryManaged=allInventory.length>0;let colors=colorRaw.length?colorRaw.map(c=>typeof c==='string'?c:(c.name||c.color||c.colour||'Other')):allInventory.length?[...new Set(allInventory.map(v=>v.color))]:palette.slice(0,5).map(x=>x[0]);const sizeOptions=byId('detailSizeOptions'),swatches=byId('detailColourSwatches');byId('detailSize').value='';byId('detailColour').value='';byId('detailSizeWarning').hidden=true;byId('detailSizeOptions').classList.remove('needs-size-selection');function sizesFor(color){const activeInventory=Array.isArray(activeColorProduct.inventoryVariants)?activeColorProduct.inventoryVariants:[];if(activeInventory.length)return [...new Set(activeInventory.filter(v=>Number(v.quantity)>0&&String(v.color).toLowerCase()===String(color).toLowerCase()).map(v=>v.size))];const sizeMap=activeColorProduct.sizesByColor||{};const sizeKey=Object.keys(sizeMap).find(k=>String(k).toLowerCase()===String(color).toLowerCase());const configured=Array.isArray(sizeMap[sizeKey])?sizeMap[sizeKey]:null;if(configured)return configured;return ['XS','S','M','L','XL','XXL','XXXL','Free Size','One Size'];}function renderSizes(color){
   sizeOptions.replaceChildren();byId('detailRestock').replaceChildren();byId('detailSize').value='';byId('detailSizeWarning').hidden=true;sizeOptions.classList.remove('needs-size-selection');
   const addButton=byId('detailAdd'),buyButton=byId('detailBuyNow');
@@ -721,22 +774,50 @@ function selectSignatureTab(panelId,focus=false){
   tabs.forEach(t=>{const active=t.getAttribute('aria-controls')===panelId;t.setAttribute('aria-selected',String(active));t.tabIndex=active?0:-1;byId(t.getAttribute('aria-controls')).hidden=!active;if(active&&focus)t.focus()});
   if(panelId==='apeDelivery')byId('deliveryDropdown').open=true;
 }
+// Use only explicit garment terms. Styling advice like “pair with denim” is not composition.
+function listedGarmentDetails(product){
+  const name=String(product.name||'');
+  const copy=String(product.description||'');
+  const text=name+' '+copy;
+  const fitRules=[
+    [/\boversized\b/i,'Oversized'],[/\bslim[ -]fit\b/i,'Slim fit'],
+    [/\bregular[ -]fit\b/i,'Regular fit'],[/\brelaxed (?:fit|silhouette|drop[ -]shoulder)\b/i,'Relaxed fit'],
+    [/\bsmart fit\b/i,'Smart fit'],[/\bA-line kurti\b/i,'A-line'],[/\bstraight kurti\b/i,'Straight cut'],
+    [/\bdrop[ -]shoulder\b/i,'Drop shoulder']
+  ];
+  const fit=fitRules.find(([pattern])=>pattern.test(text))?.[1]||'';
+  const material=[
+    [/\b320 gsm fleece\b/i,'Fleece · 320 GSM'],[/\bfleece interior\b/i,'Fleece interior'],
+    [/\bcotton[ -]blend\b/i,'Cotton blend'],[/\brayon[ -]blend\b/i,'Rayon blend'],
+    [/\bdenim shirt\b/i,'Denim']
+  ].find(([pattern])=>pattern.test(text))?.[1]||'';
+  const details=[[/\bmandarin collar\b/i,'Mandarin collar'],[/\bclassic collar\b/i,'Classic collar'],
+    [/\bfull[ -]sleeves?\b/i,'Full sleeves'],[/3\/4 sleeves/i,'Three-quarter sleeves'],
+    [/\bchest pocket\b/i,'Chest pocket'],[/\bembroidere?d?\b|\bembroidery\b/i,'Embroidery'],
+    [/\bdrop[ -]shoulder\b/i,'Drop shoulder'],[/\bkangaroo pocket\b/i,'Kangaroo pocket'],
+    [/\bmetal zipper\b/i,'Metal zip'],[/\bflap pockets\b/i,'Flap pockets'],[/\bpintuck\b/i,'Pintuck detail']
+  ].filter(([pattern])=>pattern.test(text)).map(([,label])=>label).join(' · ');
+  return {fit,material,details};
+}
 function updateSignatureProduct(product,colour){
   if(!byId('aerlonProductExperience'))return;
   const value=(...fields)=>fields.find(v=>typeof v==='string'&&v.trim())?.trim()||'';
   const set=(id,v)=>{byId(id).textContent=v};
-  const fit=value(product.fit,product.fitType,product.fitStyle);
-  set('apeFitName',fit||'Fit information');set('apeFitCopy',value(product.fitDescription,product.sizeNotes)||(fit?'Refer to the size guide for approximate measurements.':'Product-specific fit guidance is not listed. Please consult the general guide or customer care.'));
+  const spec=listedGarmentDetails(product);
+  const note=byId('productLabelNote');
+  note.hidden=!product.labelNote;note.textContent=product.labelNote||'';
+  const fit=value(product.fit,product.fitType,product.fitStyle,spec.fit);
+  set('apeFitName',fit||'Fit information');set('apeFitCopy',value(product.fitDescription,product.sizeNotes)||(fit?'Refer to the size guide for approximate measurements.':'Compare your measurements with our general size guide. Ask us about this style before choosing a size.'));
   const scale=byId('apeFitScale'),normalized=fit.toLowerCase().replace(/[-_]/g,' ').trim();
   const levels=[/^(slim|skinny)( fit)?$/,/^(tailored|fitted)( fit)?$/,/^(regular|classic|standard)( fit)?$/,/^(relaxed|loose)( fit)?$/,/^(oversize|oversized)( fit)?$/];
   const position=levels.findIndex(rule=>rule.test(normalized));scale.hidden=position<0;
   scale.querySelectorAll('i').forEach((dot,index)=>dot.classList.toggle('active',index===position));
   const sizes=[...byId('detailSizeOptions').querySelectorAll('.size-option:not(:disabled)')].map(button=>button.textContent.trim()).filter(Boolean);
   set('apeAvailableSizes',sizes.length?'Available sizes: '+sizes.join(' · '):'No sizes available for the selected colour.');
-  set('apeMaterial',value(product.fabric,product.composition,product.material)||'Not specified — contact customer care');
+  set('apeMaterial',value(product.fabric,product.composition,product.material,spec.material)||'Fibre content not specified. Ask about this garment below.');
   set('apeType',value(product.productType,product.category)||'Not specified');
   set('apeColour',colour||'Not selected');set('apeCare',value(product.washCare,product.careInstructions)||'Follow the garment care label.');
-  set('apeDescription',value(product.description,product.shortDescription));
+  set('apeDescription',spec.details);byId('apeDescription').hidden=!spec.details;
 }
 const signatureTabs=[...document.querySelectorAll('#aerlonProductExperience [role="tab"]')];
 signatureTabs.forEach((tab,i)=>{
@@ -843,7 +924,7 @@ byId('mobileSearchBtn')?.addEventListener('click',()=>{
 document.querySelectorAll('[data-menu-close]').forEach(link=>link.addEventListener('click',()=>{
   closeModal('settingsModal');
   byId('menuBtn').setAttribute('aria-expanded','false');
-  if(/^#(men|women|jackets|sneakers)$/.test(link.getAttribute('href')||'')){
+  if(/^#(men|women|jackets|sneakers|shirts|hoodies|kurtis)$/.test(link.getAttribute('href')||'')){
     requestAnimationFrame(()=>byId('shop')?.scrollIntoView({behavior:'smooth',block:'start'}));
   }
 }));
@@ -1021,8 +1102,9 @@ async function applyStorefrontFooter(){
     const response=await fetch('/api/storefront/footer',{headers:{'Accept':'application/json'},cache:'no-store'});if(!response.ok)return;
     const payload=await response.json();const f={...defaultFooterSettings,...(payload.footer||{}),socials:{...defaultFooterSettings.socials,...(payload.footer?.socials||{})}};
     const footer=byId('siteFooter');if(!footer)return;footer.hidden=f.enabled===false;
+    f.brandText=String(f.brandText||'AERLON').replace(/[.\s]+$/g,'').replace(/^aerlon$/i,'AERLON')||'AERLON';
     const brand=byId('mcFooterBrand');if(brand){brand.hidden=f.showBrand===false;brand.replaceChildren();if(f.logoUrl&&/^https:\/\//i.test(f.logoUrl)){const img=document.createElement('img');img.src=f.logoUrl;img.alt=f.brandText||'AERLON';img.loading='lazy';img.style.cssText='max-height:42px;max-width:190px;object-fit:contain';brand.appendChild(img);}else{brand.appendChild(document.createTextNode(f.brandText||'AERLON'));const dot=document.createElement('span');dot.textContent='.';brand.appendChild(dot);}}
-    const tagline=byId('mcFooterTagline');if(tagline){tagline.textContent=f.tagline||'';tagline.hidden=f.showTagline===false||!f.tagline;}
+    const tagline=byId('mcFooterTagline');if(tagline){tagline.textContent=f.tagline||'';tagline.hidden=f.showTagline===false||!f.tagline||String(f.tagline).replace(/[.\s]+$/g,'').toLowerCase()===f.brandText.toLowerCase();}
     const intro=byId('mcFooterIntro');if(intro){intro.textContent=f.intro||'';intro.hidden=f.showIntro===false||!f.intro;}
     document.querySelectorAll('[data-social]').forEach(link=>{const url=String(f.socials?.[link.dataset.social]||'').trim();let valid=false;
       try {
@@ -1032,6 +1114,7 @@ async function applyStorefrontFooter(){
       } catch {}
       if (!valid) link.removeAttribute('href');link.hidden=!valid;if(valid){link.href=url;link.target='_blank';link.rel='noopener noreferrer';}});
     if(Array.isArray(f.columns)&&f.columns.length)applyFooterColumns(f.columns);
+    syncCollectionLinks();
     const newsletter=byId('mcFooterNewsletter');if(newsletter)newsletter.hidden=f.newsletterEnabled===false;
     const setText=(id,value)=>{const el=byId(id);if(el&&typeof value==='string')el.textContent=value;};
     setText('mcFooterNewsletterKicker',f.newsletterKicker);setText('mcFooterNewsletterTitle',f.newsletterTitle);setText('mcFooterNewsletterDescription',f.newsletterDescription);setText('mcFooterNewsletterButtonText',f.newsletterButtonText);setText('mcFooterNewsletterConsentText',f.newsletterConsentText);
@@ -1119,7 +1202,7 @@ if(footerNewsletterForm){
     finally{submit.disabled=false;}
   });
 }
-byId('siteFooter')?.addEventListener('click',event=>{const track=event.target.closest('[data-footer-action="track"]');if(track){location.assign('/track-order.html');return;}const link=event.target.closest('.mc-footer-links a');if(link&&['#men','#women','#jackets','#sneakers'].includes(link.getAttribute('href'))){setTimeout(()=>byId('shop')?.scrollIntoView({behavior:'smooth',block:'start'}),0);}});
+byId('siteFooter')?.addEventListener('click',event=>{const track=event.target.closest('[data-footer-action="track"]');if(track){location.assign('/track-order.html');return;}const link=event.target.closest('.mc-footer-links a');if(link&&collectionKeys.map(k=>'#'+k).includes(link.getAttribute('href'))){setTimeout(()=>byId('shop')?.scrollIntoView({behavior:'smooth',block:'start'}),0);}});
 byId('mcFooterBackTop')?.addEventListener('click',event=>{event.preventDefault();window.scrollTo({top:0,behavior:'smooth'});});
 
 prepareFooterAccordions();
@@ -1138,8 +1221,8 @@ setCollectionFromHash();
      if(inventorySignature(latest)===inventorySignature(products))return;
      const open=byId("productModal")?.classList.contains("show");
      const currentId=selectedProduct?.id,color=byId("detailColour")?.value,size=byId("detailSize")?.value;
-     products=latest;savedStoreCategories=Array.isArray(result.categories)?result.categories:null;lowStockThreshold=Number.isInteger(result.lowStockThreshold)?result.lowStockThreshold:3;
-     renderProducts();renderRecent();renderWish();
+     products=latest;lowStockThreshold=Number.isInteger(result.lowStockThreshold)?result.lowStockThreshold:3;
+     syncCollections();renderRecent();renderWish();
      if(open&&currentId){const p=products.find(x=>x.id===String(currentId));if(!p){closeModal("productModal");toast("This product is no longer available.");return;}openProduct(p.id);const swatch=[...byId("detailColourSwatches").querySelectorAll("button")].find(b=>b.title===color&&!b.disabled);swatch?.click();const option=[...byId("detailSizeOptions").querySelectorAll(".size-option")].find(b=>b.textContent===size&&!b.disabled);option?.click();}
    }catch{ /* checkout remains authoritative if stock refresh fails */ }
    finally{inventoryRefreshRunning=false;}
