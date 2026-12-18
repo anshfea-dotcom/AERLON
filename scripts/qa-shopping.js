@@ -6,9 +6,9 @@ const fs=require('node:fs'),path=require('node:path');
 const root=path.join(__dirname,'../public');
 const shirt={
  id:'qa-shirt',name:'AERLON Midnight Monochrome Printed Drop Shoulder Full Sleeve Shirt',category:'Shirts',fit:'Relaxed fit',active:true,price:1000,stock:20,
- colors:['Black'],sizesByColor:{Black:['M','L','XL','S']},
- image:'/shirt.svg',images:['/shirt.svg','/back.svg'],
- inventoryVariants:['S','M','L','XL'].map(size=>({color:'Black',size,quantity:size==='XL'?0:3}))
+ colors:['Black'],sizesByColor:{Black:['M','L','XL','S','XXL']},
+ image:'/shirt.svg',images:['/shirt.svg','/back.svg','/left.svg','/right.svg','/collar.svg','/cuff.svg'],
+ inventoryVariants:['S','M','L','XL','XXL'].map(size=>({color:'Black',size,quantity:size==='XL'?0:3}))
 };
 (async()=>{
  const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined});
@@ -29,7 +29,7 @@ const shirt={
     const json=url.pathname==='/api/products'?{products:[shirt]}:url.pathname==='/api/storefront/header'?{header:{announcement:'Shipping included | New styles | Shop shirts | Explore now'}}:{reviews:[],authenticated:false,items:[]};
     return r.fulfill({json});
    }
-   if(url.pathname.endsWith('.svg')||url.pathname.startsWith('/storefront-images/'))return r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="400" height="500"><rect width="400" height="500" fill="#b5ab99"/></svg>'});
+   if(url.pathname.endsWith('.svg')||url.pathname.startsWith('/storefront-images/'))return r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600"><rect width="400" height="600" fill="#b5ab99"/></svg>'});
    const name=url.pathname==='/'?'index.html':url.pathname.slice(1);
    const file=['','assets/js','assets/css'].map(p=>path.resolve(root,p,name)).find(f=>f.startsWith(root+path.sep)&&fs.existsSync(f)&&fs.statSync(f).isFile());
    return file?r.fulfill({path:file}):r.fulfill({status:404});
@@ -47,10 +47,26 @@ const shirt={
   await click('#bagBtn');
   assert.ok(await loc('#checkoutBtn').isHidden());
   await page.keyboard.press('Escape');
-  await click('#products .product-open');
+  await loc('#products .rack-feature .pic img').scrollIntoViewIfNeeded();
+  await shot('pick');
+  await click('#products .rack-feature .pic img');
   await shot('product');
   const dims=await page.evaluate(()=>[document.querySelector('#detailBuyNow').getBoundingClientRect().bottom,innerHeight,document.querySelector('.productbox').getBoundingClientRect().bottom,document.documentElement.scrollWidth]);
-  if(height>=800)assert.ok(dims[0]<=dims[2],JSON.stringify(dims));
+  // Portrait images stay uncropped. On small screens scroll to the buying controls.
+  if(width<=700)assert.ok(await loc('#detailImage').evaluate(img=>img.clientHeight>=Math.min(innerWidth,innerHeight*.42)-2));
+  assert.equal(await loc('#detailThumbs button').count(),6);
+  await click('#detailThumbs button:nth-child(6)');
+  assert.equal(await loc('#detailImageCounter').innerText(),'6 / 6');
+  await loc('.detailhero').press('ArrowRight');
+  assert.equal(await loc('#detailImageCounter').innerText(),'1 / 6');
+  await loc('.detailhero').press('Enter');
+  await loc('#imageZoomOverlay').waitFor();
+  await page.keyboard.press('Escape');
+  assert.ok(await loc('#imageZoomOverlay').isHidden());
+  assert.ok(await loc('.detailhero').evaluate(el=>el===document.activeElement));
+  await click('#detailImage');
+  await click('#zoomCloseBtn');
+  assert.ok(await loc('#productModal').isVisible());
   assert.ok(dims[3]<=width);
   assert.ok(await loc('#detailBuyNow').isEnabled());
   await loc('#detailBuyNow').click({trial:true});
@@ -58,6 +74,9 @@ const shirt={
   assert.equal(await loc('#sizeGuideToggle').getAttribute('aria-expanded'),'true');
   await click('#sizeGuideToggle');
   await click('#detailSizeOptions button:text-is("M")');
+  await shot('actions');
+  assert.ok(await loc('#detailSizeOptions').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  assert.ok(await loc('#productModal .modalhead button').evaluate(el=>el.getBoundingClientRect().top>=el.closest('.productbox').getBoundingClientRect().top));
   await click('#detailAdd');
   await loc('#drawer.show').waitFor();
   await shot('bag');
@@ -80,6 +99,12 @@ const shirt={
   assert.ok(await loc('#drawer .bag-empty').isVisible());
   await page.keyboard.press('Escape');
   assert.equal(await page.evaluate(()=>document.activeElement.id),'bagBtn');
+  await click('#products .product-open');
+  await click('[data-close="productModal"]');
+  assert.equal(await loc('#products .product-open').evaluate(el=>getComputedStyle(el).outlineStyle),'none');
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  assert.ok(await loc('#products .product-open').evaluate(el=>el===document.activeElement && getComputedStyle(el).outlineStyle==='solid'));
   await page.emulateMedia({reducedMotion:'no-preference'});
   assert.ok(await loc('#announcementStrip .announce-item:visible').count()>1);
   assert.deepEqual(errors,[]);
