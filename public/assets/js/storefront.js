@@ -758,7 +758,7 @@ function openProduct(id){const p=products.find(x=>String(x.id)===String(id));if(
     const button=document.createElement('button');button.type='button';button.className='size-option'+(available?'':' sold-out');button.textContent=size;
     button.setAttribute('aria-pressed','false');button.setAttribute('aria-disabled',String(!available));button.setAttribute('aria-label',available?size:size+' sold out');button.title=available?size:'Sold out';
     if(!available){button.disabled=true;if(configuredVariants.some(v=>String(v.size).toLowerCase()===String(size).toLowerCase()))unavailable.push(size);}
-    else{availableCount++;button.onclick=()=>{sizeOptions.querySelectorAll('.size-option').forEach(x=>x.setAttribute('aria-pressed','false'));button.setAttribute('aria-pressed','true');byId('detailSize').value=size;byId('detailSizeWarning').hidden=true;sizeOptions.classList.remove('needs-size-selection');low.hidden=!(quantity!==null&&quantity<=lowStockThreshold);low.textContent=low.hidden?'':'Only '+quantity+' left';};}
+    else{availableCount++;button.onclick=()=>{sizeOptions.querySelectorAll('.size-option').forEach(x=>x.setAttribute('aria-pressed','false'));button.setAttribute('aria-pressed','true');byId('detailSize').value=size;updateSignatureProduct(activeColorProduct,color);byId('detailSizeWarning').hidden=true;sizeOptions.classList.remove('needs-size-selection');low.hidden=!(quantity!==null&&quantity<=lowStockThreshold);low.textContent=low.hidden?'':'Only '+quantity+' left';};}
     sizeOptions.append(button);
   }
   purchaseState(availableCount>0);
@@ -821,6 +821,11 @@ function updateSignatureProduct(product,colour){
   scale.querySelectorAll('i').forEach((dot,index)=>dot.classList.toggle('active',index===position));
   const sizes=[...byId('detailSizeOptions').querySelectorAll('.size-option:not(:disabled)')].map(button=>button.textContent.trim()).filter(Boolean);
   set('apeAvailableSizes',sizes.length?'Available sizes: '+sizes.join(' · '):'No sizes available for the selected colour.');
+  const question=byId('garmentQuestion');
+  if(question){
+    const style=[product.name,colour,byId('detailSize')?.value].filter(Boolean).join(' / ');
+    question.href='https://wa.me/919648629929?text='+encodeURIComponent('Please confirm the fabric and garment measurements for '+style+'.');
+  }
   set('apeMaterial',value(product.fabric,product.composition,product.material,spec.material)||'Fibre content not specified. Ask about this garment below.');
   set('apeType',value(product.productType,product.category)||'Not specified');
   set('apeColour',colour||'Not selected');set('apeCare',value(product.washCare,product.careInstructions)||'Follow the garment care label.');
@@ -1083,6 +1088,19 @@ function applyFooterColumns(columns){
   prepareFooterAccordions();
 }
 function prepareFooterAccordions(){
+  const host=byId('mcFooterLinks');
+  const about=host?.querySelector('a[href="#about"]');
+  if(about)about.href='/customer-care.html#about';
+  const info=host?.querySelector('a[href="/customer-care.html#about"]')?.closest('nav')||host?.querySelector('nav:last-child');
+  const panel=info?.querySelector('.mc-footer-link-list')||info;
+  if(panel){
+    for(const [id,label] of [['shipping','Shipping'],['privacy','Privacy'],['terms','Shopping terms']]){
+      const href='/customer-care.html#'+id;
+      if(host.querySelector('a[href="'+href+'"]'))continue;
+      const link=document.createElement('a');
+      link.href=href;link.textContent=label;panel.append(link);
+    }
+  }
   document.querySelectorAll('#mcFooterLinks .mc-footer-links').forEach((nav,index)=>{
     if(nav.querySelector('.mc-footer-accordion-button'))return;
     const heading=nav.querySelector('h3');if(!heading)return;
