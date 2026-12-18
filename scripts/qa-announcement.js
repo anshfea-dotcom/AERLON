@@ -58,6 +58,15 @@ const server=http.createServer(async(req,res)=>{
  try{
  const bad=await fetch(base+'/api/admin/storefront/header',{method:'PUT',body:JSON.stringify({announcement:'Offer',announcementHighlight:{start:-1,end:88}})});
  assert.equal(bad.status,400);
+ const put=(body)=>fetch(base+'/api/admin/storefront/header',{method:'PUT',body:JSON.stringify(body)});
+ for(const announcementHighlights of [{start:0,end:2},[null],[{start:1,end:2}],[{start:0,end:1}],[{start:2,end:3}]]){
+   assert.equal((await put({announcement:'🎁 Sale',announcementHighlights})).status,400);
+ }
+ const old=await put({announcement:'Old offer',announcementHighlight:{start:4,end:9}});
+ assert.equal(old.status,200);
+ assert.deepEqual(header.announcementHighlights,[{start:4,end:9}]);
+ // Simulate the previously stored single-range settings row, without the new field.
+ delete header.announcementHighlights;
  for(const width of [390,320,1366]){
   const page=await browser.newPage({viewport:{width,height:844},isMobile:width<600,hasTouch:width<600});
   page.setDefaultTimeout(5000);
@@ -78,6 +87,40 @@ const server=http.createServer(async(req,res)=>{
     assert.ok((await request).ok());
   };
   await open();
+  if(width===390)assert.deepEqual(await loc('#announcementPreview .announcement-red').allTextContents(),['offer']);
+  const click=async id=>width<600 ? loc(id).tap() : loc(id).click();
+  const select=async phrase=>input.evaluate((el,value)=>{
+    const start=el.value.indexOf(value);if(start<0)throw Error('Missing selection: '+value);
+    el.focus();el.setSelectionRange(start,start+value.length);
+  },phrase);
+  const marked=()=>loc('#announcementPreview .announcement-red').allTextContents();
+  const offer='Free shipping above ₹1,999. Get 10% extra off on ₹2,499.';
+  await input.fill(offer);
+  // Select in reverse order and check that ranges are rendered in text order.
+  await select('10% extra off');await click('#announcementMark');
+  await select('Free shipping');await click('#announcementMark');
+  assert.deepEqual(await marked(),['Free shipping','10% extra off']);
+  await select('Free shipping');await click('#announcementMark');
+  assert.deepEqual(await marked(),['Free shipping','10% extra off']);
+  await input.fill('✨ '+offer);
+  assert.deepEqual(await marked(),['Free shipping','10% extra off']);
+  await input.fill('✨ '+offer.replace('10%','15%'));
+  assert.deepEqual(await marked(),['Free shipping']);
+  await select('15% extra off');await click('#announcementMark');
+  await save();await open();
+  assert.deepEqual(await marked(),['Free shipping','15% extra off']);
+  await page.goto(base+'/index.html');
+  const red=loc('#announcementStrip .announce-group').first().locator('.announcement-red');
+  await red.first().waitFor();
+  assert.deepEqual(await red.allTextContents(),['Free shipping','15% extra off']);
+  assert.equal(await loc('#announcementStrip').count(),1);
+  assert.equal(await loc('#announcementStrip .announce-group').first().textContent(),'✨ '+offer.replace('10%','15%'));
+  await open();
+  await select('Free shipping');await click('#announcementRemove');
+  assert.deepEqual(await marked(),['15% extra off']);
+  await save();await open();
+  assert.deepEqual(await marked(),['15% extra off']);
+  await click('#announcementClear');
   const text="Hi, today's offer is 10% off";
   await input.fill(text);
   const mark=async()=>{
@@ -126,6 +169,7 @@ const server=http.createServer(async(req,res)=>{
   await loc('#announcementClear').click();
   await save();
   assert.equal(header.announcementHighlight,undefined);
+  assert.equal(header.announcementHighlights,undefined);
   await page.goto(base+'/index.html');
   await loc('#announcementStrip .announcement-copy').first().waitFor();
   assert.equal(await loc('#announcementStrip .announcement-red').count(),0);

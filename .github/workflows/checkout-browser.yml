@@ -24,3 +24,5 @@ jobs:
         run: node scripts/qa-checkout-browser.js
       - name: Run account centre mobile and desktop browser QA
         run: node scripts/qa-customer-account-browser.js
+      - name: Run announcement editor and storefront browser QA
+        run: node scripts/qa-announcement.js
