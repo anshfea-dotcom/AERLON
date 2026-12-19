@@ -1,0 +1,13 @@
+#monthlyProfit[hidden]{display:none!important}
+#monthlyProfit{min-width:0;margin-block:16px;overflow-wrap:anywhere}
+#monthlyProfit .cardtitle,#monthlyProfit .profit-actions{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+#monthlyProfit .cardtitle input{width:auto;max-width:100%}
+#monthlyProfit .profit-inputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:14px;margin:12px 0 22px}
+#monthlyProfit fieldset{min-width:0;padding:0;border:0;margin:20px 0 0}
+#monthlyProfit legend{font-weight:700}
+#monthlyProfit label{display:flex;flex-direction:column;gap:5px;min-width:0}
+#monthlyProfit label input{width:100%;margin-top:auto;min-width:0;min-height:44px}
+#monthlyProfit .profit-stats{grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));margin:14px 0}
+#monthlyProfit .profit-stats strong{font-size:20px}
+#monthlyProfit .profit-coverage{font-weight:600}
+#monthlyProfit .profit-message{margin-top:10px}
