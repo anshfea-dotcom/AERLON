@@ -105,3 +105,5 @@ async function routeTest(){
   console.log("PASS product SEO: slug and legacy share URLs, image previews, and inactive-product exclusion");
 }
 routeTest().then(()=>console.log((checks+1)+"/8 SEO/admin regression checks passed.")).catch(err=>{console.error(err);process.exitCode=1});
+
+require("./qa-search");

@@ -694,8 +694,8 @@ const safeWrite=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value)
 const safeRemove=key=>{try{localStorage.removeItem(key)}catch(error){console.warn('AERLON could not clear local preference.')}};
 function byId(id){return document.getElementById(id)}
 function productTrigger(card,p){
-  const trigger=document.createElement('button');
-  trigger.type='button';
+  const trigger=document.createElement('a');
+  trigger.href=window.AerlonSEO?.canonical(p)||'/?product='+encodeURIComponent(p.id);
   trigger.className='product-open';
   trigger.style.cssText='all:unset;cursor:pointer;font:inherit;color:inherit';
   trigger.textContent=p.name||'Product';
@@ -704,6 +704,8 @@ function productTrigger(card,p){
   // Keep the keyboard ring in CSS so tapping the photo does not frame the title.
   card.addEventListener('click',event=>{
     if(event.target!==trigger&&event.target.closest('button,a'))return;
+    if(event.ctrlKey||event.metaKey||event.altKey||event.shiftKey||event.button>0)return;
+    event.preventDefault();
     trigger.focus({preventScroll:true});
     openProduct(p.id);
   });
@@ -832,7 +834,12 @@ function renderProductReviews(productId){
 }
 async function loadProductReviews(productId){
   const root=byId('reviewList');root.textContent='Loading customer reviews…';if(byId('apeRatingLink'))byId('apeRatingLink').textContent='Customer reviews ↗';
-  try{const result=await api('/api/products/'+encodeURIComponent(productId)+'/reviews');if(!selectedProduct||String(selectedProduct.id)!==String(productId))return;activeProductReviews=Array.isArray(result.reviews)?result.reviews:[];activeProductReviewSummary=result.summary||{};renderProductReviews(productId)}
+  try{const result=await api('/api/products/'+encodeURIComponent(productId)+'/reviews');if(!selectedProduct||String(selectedProduct.id)!==String(productId))return;activeProductReviews=Array.isArray(result.reviews)?result.reviews:[];activeProductReviewSummary=result.summary||{};
+    const schema=byId('aerlonProductSchema');
+    if(window.AerlonSEO&&schema&&byId('productModal').classList.contains('show')){
+      schema.textContent=JSON.stringify(window.AerlonSEO.product(selectedProduct,!soldOut(selectedProduct),activeProductReviewSummary));
+    }
+    renderProductReviews(productId)}
   catch(err){if(selectedProduct&&String(selectedProduct.id)===String(productId))root.textContent='Could not load reviews. Please try reopening this product.'}
 }
 function renderRelatedProducts(product){
@@ -858,7 +865,7 @@ function captureShopMetadata(){
     document.title=title;
     nodes.forEach((node,i)=>node.replaceWith(originals[i]));
     const active=byId('aerlonProductSchema');
-    if(schema)active?.replaceWith(schema);
+    if(schema){if(active)active.replaceWith(schema);else document.head.append(schema);}
     else active?.remove();
   };
 }
@@ -866,15 +873,23 @@ function updateProductSEO(product){
   if(!product)return;
   const name=String(product.name||'AERLON product');
   restoreShopMetadata??=captureShopMetadata();
-  const seoTitle=String(product.seoTitle||name+' | AERLON');
+  const seoTitle=String(product.seoTitle||name+' | AERLON').slice(0,75);
   document.title=seoTitle;
-  const description=String(product.seoDescription||product.description||product.shortDescription||'Shop '+name+' at AERLON.').replace(/\s+/g,' ').slice(0,160);
+  const description=String(product.seoDescription||product.description||product.shortDescription||'Shop '+name+' at AERLON.').replace(/\s+/g,' ').trim().slice(0,180);
   const meta=document.querySelector('meta[name="description"]');if(meta)meta.content=description;
   const ogTitle=document.querySelector('meta[property="og:title"]');if(ogTitle)ogTitle.content=seoTitle;
   const ogDescription=document.querySelector('meta[property="og:description"]');if(ogDescription)ogDescription.content=description;
-  let schema=byId('aerlonProductSchema');if(!schema){schema=document.createElement('script');schema.type='application/ld+json';schema.id='aerlonProductSchema';document.head.append(schema)}
-  const image=productImages(product)[0];const price=Number(product.salePrice||product.price||0);const variants=Array.isArray(product.inventoryVariants)?product.inventoryVariants:[];const availability=soldOut(product)?'https://schema.org/OutOfStock':'https://schema.org/InStock';const productUrl=product.slug?new URL('/product/'+encodeURIComponent(product.slug),location.origin):new URL('/',location.origin);if(!product.slug)productUrl.searchParams.set('product',String(product.id));const canonical=document.querySelector('link[rel="canonical"]');if(canonical)canonical.href=productUrl.toString();
-  schema.textContent=JSON.stringify({'@context':'https://schema.org','@type':'Product',name,description,image:image?[image]:undefined,sku:String(product.sku||product.id),brand:{'@type':'Brand',name:'AERLON'},offers:price>0?{'@type':'Offer',priceCurrency:'INR',price:price.toFixed(2),availability,url:productUrl.toString()}:undefined});
+  if(!window.AerlonSEO)return;
+  const productUrl=window.AerlonSEO.canonical(product);
+  const canonical=document.querySelector('link[rel="canonical"]');if(canonical)canonical.href=productUrl;
+  let schema=byId('aerlonProductSchema');
+  if(!schema){schema=document.createElement('script');schema.type='application/ld+json';schema.id='aerlonProductSchema';document.head.append(schema)}
+  const entry=window.AerlonSEO.product(product,!soldOut(product));
+  try{
+    const existing=JSON.parse(schema.textContent||'{}');
+    if(existing.url===entry.url&&existing.aggregateRating)entry.aggregateRating=existing.aggregateRating;
+  }catch{}
+  schema.textContent=JSON.stringify(entry);
 }
 // Sort display labels without changing the original variant keys used for stock and checkout.
 function openProduct(id){const p=products.find(x=>String(x.id)===String(id));if(!p||isPreviewOnlyProduct(p))return;window.aerlonStep?.("product");resetInteractiveRating();selectedProduct=p;selectedColorProduct=p;rememberProduct(id);updateProductSEO(p);const palette=[['Black','#171717'],['White','#ffffff'],['Grey','#858585'],['Charcoal','#454545'],['Navy Blue','#172c50'],['Blue','#355c91'],['Sky Blue','#83b9df'],['Red','#c63737'],['Maroon','#711d32'],['Pink','#e6a4b4'],['Purple','#7751a8'],['Lavender','#c5b2e2'],['Green','#35734a'],['Olive','#777744'],['Mint Green','#a8d5bd'],['Yellow','#f0d34f'],['Mustard','#c69b25'],['Orange','#e57b36'],['Beige','#d8c2a4'],['Cream','#f1e6ce'],['Brown','#795548'],['Tan','#bd9168'],['Khaki','#b8aa79'],['Teal','#208c8c'],['Turquoise','#43c6c6'],['Coral','#f08080'],['Wine','#722f37'],['Multicolour','#a58b69'],['Other','#b8b0a5']];const colorRaw=Array.isArray(p.colors)&&p.colors.length?p.colors:(Array.isArray(p.colours)&&p.colours.length?p.colours:[]);const allInventory=Array.isArray(p.inventoryVariants)?p.inventoryVariants:[];const configuredColorNames=colorRaw.map(c=>typeof c==='string'?c:(c.name||c.color||c.colour||'' )).filter(Boolean);const inventory=allInventory.filter(v=>Number(v.quantity)>0&&(!configuredColorNames.length||configuredColorNames.some(c=>String(c).toLowerCase()===String(v.color).toLowerCase())));const inventoryManaged=allInventory.length>0;let colors=colorRaw.length?colorRaw.map(c=>typeof c==='string'?c:(c.name||c.color||c.colour||'Other')):allInventory.length?[...new Set(allInventory.map(v=>v.color))]:palette.slice(0,5).map(x=>x[0]);const sizeOptions=byId('detailSizeOptions'),swatches=byId('detailColourSwatches');byId('detailSize').value='';byId('detailColour').value='';byId('detailSizeWarning').hidden=true;byId('detailSizeOptions').classList.remove('needs-size-selection');function sizesFor(color){const activeInventory=Array.isArray(activeColorProduct.inventoryVariants)?activeColorProduct.inventoryVariants:[];if(activeInventory.length)return [...new Set(activeInventory.filter(v=>Number(v.quantity)>0&&String(v.color).toLowerCase()===String(color).toLowerCase()).map(v=>v.size))];const sizeMap=activeColorProduct.sizesByColor||{};const sizeKey=Object.keys(sizeMap).find(k=>String(k).toLowerCase()===String(color).toLowerCase());const configured=Array.isArray(sizeMap[sizeKey])?sizeMap[sizeKey]:null;if(configured)return configured;return ['XS','S','M','L','XL','XXL','XXXL','Free Size','One Size'];}function renderSizes(color){

@@ -13,24 +13,31 @@ function validated(v){
   return p;
 }
 const STOREFRONT_ORIGIN = "https://aerlon.in";
-function sharingImage(product) {
-  const images = Array.isArray(product.images) ? product.images : [];
-  for (const candidate of [product.image, ...images]) {
-    if (typeof candidate !== "string") continue;
-    const source = candidate.trim();
-    try {
-      if (/^https:\/\//i.test(source)) {
-        const url = new URL(source);
-        if (!url.username && !url.password) return url.href;
-      } else if (source.startsWith("/") && !source.startsWith("//")) {
-        const url = new URL(source, STOREFRONT_ORIGIN);
-        if (url.origin === STOREFRONT_ORIGIN) return url.href;
-      }
-    } catch {
-      // An old or malformed cover should not hide the next usable image.
-    }
+const search=require("../../public/assets/js/product-seo");
+function published(p){
+  return !!p&&p.active!==false&&!!String(p.name||"").trim()&&
+    ![p.demo,p.previewOnly,p.preview_only,p.isPreview].includes(true)&&
+    !/^preview-/i.test(p.id)&&!["preview","preview only","draft preview","draft","private","hidden"].includes(
+      String(p.status||p.visibility||p.productStatus||"").trim().toLowerCase());
+}
+function productMap(rows){
+  const seen=new Set(),links=[];
+  for(const {id,data} of rows){
+    if(!published(data)||!/^[a-z0-9_-]{1,120}$/i.test(id))continue;
+    const p={...data,id},url=search.canonical(p);
+    if(seen.has(url))continue;
+    seen.add(url);
+    const gallery=search.images(p).map(src=>'<image:image><image:loc>'+esc(src)+'</image:loc></image:image>').join("");
+    links.push('<url><loc>'+esc(url)+'</loc>'+gallery+'</url>');
   }
-  return "";
+  return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n'+links.join("\n")+'\n</urlset>';
+}
+const loadProduct=`SELECT p.id,p.data,
+  (SELECT bool_or(v.quantity>0) FROM inventory_variants v WHERE v.product_id=p.id) AS available,
+  (SELECT json_build_object('count',count(*),'average',round(avg(rating),1)) FROM product_reviews r WHERE r.product_id=p.id) AS summary
+  FROM products p WHERE `;
+function structured(id,value){
+  return '<script type="application/ld+json" id="'+id+'">'+JSON.stringify(value).replace(/</g,"\\u003c")+'</script>\n';
 }
 function render(template,profile,options={}){
   const canonical=options.canonical||"https://aerlon.in/";
@@ -52,7 +59,9 @@ function render(template,profile,options={}){
     .replace(/<meta\s+property="og:[^>]*>/gi,"")
     .replace(/<meta\s+name="twitter:[^>]*>/gi,"")
     .replace(/<link\s+rel="canonical"[^>]*>/gi,"");
-  return head+meta+template.slice(boundary);
+  const extra=options.schema?structured("aerlonProductSchema",options.schema):
+    ogType==="website"?structured("aerlonWebsiteSchema",{"@context":"https://schema.org","@type":"WebSite",name:"AERLON",url:STOREFRONT_ORIGIN+"/"}):"";
+  return head+meta+extra+template.slice(boundary);
 }
 module.exports=function registerSEO(app,{pool,requireAdmin,requireOwner,audit},templatePath,source){
   const template=source??fs.readFileSync(templatePath,"utf8");
@@ -60,40 +69,47 @@ module.exports=function registerSEO(app,{pool,requireAdmin,requireOwner,audit},t
     const found=await pool.query("SELECT data FROM store_settings WHERE key=$1",["seo_profile"]);
     return {...BASE,...(found.rows[0]?.data||{})};
   }
-  const validSlug = slug => typeof slug === "string" && slug.length <= 110 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug);
-  function renderProduct(res, record, canonical){
-    const product=require('../catalogue/catalogue').storefrontProduct(record);
-    const title = String(product.seoTitle || product.name || "AERLON product").slice(0, 75);
-    const description = String(product.seoDescription || product.description || "Discover this AERLON product.").replace(/\s+/g, " ").trim().slice(0, 180);
-    const profile = { title, description, ogTitle: title, ogDescription: description, ogImage: sharingImage(product) };
-    return res.set("Cache-Control", "public, max-age=60").type("html").send(render(template, profile, { canonical, type: "product" }));
+  app.get("/product-sitemap.xml",async(_req,res)=>{
+    try{
+      const {rows}=await pool.query("SELECT id,data FROM products WHERE data->>'active' IS DISTINCT FROM 'false' ORDER BY id");
+      return res.type("application/xml").set("Cache-Control","public, max-age=300").send(productMap(rows));
+    }catch{
+      return res.status(503).set("Retry-After","300").type("text").send("Please try again later.");
+    }
+  });
+  function renderProduct(res,row){
+    const product=require('../catalogue/catalogue').storefrontProduct({...row.data,id:row.id||row.data.id});
+    const stock=product.stock;
+    let available=row.available??(stock!=null&&stock!==""&&Number.isFinite(Number(stock))?Number(stock)>0:undefined);
+    if(!available&&Object.keys(product.colorVariants||{}).length)available=undefined;
+    const schema=search.product(product,available,row.summary);
+    const title=String(product.seoTitle||schema.name+" | AERLON").slice(0,75);
+    const profile={title,description:schema.description,ogTitle:title,ogDescription:schema.description,ogImage:schema.image?.[0]||""};
+    const html=render(template,profile,{canonical:schema.url,type:"product",schema});
+    return res.set("Cache-Control","public, max-age=60").type("html").send(html);
   }
   // Supply server-rendered previews for both current slug links and old catalogue share links.
   app.get("/product/:slug", async (req, res, next) => {
     try {
       const slug = req.params.slug;
-      if (!validSlug(slug)) return res.status(404).type("text").send("Product not found.");
-      const found = await pool.query("SELECT data FROM products WHERE data->>'slug'=$1 LIMIT 1", [slug]);
+      if (typeof slug!=="string"||slug.length>110||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return res.status(404).type("text").send("Product not found.");
+      const found = await pool.query(loadProduct+"p.data->>'slug'=$1 LIMIT 1", [slug]);
       const product = found.rows[0]?.data;
-      if (!product || product.active === false) return res.status(404).type("text").send("Product not found.");
-      return renderProduct(res, product, STOREFRONT_ORIGIN + "/product/" + slug);
+      if (!published(product)) return res.status(404).type("text").send("Product not found.");
+      return renderProduct(res,found.rows[0]);
     } catch (error) { next(error); }
   });
   app.get("/",async(req,res)=>{
     try{
       const id = req.query?.product;
       if (typeof id === "string" && /^[a-z0-9_-]{1,120}$/i.test(id)) {
-        const found = await pool.query("SELECT data FROM products WHERE id=$1", [id]);
+        const found = await pool.query(loadProduct+"p.id=$1", [id]);
         const product = found.rows[0]?.data;
-        if (product && product.active !== false) {
-          const canonical = validSlug(product.slug) ? STOREFRONT_ORIGIN + "/product/" + product.slug
-            : STOREFRONT_ORIGIN + "/?product=" + encodeURIComponent(id);
-          return renderProduct(res, product, canonical);
-        }
+        if (published(product))return renderProduct(res,found.rows[0]);
       }
       const profile=await current();res.set("Cache-Control","public, max-age=120").type("html").send(render(template,profile));
     }
-    catch(e){console.error("SEO render fallback:");res.type("html").send(render(template,BASE));}
+    catch(e){if(req.query?.product)return res.status(503).set("Retry-After","60").type("text").send("Please try again later.");console.error("SEO render fallback:");res.type("html").send(render(template,BASE));}
   });
   app.get("/api/admin/seo",requireAdmin,requireOwner,async(_req,res,next)=>{
     try{res.set("Cache-Control","no-store").json({profile:await current(),canonical:"https://aerlon.in/"});}catch(e){next(e);}
