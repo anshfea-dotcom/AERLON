@@ -27,6 +27,7 @@
 
   async function loadReports() {
     if (!currentUser?.permissions?.includes("analytics.view")) return;
+    window.loadJourneyReport?.(api);
     try {
       const data=await api("/api/admin/analytics");
       const numbers=[
