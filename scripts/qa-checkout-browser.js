@@ -324,6 +324,8 @@ async function openCheckout(page,url){
  assert.ok(!(await page.locator("#apeAvailableSizes").innerText()).includes("XL"));
  await page.locator("#apeGuide").click();
  assert.equal(await page.locator("#sizeGuidePanel").isVisible(),true);
+ assert.equal(await page.isVisible('#styleChart'),false);
+ assert.equal(await page.isVisible('#generalChart'),true);
  await page.locator("#sizeGuideToggle").click();
  await page.locator("#apeTabFabric").click();
  assert.equal(await page.locator("#apeFit").isHidden(),true);
@@ -383,6 +385,46 @@ async function openCheckout(page,url){
  assert.equal(await page.locator("[data-payment]").count(),2);
  await page.locator("#checkoutNext").waitFor({state:"visible"});
 }
+async function phaseSixCheck(browser,url,width){
+ const parse=require('../services/store/garment');
+ assert.deepEqual(parse({name:'Unrelated edit'}),{});
+ const valid={size:'M',width:19.25,length:26};
+ for(const rows of [[valid,{...valid,size:' m '}],[{...valid,width:-1}],[{...valid,length:null}],['bad'],Array(31).fill(valid)]){
+   assert.throws(()=>parse({garmentMeasurements:rows}),e=>e.status===400);
+ }
+ const session=await browser.newContext({viewport:{width,height:820},reducedMotion:'reduce',isMobile:width<600});
+ try{
+   const page=await session.newPage(),errors=[];
+   page.setDefaultTimeout(7000);
+   page.on('pageerror',e=>errors.push(e.message));
+   await page.setContent('<form id="productForm"><div class="formfield"><input name="name"><textarea name="description"></textarea></div></form>');
+   await page.evaluate(()=>{window.productModal=()=>{}});
+   await page.addScriptTag({path:path.join(root,'assets/js/admin-product-enhancements.js')});
+   await page.evaluate(()=>window.productModal(null));
+   await page.fill('#styleFabric','Cotton blend');
+   await page.fill('#styleFit','Relaxed fit');
+   await page.fill('#styleCare','Cold wash');
+   await page.click('#styleAdd');
+   for(const [key,value] of Object.entries(valid))await page.fill('[data-measure="'+key+'"]',String(value));
+   const fields=parse(await page.evaluate(()=>Object.fromEntries(new FormData(document.getElementById('productForm')))));
+   assert.deepEqual(fields.garmentMeasurements,[valid]);
+   await page.route('**/api/products',r=>r.fulfill({json:{products:[{...product,...fields}]}}));
+   await page.goto(url);
+   await page.locator('#products .product-open').first().click();
+   await page.click('#sizeGuideToggle');
+   await page.waitForSelector('#styleChart tbody tr');
+   assert.equal(await page.isVisible('#generalChart'),false);
+   assert.deepEqual(await page.locator('#styleChart tbody tr > *').allTextContents(),['M','19.25','26']);
+   assert.equal(await page.locator('#apeMaterial').textContent(),'Cotton blend');
+   assert.equal(await page.locator('#apeCare').textContent(),'Cold wash');
+   await page.locator('#detailSizeOptions .size-option').filter({hasText:/^S$/}).click();
+   assert.match(await page.innerText('#styleMeasureHelp'),/not listed/);
+   assert.ok(await page.locator('.productbox').first().evaluate(el=>el.scrollWidth<=el.clientWidth+2));
+   assert.deepEqual(errors,[]);
+   console.log('PASS Phase 6',width,'garment editor, validation, measured chart, missing size and care');
+ }finally{await session.close()}
+}
+
 async function phaseFiveCheck(browser,url,width){
  const {assetPath}=require('../services/http-policy');
  for(const path of ['/api/products','/admin.html','/api/admin/export.js','/assets/js/storefront.js.map','/assets/css/../private.js']){
@@ -496,6 +538,7 @@ async function phaseOneCheck(browser,url,width,records){
  try{
    browser=await chromium.launch({headless:true,args:["--no-sandbox"],...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
    for(const width of [390,1366])await phaseFiveCheck(browser,url,width);
+   for(const width of [390,1366])await phaseSixCheck(browser,url,width);
    await phaseOneCheck(browser,url,390);
    const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,
       geolocation:{latitude:25.3176,longitude:82.9739},permissions:["geolocation"],reducedMotion:"reduce"});

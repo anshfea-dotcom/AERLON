@@ -1,4 +1,5 @@
 const crypto = require("node:crypto");
+const garmentFields = require("./garment");
 const { publicError } = require("./safe-errors");
 
 module.exports = function registerProductManagement(app, { requireAdmin, requirePermission, getProducts, normalizeProductFamilyValue, cleanText, putProduct, audit, getProduct, pool }) {
@@ -277,6 +278,7 @@ module.exports = function registerProductManagement(app, { requireAdmin, require
           images,
           description,
           ...seo,
+          ...garmentFields(req.body),
           stock,
           active: req.body?.active !== false,
           ...validateColors(req.body?.colors ?? [], req.body?.colorHexes),
@@ -345,6 +347,7 @@ module.exports = function registerProductManagement(app, { requireAdmin, require
           product.images = [product.image];
         }
 
+        Object.assign(product, garmentFields(req.body || {}));
         if (req.body?.description !== undefined) {
           product.description = cleanText(req.body.description, 500);
         }
