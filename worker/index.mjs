@@ -4,6 +4,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createHmac } from "node:crypto";
 import { isIP } from "node:net";
 import { ipKeyGenerator } from "express-rate-limit";
+import policyHelpers from "../services/http-policy.js";
 import { createApp } from "../server.js";
 import { createPool } from "../services/database.js";
 import orderAlerts from "../services/store/order-alerts.js";
@@ -189,10 +190,11 @@ export default {
     // Public static assets bypass Express/session/DB and retain CDN validators.
     // Only explicit non-HTML asset paths are eligible; never cache admin/API responses.
     try {
-    if (live() && ["GET", "HEAD"].includes(request.method) && !isSourceMapPath(url.pathname) &&
-        /^\/assets\/(?:css|js|images)\/[a-zA-Z0-9_./-]+\.(?:css|js|webp|png|jpe?g|svg|woff2|ico)$/i.test(url.pathname) &&
-        !url.pathname.split("/").includes("..")) {
-      const asset = await bindings.ASSETS.fetch(request);
+    const path = policyHelpers.assetPath(url.pathname);
+    if (live() && path && ["GET", "HEAD"].includes(request.method) && !isSourceMapPath(url.pathname)) {
+      const target = new URL(url);
+      target.pathname = path;
+      const asset = await bindings.ASSETS.fetch(path === url.pathname ? request : new Request(target, request));
       if (asset.ok || asset.status === 304) {
         const headers = new Headers(asset.headers);
         headers.set("Cache-Control", "public, max-age=300, must-revalidate");
