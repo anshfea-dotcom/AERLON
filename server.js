@@ -32,6 +32,7 @@ if (
 
 const pool = createPool(8);
 const catalogue = createCatalogueClient(() => readCatalogue(pool));
+const {applyPolicy} = require("./services/http-policy");
 const createAccessControls = require("./services/store/security");
 const initDatabase = require("./services/store/schema");
 const createRepository = require("./services/store/repository");
@@ -65,6 +66,7 @@ const context = {
 app.disable("x-powered-by");
 app.use((req, res, next) => {
   req.requestId = crypto.randomUUID();
+  applyPolicy(res, req.path);
   res.setHeader("X-Request-Id", req.requestId);
   const sendJson = res.json.bind(res);
   res.json = body => {

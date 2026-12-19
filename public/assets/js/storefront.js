@@ -55,7 +55,7 @@ function productOfferLabel(p){
   return "";
 }
 function toast(msg){const t=$("#toast");t.textContent=msg;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),4000)}
-async function api(url,body,timeoutMs=25000,methodOverride=null){const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),timeoutMs);try{const hasBody=body!==undefined&&body!==null;const r=await fetch(url,{method:methodOverride||(hasBody?"POST":"GET"),credentials:"same-origin",cache:"no-store",headers:hasBody?{"Content-Type":"application/json"}:{},body:hasBody?JSON.stringify(body):undefined,signal:controller.signal});observeCustomerSession(r);const data=await r.json().catch(()=>({error:"Unexpected server response"}));if(!r.ok)throw new Error(data.error||"Request failed");return data}catch(error){if(error&&error.name==="AbortError")throw new Error("The store server is taking too long to respond. Please retry in a moment.");throw error}finally{clearTimeout(timeout)}}
+async function api(url,body,timeoutMs=25000,methodOverride=null){const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),timeoutMs);try{const hasBody=body!==undefined&&body!==null;const r=await fetch(url,{method:methodOverride||(hasBody?"POST":"GET"),credentials:"same-origin",cache:"no-store",headers:hasBody?{"Content-Type":"application/json"}:{},body:hasBody?JSON.stringify(body):undefined,signal:controller.signal});observeCustomerSession(r);const data=await r.json().catch(()=>({error:"Unexpected server response"}));if(!r.ok)throw Object.assign(new Error(data.error||"Request failed"),{status:r.status});return data}catch(error){if(error&&error.name==="AbortError")throw new Error("The store server is taking too long to respond. Please retry in a moment.");throw error}finally{clearTimeout(timeout)}}
 // Panel links are one-time actions. Consume them before the catalogue request starts.
 function takeStorefrontPanel() {
   const url = new URL(location.href);
@@ -76,6 +76,30 @@ function resetTransientPanels() {
   closeModal('settingsModal');
   byId('menuBtn').setAttribute('aria-expanded', 'false');
 }
+let lastInventoryRead=0;
+async function loadCatalogue(){
+  try {
+    return await api("/api/products",undefined,12000);
+  } catch(error) {
+    // Never retry a mutation, rate limit, or client error.
+    if(location.protocol==="file:" || !navigator.onLine ||
+       !(error instanceof TypeError || [502,503,504].includes(error.status))) throw error;
+    await new Promise(resolve=>setTimeout(resolve,500+Math.random()*300));
+    return api("/api/products",undefined,12000);
+  }
+}
+function productSlug(){
+  if(!location.pathname.startsWith('/product/'))return '';
+  try{return decodeURIComponent(location.pathname.slice('/product/'.length));}
+  catch{return '';}
+}
+function takeWishlistSelection(){
+  try{
+    const raw=sessionStorage.getItem('aerlon_wishlist_selection');
+    sessionStorage.removeItem('aerlon_wishlist_selection');
+    return JSON.parse(raw||'null');
+  }catch{return null;}
+}
 async function init(){
   const root=$("#products");
   root.innerHTML='<div class="collection-pending"><p role="status">Loading the collection…</p><div aria-hidden="true"><i></i><i></i><i></i><i></i></div></div>';
@@ -83,7 +107,7 @@ async function init(){
     // Load products independently so a payment-config error cannot hide the collection.
     let p;
     try {
-      p = await api("/api/products");
+      p = await loadCatalogue();
     } catch (apiError) {
       // A local file preview has no same-origin API. On the live site, surface
       // API failures instead of silently presenting an empty catalogue as if
@@ -98,6 +122,7 @@ async function init(){
     // Normalize database/admin product records before rendering. Older records may
     // use title/productName, string prices, or optional image/category fields.
     products = catalogueProducts(p.products);
+    lastInventoryRead=Date.now();
     catalogueReady=true;
     lowStockThreshold=Number.isInteger(p.lowStockThreshold)?p.lowStockThreshold:3;
     // Only real active products from the store API are rendered. Never fabricate catalog items.
@@ -120,7 +145,7 @@ async function init(){
     const action = pendingStorefrontPanel;
     pendingStorefrontPanel = null;
     const panel = action?.panel;
-    const slugFromPath = location.pathname.startsWith('/product/') ? decodeURIComponent(location.pathname.slice('/product/'.length)) : '';
+    const slugFromPath = productSlug();
     const deepLinkedProduct = slugFromPath || action?.product || new URLSearchParams(location.search).get('product');
     const matchedProduct = deepLinkedProduct && products.find(item => String(item.id) === String(deepLinkedProduct) || String(item.slug || '') === String(deepLinkedProduct));
     if (matchedProduct) openProduct(matchedProduct.id);
@@ -128,8 +153,7 @@ async function init(){
     if (panel === 'menu') byId('menuBtn').click();
     if (panel === 'search') { byId('shop').scrollIntoView(); byId('aerlonHeaderSearchInput').focus(); }
     if (panel === 'wishlist-bag' && selectedProduct?.id === deepLinkedProduct) {
-      const selection = JSON.parse(sessionStorage.getItem('aerlon_wishlist_selection') || 'null');
-      sessionStorage.removeItem('aerlon_wishlist_selection');
+      const selection = takeWishlistSelection();
       if (selection?.id === deepLinkedProduct) {
         const color = Array.from(byId('detailColourSwatches').children).find(button => button.title === selection.color && !button.disabled);
         color?.click();
@@ -1347,24 +1371,41 @@ setCollectionFromHash();
 
  // Re-read stock while the tab is visible; the checkout server remains final.
  let inventoryRefreshRunning=false;
- const inventorySignature=records=>JSON.stringify(records.map(p=>[p.id,p.stock,p.inventoryVariants,p.colorVariants]));
+ const inventorySignature=records=>JSON.stringify(records.map(p=>[p.id,p.stock,p.price,p.salePrice,p.inventoryVariants,p.colorVariants]));
  async function refreshInventoryAvailability(){
-   if(document.hidden||inventoryRefreshRunning||!products.length)return;
+   if(document.hidden||inventoryRefreshRunning||!catalogueReady||!navigator.onLine)return;
+   if(Date.now()-lastInventoryRead<15000)return;
+   lastInventoryRead=Date.now();
    inventoryRefreshRunning=true;
    try{
      const result=await api("/api/products",undefined,12000);
      if(!Array.isArray(result.products))return;
      const latest=catalogueProducts(result.products);
-     if(inventorySignature(latest)===inventorySignature(products))return;
+     const threshold=Number.isInteger(result.lowStockThreshold)?result.lowStockThreshold:3;
+     if(threshold===lowStockThreshold&&inventorySignature(latest)===inventorySignature(products))return;
      const open=byId("productModal")?.classList.contains("show");
      const currentId=selectedProduct?.id,color=byId("detailColour")?.value,size=byId("detailSize")?.value;
-     products=latest;lowStockThreshold=Number.isInteger(result.lowStockThreshold)?result.lowStockThreshold:3;
+     const previousTotal=total();
+     const beforeCount=cart.length;
+     products=latest;lowStockThreshold=threshold;
+     const available=new Set(products.map(p=>String(p.id)));
+     cart=cart.filter(item=>available.has(String(item.id)));
+     if(beforeCount!==cart.length||previousTotal!==total()){
+       clearAppliedCoupon();
+       toast(beforeCount!==cart.length?"Unavailable styles removed. Please review your bag.":"Price updated. Please review your bag.");
+       if(!cart.length&&byId("checkout").classList.contains("show")){showCheckout(false);showBag(true);}
+     }
+     renderCart();
      syncCollections();renderRecent();renderWish();
      if(open&&currentId){const p=products.find(x=>x.id===String(currentId));if(!p){closeModal("productModal");toast("This product is no longer available.");return;}openProduct(p.id);const swatch=[...byId("detailColourSwatches").querySelectorAll("button")].find(b=>b.title===color&&!b.disabled);swatch?.click();const option=[...byId("detailSizeOptions").querySelectorAll(".size-option")].find(b=>b.textContent===size&&!b.disabled);option?.click();}
    }catch{ /* checkout remains authoritative if stock refresh fails */ }
    finally{inventoryRefreshRunning=false;}
  }
  document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshInventoryAvailability();});
+ window.addEventListener("online",()=>{
+   if(byId("retryProducts"))init();
+   else refreshInventoryAvailability();
+ });
  setInterval(refreshInventoryAvailability,45000);
 
 init();
