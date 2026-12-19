@@ -74,6 +74,7 @@ function ratePolicy(method, pathname) {
     "/api/auth/signup": ["signup", 10, 900],
     "/api/auth/forgot-password": ["forgot", 5, 900],
     "/api/auth/reset-password": ["reset", 10, 900],
+    "/api/storefront/insights": ["journey", 60, 60],
     "/api/orders/track": ["track", 25, 900],
     "/api/orders/gift": ["gift-payment", 10, 60],
     "/api/gift-cards/check": ["gift-check", 12, 60],
