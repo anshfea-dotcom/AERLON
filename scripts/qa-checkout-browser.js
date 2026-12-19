@@ -195,6 +195,7 @@ function reply(res,code,body){
 }
 async function body(req){let str="";for await(const piece of req)str+=piece;if(!str)return{};try{return JSON.parse(str)}catch{return{}}}
 const server=http.createServer(async(req,res)=>{
+ require("../services/http-policy").applyPolicy(res,req.url);
  const pathname=decodeURIComponent(new URL(req.url,"http://127.0.0.1").pathname);
  if(pathname.startsWith("/api/")){
    const input=await body(req);
@@ -382,6 +383,58 @@ async function openCheckout(page,url){
  assert.equal(await page.locator("[data-payment]").count(),2);
  await page.locator("#checkoutNext").waitFor({state:"visible"});
 }
+async function phaseFiveCheck(browser,url,width){
+ const {assetPath}=require('../services/http-policy');
+ for(const path of ['/api/products','/admin.html','/api/admin/export.js','/assets/js/storefront.js.map','/assets/css/../private.js']){
+   assert.equal(assetPath(path),null);
+ }
+ assert.equal(assetPath('/store-header.js'),'/assets/js/store-header.js');
+ assert.equal(assetPath('/control-sizes.css'),'/assets/css/control-sizes.css');
+ const session=await browser.newContext({viewport:{width,height:800},reducedMotion:'reduce',isMobile:width<600});
+ try {
+   const page=await session.newPage(), errors=[];
+   page.setDefaultTimeout(7000);
+   page.on('pageerror',e=>errors.push(e.message));
+   let requests=0;
+   await page.route('**/api/products',route=>{
+     requests++;
+     assert.equal(route.request().method(),'GET');
+     if(requests===1)return route.fulfill({status:503,json:{error:'Temporary failure'}});
+     return route.fulfill({json:{products:[{...product,price:requests===2?1000:875}]}});
+   });
+   const response=await page.goto(url);
+   assert.match(response.headers()['content-security-policy'],/frame-ancestors 'self'/);
+   assert.equal(response.headers()['x-content-type-options'],'nosniff');
+   await page.waitForSelector('#products .product-open');
+   assert.equal(requests,2);
+   const result=await page.evaluate(async()=>{
+     const headerLoads=performance.getEntriesByType('resource').filter(r=>r.name.includes('/store-header.js')).length;
+     for(let i=0;i<5;i++)await refreshInventoryAvailability();
+     return {headerLoads,price:products[0].price};
+   });
+   assert.equal(result.headerLoads,1);
+   assert.equal(result.price,1000);
+   assert.equal(requests,2);
+   await page.evaluate(async()=>{
+     lastInventoryRead=0;
+     await Promise.all([refreshInventoryAvailability(),refreshInventoryAvailability()]);
+   });
+   assert.equal(requests,3);
+   assert.equal(await page.evaluate(()=>products[0].price),875);
+   await page.unroute('**/api/products');
+   let rejected=0;
+   await page.route('**/api/products',r=>{rejected++;return r.fulfill({status:429,json:{error:'Rate limit'}})});
+   await page.reload();
+   await page.waitForSelector('#retryProducts');
+   assert.equal(rejected,1);
+   await page.unroute('**/api/products');
+   await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+   await page.waitForSelector('#products .product-open');
+   assert.deepEqual(errors,[]);
+   console.log('PASS Phase 5',width,'one header load, recovery, refresh deduplication, price sync, response policy');
+ } finally {await session.close()}
+}
+
 async function phaseOneCheck(browser,url,width,records){
  const session=await browser.newContext({viewport:{width,height:820},reducedMotion:'reduce',isMobile:width<600,hasTouch:width<600});
  const page=await session.newPage();page.setDefaultTimeout(6000);
@@ -442,6 +495,7 @@ async function phaseOneCheck(browser,url,width,records){
  let browser;
  try{
    browser=await chromium.launch({headless:true,args:["--no-sandbox"],...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
+   for(const width of [390,1366])await phaseFiveCheck(browser,url,width);
    await phaseOneCheck(browser,url,390);
    const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,
       geolocation:{latitude:25.3176,longitude:82.9739},permissions:["geolocation"],reducedMotion:"reduce"});
