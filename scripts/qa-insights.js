@@ -33,3 +33,26 @@ function tab(navigator={}) {
   assert.match(box.textContent,/unavailable/);
   console.log("PASS journey, privacy, zero baseline, rates, contribution and recovery");
 })();
+
+// Exercise route guards and payload handling without a database.
+(async()=>{
+  const routes={},mod={},queries=[];
+  vm.runInNewContext(fs.readFileSync(__dirname+"/../services/store/insights.js","utf8"),{
+    module:mod,require:()=>({rateLimit:()=>"throttle"})
+  });
+  mod.exports({post:(p,...a)=>routes.post=a,get:(p,...a)=>routes.get=a},{
+    pool:{query:async(s,args)=>{queries.push(args);return {rows:[]}}},
+    requireAdmin:"auth",requirePermission:p=>p
+  });
+  assert.equal(routes.get[0],"auth");
+  assert.equal(routes.get[1],"analytics.view");
+  const res={sendStatus:s=>s,set:()=>res,json:()=>{},status:s=>({end:()=>{res.code=s}})};
+  const post=(events,site="same-origin")=>routes.post.at(-1)({get:()=>site,is:()=>true,body:{events}},res);
+  for(const val of [null,[],["visit","visit"],["name"],["visit",123],["__proto__"]])assert.equal(await post(val),400);
+  assert.equal(await post(["visit"],"cross-site"),403);
+  assert.equal(await routes.get.at(-1)({query:{days:999}},res),400);
+  assert.equal(queries.length,0);
+  await post(["visit","size"]);assert.equal(res.code,204);
+  await routes.get.at(-1)({query:{days:"7"}},res);assert.equal(queries.length,2);
+  console.log("PASS permissions, validation, batch and report endpoints");
+})();
