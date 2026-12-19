@@ -33,6 +33,51 @@
           value="${escapeAttr(product?.slug)}">
         <small class="muted">Lowercase letters, numbers and hyphens only. A saved slug creates a shareable /product/slug URL.</small>
       </div>`);
+    field.insertAdjacentHTML("afterend", `
+      <div class="formfield full"><strong>Garment details</strong>
+        <small class="muted">Use the garment label or supplier specifications. Leave unknown details blank.</small></div>
+      <div class="formfield"><label for="styleFabric">Fabric / composition</label>
+        <input id="styleFabric" name="fabric" maxlength="160" value="${escapeAttr(product?.fabric)}"></div>
+      <div class="formfield"><label for="styleFit">Fit</label>
+        <input id="styleFit" name="fit" maxlength="80" value="${escapeAttr(product?.fit)}"></div>
+      <div class="formfield full"><label for="styleCare">Care instructions</label>
+        <input id="styleCare" name="washCare" maxlength="240" value="${escapeAttr(product?.washCare)}"></div>
+      <div class="formfield full"><label for="styleNotes">Fit and sizing notes</label>
+        <input id="styleNotes" name="sizeNotes" maxlength="240" value="${escapeAttr(product?.sizeNotes)}"></div>
+      <div class="formfield full"><strong>Garment measurements · inches</strong>
+        <small class="muted">Lay the garment flat. Measure chest width from underarm to underarm, and length from shoulder to hem. Use the same size names as inventory. These measurements apply to all colours of this product.</small>
+        <div id="styleRows"></div>
+        <button id="styleAdd" type="button" class="btn small">+ Add size measurements</button></div>`);
+    const rows=form.querySelector("#styleRows"),add=form.querySelector("#styleAdd");
+    function appendSize(item={}){
+      if(rows.children.length>=30)return;
+      const row=document.createElement("div");
+      row.style.cssText="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:end;margin:10px 0";
+      for(const [key,title] of [["size","Size"],["width","Chest width"],["length","Length"]]){
+        const label=document.createElement("label"),input=document.createElement("input");
+        label.textContent=title;
+        input.required=true;input.dataset.measure=key;input.style.minWidth="0";input.style.width="100%";
+        if(key==="size")input.maxLength=30;
+        else Object.assign(input,{type:"number",step:"0.01",min:"0.01",max:"120",inputMode:"decimal"});
+        input.value=item[key]??"";
+        label.append(input);row.append(label);
+      }
+      const remove=document.createElement("button");
+      remove.type="button";remove.className="btn small";remove.textContent="Remove size";
+      remove.style.gridColumn="1 / -1";
+      remove.onclick=()=>{row.remove();add.disabled=false};
+      row.append(remove);rows.append(row);add.disabled=rows.children.length>=30;
+    }
+    if(Array.isArray(product?.garmentMeasurements))product.garmentMeasurements.forEach(appendSize);
+    add.onclick=()=>{appendSize();rows.lastElementChild?.querySelector("input")?.focus()};
+    form.addEventListener("formdata",event=>{
+      const chart=Array.from(rows.children,row=>({
+        size:row.querySelector('[data-measure="size"]').value,
+        width:row.querySelector('[data-measure="width"]').valueAsNumber,
+        length:row.querySelector('[data-measure="length"]').valueAsNumber
+      }));
+      event.formData.set("garmentMeasurements",JSON.stringify(chart));
+    });
     const slugInput = form.querySelector('[name="slug"]');
     const nameInput = form.querySelector('[name="name"]');
     slugInput.addEventListener("input", () => { slugInput.dataset.edited = "true"; });

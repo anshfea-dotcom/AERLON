@@ -326,7 +326,8 @@ module.exports = function registerCustomers(app, { cleanText, pool, hashPassword
       if (!product) return res.status(404).json({ error: "Product not found." });
       const [reviewsResult, summaryResult] = await Promise.all([
         pool.query(
-          `SELECT pr.id, pr.customer_name AS "customerName", pr.rating, pr.title,
+          `SELECT pr.id, CASE WHEN pr.customer_name ~ '[@0-9]' THEN 'Customer'
+                    ELSE split_part(trim(pr.customer_name),' ',1) END AS "customerName", pr.rating, pr.title,
                   pr.comment, pr.created_at AS "createdAt",
                   EXISTS (
                     SELECT 1
@@ -334,10 +335,17 @@ module.exports = function registerCustomers(app, { cleanText, pool, hashPassword
                     JOIN orders o
                       ON lower(o.data->'customer'->>'email') = lower(c.email)
                     WHERE c.id = pr.customer_id
-                      AND COALESCE(o.data->>'orderStatus', '') <> 'cancelled'
-                      AND (
-                        o.data->>'paymentStatus' = 'paid'
-                        OR o.data->>'paymentMethod' = 'COD'
+                      AND NULLIF(trim(c.email),'') IS NOT NULL
+                      AND o.data->>'orderStatus' = 'delivered'
+                      AND o.data->>'paymentStatus' = 'paid'
+                      AND EXISTS (
+                        SELECT 1 FROM jsonb_array_elements(
+                          CASE WHEN jsonb_typeof(o.data->'statusHistory')='array'
+                            THEN o.data->'statusHistory' ELSE '[]'::jsonb END
+                        ) AS history(entry)
+                        WHERE history.entry->>'status'='delivered'
+                          AND history.entry->>'at' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{3}Z$'
+                          AND history.entry->>'at' <= to_char(pr.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
                       )
                       AND EXISTS (
                         SELECT 1
@@ -348,6 +356,10 @@ module.exports = function registerCustomers(app, { cleanText, pool, hashPassword
                           END
                         ) AS order_items(item)
                         WHERE order_items.item->>'id' = pr.product_id
+                          AND CASE WHEN order_items.item->>'quantity' ~ '^[0-9]{1,6}$'
+                              AND COALESCE(order_items.item->>'cancelledQuantity','0') ~ '^[0-9]{1,6}$'
+                            THEN (order_items.item->>'quantity')::int > COALESCE((order_items.item->>'cancelledQuantity')::int,0)
+                            ELSE false END
                       )
                   ) AS "verifiedPurchase"
            FROM product_reviews pr

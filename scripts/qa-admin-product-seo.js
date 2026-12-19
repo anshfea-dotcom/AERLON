@@ -15,7 +15,7 @@ verify("Admin enhancement scripts parse and are loaded last",()=>{
   for(const file of ["admin-product-enhancements.js","admin.js","storefront.js"])
     new vm.Script(fs.readFileSync("public/assets/js/"+file,"utf8"),{filename:file});
   assert.ok(html.includes("admin-product-enhancements.css?v=20261129-1"));
-  assert.ok(html.includes("admin-product-enhancements.js?v=20261129-1"));
+  assert.ok(html.includes("admin-product-enhancements.js?v=20261219-6"));
   assert.ok(html.indexOf("admin-final.js")<html.indexOf("admin-product-enhancements.js"));
 });
 verify("SEO fields are editable, saved as form data and no highlights added",()=>{
