@@ -248,6 +248,7 @@ const newsletterTracker=require("./services/store/newsletter-delivery").createDe
 registerStorefront(app, {...context,newsletterTracker});
 registerStaff(app, context);
 registerOrderManagement(app, context);
+require("./services/store/insights")(app, context);
 registerProductManagement(app, context);
 require('./services/media/product-images')(app, context);
 registerInvoices(app, context);
