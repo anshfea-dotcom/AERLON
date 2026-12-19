@@ -73,3 +73,5 @@ async function routeTest(){
   console.log("PASS product SEO: server-side product page metadata and canonical");
 }
 routeTest().then(()=>console.log((checks+1)+"/8 SEO/admin regression checks passed.")).catch(err=>{console.error(err);process.exitCode=1});
+
+require("./qa-search");
