@@ -28,6 +28,7 @@
   async function loadReports() {
     if (!currentUser?.permissions?.includes("analytics.view")) return;
     window.loadJourneyReport?.(api);
+    window.loadMonthlyProfit?.(api,currentUser.isOwner===true);
     try {
       const data=await api("/api/admin/analytics");
       const numbers=[

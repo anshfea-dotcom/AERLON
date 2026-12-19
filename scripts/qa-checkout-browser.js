@@ -385,6 +385,46 @@ async function openCheckout(page,url){
  assert.equal(await page.locator("[data-payment]").count(),2);
  await page.locator("#checkoutNext").waitFor({state:"visible"});
 }
+async function phaseEightCheck(browser,width){
+ const page=await browser.newPage({viewport:{width,height:840}});
+ try{
+   page.setDefaultTimeout(6000);
+   await page.setContent('<article id="monthlyProfit" hidden></article>');
+   await page.addStyleTag({path:path.join(root,"assets/css/profit.css")});
+   await page.addScriptTag({path:path.join(root,"assets/js/admin-profit.js")});
+   await page.evaluate(async()=>{
+     window.profitApi=async(url,opts)=>{
+       const saving=opts&&JSON.parse(opts.body);
+       const response={month:"2026-12",gross:100000,count:1,discount:500,rtos:0,undated:0,returns:0,
+         expenses:{},revision:0,products:[{name:"Shirt",id:"s",units:2,cost:null}]};
+       if(saving){
+         response.revision=1;
+         response.expenses=Object.fromEntries(Object.entries(saving.expenses).map(([k,v])=>[k,Number(v)*100]));
+         response.products[0].cost=Number(saving.units[0].cost)*100;
+       }
+       return response;
+     };
+     await window.loadMonthlyProfit(window.profitApi,true);
+   });
+   const report=page.locator("#monthlyProfit");
+   assert.match(await report.innerText(),/10 missing/);
+   await report.locator(".product-costs input").fill("300");
+   for(const i of await report.locator(".expense-costs input").all())await i.fill("0");
+   await report.getByLabel("Packaging").fill("50");
+   await report.getByRole("button",{name:"Save monthly costs"}).click();
+   await report.getByText("Monthly costs saved.").waitFor();
+   assert.match(await report.innerText(),/₹350.00/);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+   const download=page.waitForEvent("download");
+   await report.getByText("Download CSV").click();
+   assert.equal((await download).suggestedFilename(),"AERLON-profit-2026-12.csv");
+   await page.evaluate(()=>window.loadMonthlyProfit(window.profitApi,false));
+   assert.equal(await report.isVisible(),false);
+   assert.equal(await report.locator("input").count(),0);
+   console.log("PASS Phase 8 owner report, draft, save and CSV",width);
+ }finally{await page.close()}
+}
+
 async function phaseSevenCheck(browser,url,width){
  const page=await browser.newPage({viewport:{width,height:820},isMobile:width<600,reducedMotion:"reduce"});
  page.setDefaultTimeout(8000);
@@ -560,6 +600,7 @@ async function phaseOneCheck(browser,url,width,records){
    for(const width of [390,1366])await phaseFiveCheck(browser,url,width);
    for(const width of [390,1366])await phaseSixCheck(browser,url,width);
    for(const width of [390,1366])await phaseSevenCheck(browser,url,width);
+   for(const width of [360,1366])await phaseEightCheck(browser,width);
    await phaseOneCheck(browser,url,390);
    const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,
       geolocation:{latitude:25.3176,longitude:82.9739},permissions:["geolocation"],reducedMotion:"reduce"});
