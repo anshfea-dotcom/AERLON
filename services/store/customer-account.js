@@ -60,7 +60,19 @@ module.exports=function registerCustomerAccount(app,{pool,cleanText}){
     try{
       const r=await pool.query(`SELECT o.data,EXISTS(SELECT 1 FROM invoices i WHERE i.order_id=o.id) AS invoice
         FROM orders o JOIN customers c ON c.id=$1 AND ${sameCustomer} ORDER BY o.created_at DESC LIMIT 100`,[req.session.customer.id]);
-      res.json({orders:r.rows.map(({data:o,invoice})=>({id:o.id,createdAt:o.createdAt,orderStatus:o.orderStatus,total:o.total,paymentStatus:o.paymentStatus,refundStatus:o.refundStatus,invoice,items:(o.items||[]).map(i=>({name:i.name,size:i.size,quantity:i.quantity,returnedQuantity:i.returnedQuantity}))}))});
+      const visibleStages=new Set(["received","confirmed","processing","shipped","delivered","cancelled","awaiting_payment"]);
+      res.json({orders:r.rows.map(({data:o,invoice})=>{
+        const history=[{status:"received",at:o.createdAt},...(Array.isArray(o.statusHistory)?o.statusHistory:[])];
+        if(o.orderStatus==="awaiting_payment")history[0].status="awaiting_payment";
+        return {id:o.id,createdAt:o.createdAt,orderStatus:o.orderStatus,total:o.total,
+          paymentMethod:o.paymentMethod,paymentStatus:o.paymentStatus,refundStatus:o.refundStatus,invoice,
+          history:history.filter(h=>visibleStages.has(h?.status)&&typeof h.at==="string"&&Number.isFinite(Date.parse(h.at)))
+            .map(h=>({status:h.status,at:new Date(h.at).toISOString()})),
+          items:(Array.isArray(o.items)?o.items:[]).filter(Boolean).map(i=>({
+            productId:i.id,name:i.name,color:i.color,size:i.size,quantity:i.quantity,
+            cancelledQuantity:i.cancelledQuantity,returnedQuantity:i.returnedQuantity
+          }))};
+      })});
     }catch(e){next(e);}
   });
   app.get("/api/customer/orders/:id/invoice",guard,async(req,res,next)=>{

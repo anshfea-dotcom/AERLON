@@ -19,7 +19,7 @@ for(const width of [360,1280]){
  else if(p==="/api/customer/addresses"){if(m==="POST"){const a={...payload,id:payload.id||"test-address",isDefault:false};addresses=[a,...addresses.filter(x=>x.id!==a.id)];data={address:a}}else data={addresses}}
  else if(p.includes("/addresses/")&&m==="PATCH"){addresses.forEach(a=>a.isDefault=true);data={ok:true}}
  else if(p.includes("/addresses/")&&m==="DELETE"){addresses=[];data={ok:true}}
- else if(p==="/api/customer/orders")data={orders:[{id:"QA-100",orderStatus:"delivered",total:899,items:[{name:"Shirt",size:"M",quantity:1}],invoice:true}]};
+ else if(p==="/api/customer/orders")data={orders:[{id:"QA-100",orderStatus:"delivered",paymentStatus:"paid",total:899,history:[{status:"delivered",at:"2026-12-12T14:00:00Z"}],items:[{productId:"qa-shirt",name:"Shirt",color:"Black",size:"M",quantity:1},{productId:"cancelled",name:"Other",size:"S",quantity:1,cancelledQuantity:1}],invoice:true}]};
  else if(p==="/api/customer/notifications"){user.marketing=payload.marketing;data={marketing:user.marketing}}
  else if(p==="/api/auth/logout"){signedIn=false;data={ok:true}}
  else if(p==="/api/auth/me")data={authenticated:signedIn,user:signedIn?user:null};
@@ -44,6 +44,14 @@ for(const width of [360,1280]){
  await page.locator('.ac-nav [data-go=addresses]').click();await page.locator("#ac-new-address").click();for(const [k,v] of Object.entries({postalCode:"273001",city:"Gorakhpur",state:"Uttar Pradesh",house:"12",address:"Test locality"}))await page.locator('#ac-address-form [name='+k+']').fill(v);
  await page.locator("#ac-address-form button[type=submit]").click();await page.getByText("Home · Updated Buyer").waitFor();await page.getByRole("button",{name:"Set default"}).click();await page.getByText("Default",{exact:true}).waitFor();await page.getByRole("button",{name:"Edit",exact:true}).click();await page.locator('#ac-address-form [name=house]').fill("13");await page.locator("#ac-address-form button[type=submit]").click();await page.getByText("13, Test locality, Gorakhpur, Uttar Pradesh, 273001").waitFor();await page.getByRole("button",{name:"Delete",exact:true}).click();await page.getByText("No saved addresses yet.").waitFor();
  await page.locator('.ac-nav [data-go=orders]').click();await page.getByText("QA-100").waitFor();assert.equal(await page.getByText("Download invoice").getAttribute("href"),"/api/customer/orders/QA-100/invoice");
+ await page.getByText("Order updates",{exact:true}).click();
+ assert.match(await page.locator("#ac-orders ol").innerText(),/Delivered.*IST/);
+ assert.equal(await page.getByRole("link",{name:"Buy again"}).getAttribute("href"),"/?product=qa-shirt&intent=buy-again");
+ assert.equal(await page.getByRole("link",{name:"Write a review"}).getAttribute("href"),"/?product=qa-shirt&intent=review");
+ await page.getByRole("button",{name:"Refresh orders"}).click();
+ await page.locator("#ac-orders article").waitFor();
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ console.log("PASS Phase 7 account actions and order updates",width);
  await page.getByRole("link",{name:"Track order"}).click();await page.waitForURL(base+"/track-order.html");assert.equal(await page.locator('[name=orderId]').inputValue(),"QA-100");assert.equal(await page.locator('[name=phone]').inputValue(),"");assert.equal(await page.locator("#tracking-result").isVisible(),false);
  await page.goto(base+"/account#orders");await page.locator("#ac-content").waitFor({state:"visible"});
  await page.locator('.ac-nav [data-go=notifications]').click();await page.locator('#ac-notifications-form input').check();await page.locator('#ac-notifications-form button').click();await page.locator("#ac-notifications-status").getByText("Changes saved.").waitFor();assert.equal(user.marketing,true);

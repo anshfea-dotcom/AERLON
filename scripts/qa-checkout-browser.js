@@ -379,6 +379,26 @@ async function openCheckout(page,url){
  assert.equal(await page.locator("[data-payment]").count(),2);
  await page.locator("#checkoutNext").waitFor({state:"visible"});
 }
+async function phaseSevenCheck(browser,url,width){
+ const page=await browser.newPage({viewport:{width,height:820},isMobile:width<600,reducedMotion:"reduce"});
+ page.setDefaultTimeout(8000);
+ const errors=[];page.on("pageerror",e=>errors.push(e.message));
+ try{
+   await page.goto(url+"?product=qa-shirt&intent=buy-again");
+   await page.waitForSelector("#productModal.show");
+   assert.equal(await page.locator("#detailSize").inputValue(),"");
+   assert.equal(await page.locator("#count").innerText(),"0");
+   assert.equal(new URL(page.url()).searchParams.has("intent"),false);
+   await page.goto(url+"?product=qa-shirt&intent=review");
+   await page.waitForSelector("#reviewText");
+   assert.equal(await page.locator("#apeTabReviews").getAttribute("aria-selected"),"true");
+   await page.goto(url+"?product=retired&intent=buy-again");
+   await page.waitForSelector("#products .product-open");
+   assert.equal(await page.locator("#productModal").isVisible(),false);
+   assert.deepEqual(errors,[]);
+   console.log("PASS Phase 7 repeat order, review and retired item",width);
+ }finally{await page.close()}
+}
 async function phaseSixCheck(browser,url,width){
  const parse=require('../services/store/garment');
  assert.deepEqual(parse({name:'Unrelated edit'}),{});
@@ -533,6 +553,7 @@ async function phaseOneCheck(browser,url,width,records){
    browser=await chromium.launch({headless:true,args:["--no-sandbox"],...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
    for(const width of [390,1366])await phaseFiveCheck(browser,url,width);
    for(const width of [390,1366])await phaseSixCheck(browser,url,width);
+   for(const width of [390,1366])await phaseSevenCheck(browser,url,width);
    await phaseOneCheck(browser,url,390);
    const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,
       geolocation:{latitude:25.3176,longitude:82.9739},permissions:["geolocation"],reducedMotion:"reduce"});
