@@ -67,5 +67,37 @@ const {stockContext}=require("../services/store/stock-context");
   assert.equal(await qty(),1);
   assert.equal((await pool.query("SELECT data FROM orders WHERE id='online1'")).rows[0].data.paymentStatus,"refund_required");
   console.log("PASS expired unpaid hold, authorization protection, repeated expiry and late capture reconciliation.");
+  // Exercise the owner routes with real PostgreSQL and isolated data only.
+  const db=await pool.connect();
+  try{
+    await db.query("BEGIN");
+    await db.query(`CREATE TEMP TABLE orders(id text primary key,data jsonb) ON COMMIT DROP;
+      CREATE TEMP TABLE inventory_release_events(order_id text,reason text,created_at timestamptz) ON COMMIT DROP;
+      CREATE TEMP TABLE store_settings(key text primary key,data jsonb,updated_at timestamptz) ON COMMIT DROP`);
+    for(const [id,at,paymentStatus] of [["included","2026-11-30T18:30:00.000Z","paid"],["previous","2026-11-30T18:29:59.999Z","paid"],["pending","2026-12-01T10:00:00.000Z","pending"]]){
+      const order={orderStatus:"delivered",paymentStatus,statusHistory:[{status:"delivered",at}],total:599.99,items:[{id:"p1",quantity:2}]};
+      await db.query("INSERT INTO orders VALUES ($1,$2)",[id,order]);
+    }
+    const handlers={};
+    require("../services/store/profit")({get:(path,...args)=>handlers.get=args.at(-1),put:(path,...args)=>handlers.put=args.at(-1)},{pool:db,audit:async()=>{}});
+    const month="2026-12",response={set(){return this},status(status){this.code=status;return this},json(payload){this.data=payload}};
+    const fail=e=>{throw e};
+    await handlers.get({query:{month}},response,fail);
+    assert.equal(response.data.count,1);
+    assert.equal(response.data.gross,59999);
+    const {labels}=require("../public/assets/js/admin-profit");
+    const body={month,revision:0,basis:response.data.basis,units:[{id:"p1",cost:"201.05"}],expenses:Object.fromEntries(Object.keys(labels).map(k=>[k,"0"]))};
+    await handlers.put({body},response,fail);
+    assert.equal(response.data.revision,1);
+    await handlers.put({body:{...body,revision:1,expenses:{...body.expenses,shipping:"42.35"}}},response,fail);
+    await handlers.get({query:{month}},response,fail);
+    assert.equal(response.data.products[0].cost,20105);
+    assert.equal(response.data.expenses.shipping,4235);
+    assert.equal(response.data.revision,2);
+    assert.equal(response.data.changed,false);
+    await handlers.put({body},response,fail);
+    assert.equal(response.code,409);
+    console.log("PASS owner P&L IST boundary, pending exclusion, PostgreSQL saves, reload and conflicts");
+  }finally{await db.query("ROLLBACK");db.release()}
  }finally{await pool.end();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
