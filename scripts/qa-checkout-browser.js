@@ -248,7 +248,10 @@ async function openCheckout(page,url){
  const soldCard=page.locator("#products .product-card-clickable").filter({hasText:"AERLON Sold Out Shirt"});
  assert.equal(await soldCard.locator(".stock-sold-out-tag").innerText(),"Sold out");
  const trigger=soldCard.locator('.product-open');
+ assert.equal(await trigger.getAttribute("href"),"https://aerlon.in/?product=qa-sold-out");
  await trigger.press('Enter');
+ assert.equal(await page.locator('#aerlonProductSchema').count(),1);
+ assert.equal(await page.locator('#aerlonProductSchema').evaluate(n=>JSON.parse(n.textContent).offers.availability),'https://schema.org/OutOfStock');
  const close=page.locator('#productModal [data-close=productModal]');
  assert.ok(await close.evaluate(el=>document.activeElement===el));
  await page.keyboard.press('Shift+Tab');
