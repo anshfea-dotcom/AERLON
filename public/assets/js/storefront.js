@@ -148,7 +148,23 @@ async function init(){
     const slugFromPath = productSlug();
     const deepLinkedProduct = slugFromPath || action?.product || new URLSearchParams(location.search).get('product');
     const matchedProduct = deepLinkedProduct && products.find(item => String(item.id) === String(deepLinkedProduct) || String(item.slug || '') === String(deepLinkedProduct));
-    if (matchedProduct) openProduct(matchedProduct.id);
+    const intent=new URLSearchParams(location.search).get("intent");
+    if(intent==="review"||intent==="buy-again"){
+      const clean=new URL(location.href);
+      clean.searchParams.delete("intent");
+      history.replaceState(history.state,"",clean);
+    }
+    if (matchedProduct) {
+      openProduct(matchedProduct.id);
+      if(intent==="review"){
+        selectSignatureTab("apeReviews");
+        byId("apeWriteReview").open=true;
+        byId("apeWriteReview").scrollIntoView({block:"start"});
+      }
+    } else if(deepLinkedProduct&&(intent==="review"||intent==="buy-again")){
+      toast("This style is no longer available. Explore the current collection.");
+      byId("shop").scrollIntoView({block:"start"});
+    }
     if (panel === 'bag') showBag(true);
     if (panel === 'menu') byId('menuBtn').click();
     if (panel === 'search') { byId('shop').scrollIntoView(); byId('aerlonHeaderSearchInput').focus(); }

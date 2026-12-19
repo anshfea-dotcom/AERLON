@@ -12,7 +12,7 @@ const pool={async query(sql,args=[]){
   if(sql.includes("FROM customers c LEFT JOIN"))return {rows:u?[{...u,marketing:newsletters.get(u.email)==="subscribed"}]:[]};
   if(sql.startsWith("UPDATE customers SET name")){if(!u)return {rowCount:0};u.name=args[1]??u.name;Object.assign(u.profile_preferences,JSON.parse(args[2]));return {rowCount:1};}
   if(sql.includes("INSERT INTO newsletter_subscribers")){if(!u)return {rowCount:0};newsletters.set(u.email,args[1]);return {rowCount:1,rows:[{status:args[1]}]};}
-  if(sql.includes("FROM orders o JOIN customers")){assert.match(sql,/email.*lower\(c.email\).*phone.*c.phone/s);return {rows:args[0]==="a"?[{data:{id:"order-a",items:[{name:"Shirt",quantity:1}],total:999},invoice:false}]:[]};}
+  if(sql.includes("FROM orders o JOIN customers")){assert.match(sql,/email.*lower\(c.email\).*phone.*c.phone/s);return {rows:args[0]==="a"?[{data:{id:"order-a",statusHistory:[{status:"confirmed",at:"2026-12-10T00:00:00Z",by:"staff",reason:"private"}],items:[{id:"shirt",name:"Shirt",quantity:1,color:"Black"}],total:999},invoice:false}]:[]};}
   if(sql.includes("FROM invoices i JOIN orders")){assert.match(sql,/email.*lower\(c.email\).*phone.*c.phone/s);return {rowCount:0,rows:[]};}
   if(sql==="BEGIN"||sql==="ROLLBACK"||sql==="COMMIT"||sql.includes("FOR UPDATE"))return {rowCount:1,rows:[]};
   if(sql.startsWith("SELECT id FROM customer_addresses"))return {rowCount:addresses.get(args[0])?.customer_id===args[1]?1:0};
@@ -33,7 +33,10 @@ try{
   assert.equal((await call("/api/customer/notifications","PATCH","a",{marketing:false})).data.marketing,false);
   assert.equal((await call("/api/customer/notifications","PATCH","a",{marketing:"true"})).status,400);
   assert.equal((await call("/api/customer/orders","GET","b")).data.orders.length,0);
-  assert.equal((await call("/api/customer/orders","GET","a")).data.orders[0].id,"order-a");
+  const ownOrder=(await call("/api/customer/orders","GET","a")).data.orders[0];
+  assert.equal(ownOrder.id,"order-a");
+  assert.deepEqual(ownOrder.history,[{status:"confirmed",at:"2026-12-10T00:00:00.000Z"}]);
+  assert.equal(ownOrder.items[0].productId,"shirt");
   assert.equal((await call("/api/customer/orders/order-a/invoice","GET","b")).status,404);
   const id="00000000-0000-4000-8000-000000000001";addresses.set(id,{id,customer_id:"a",is_default:false});
   assert.equal((await call("/api/customer/addresses/"+id+"/default","PATCH","b",{})).status,404);assert.equal(addresses.get(id).is_default,false);
