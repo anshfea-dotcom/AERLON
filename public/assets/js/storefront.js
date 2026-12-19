@@ -812,7 +812,7 @@ function renderProductReviews(productId){
     for(let star=5;star>=1;star--){const n=reviews.filter(r=>Number(r.rating)===star).length;const row=document.createElement('div');row.className='ape-rating-row';const label=document.createElement('span');label.textContent=star+' ★';const meter=document.createElement('progress');meter.max=count;meter.value=n;meter.setAttribute('aria-label',star+' star reviews');const total=document.createElement('span');total.textContent=String(n);row.append(label,meter,total);distribution.append(row)}overview.append(distribution)}
   root.append(overview,controls);controls.append(rating,sort);if(!reviews.length)controls.hidden=true;
   const list=document.createElement('div');root.append(list);
-  const draw=()=>{list.replaceChildren();let shown=reviews.filter(r=>rating.value==='all'||Number(r.rating)===Number(rating.value));shown.sort((a,b)=>sort.value==='highest'?(Number(b.rating)||0)-(Number(a.rating)||0):sort.value==='lowest'?(Number(a.rating)||0)-(Number(b.rating)||0):new Date(b.createdAt||0)-new Date(a.createdAt||0));if(!shown.length){const empty=document.createElement('p');empty.textContent=count?'No reviews match this filter.':'Be the first to review this product.';list.append(empty);return}shown.forEach(r=>{const d=document.createElement('div');d.className='reviewitem';const strong=document.createElement('strong');strong.textContent=r.customerName||'Customer';const stars=document.createElement('span');stars.className='ape-review-stars';const score=Math.max(1,Math.min(5,Number(r.rating)||5));stars.textContent='★'.repeat(score);stars.setAttribute('aria-label',score+' out of 5 stars');const para=document.createElement('p');para.textContent=r.comment||'';if(r.title){const title=document.createElement('b');title.textContent=r.title+' — ';para.prepend(title)}d.append(strong,stars);if(r.verifiedPurchase){const verified=document.createElement('span');verified.className='verified-purchase';verified.textContent='Verified purchase';d.append(verified)}if(r.createdAt){const date=document.createElement('small');date.className='muted';date.textContent=new Date(r.createdAt).toLocaleDateString('en-IN');d.append(date)}d.append(para);list.append(d)})};rating.addEventListener('change',draw);sort.addEventListener('change',draw);draw();
+  const draw=()=>{list.replaceChildren();let shown=reviews.filter(r=>rating.value==='all'||Number(r.rating)===Number(rating.value));shown.sort((a,b)=>sort.value==='highest'?(Number(b.rating)||0)-(Number(a.rating)||0):sort.value==='lowest'?(Number(a.rating)||0)-(Number(b.rating)||0):new Date(b.createdAt||0)-new Date(a.createdAt||0));if(!shown.length){const empty=document.createElement('p');empty.textContent=count?'No reviews match this filter.':'Be the first to review this product.';list.append(empty);return}shown.forEach(r=>{const d=document.createElement('div');d.className='reviewitem';const strong=document.createElement('strong');strong.textContent=r.customerName||'Customer';const stars=document.createElement('span');stars.className='ape-review-stars';const score=Math.max(1,Math.min(5,Number(r.rating)||5));stars.textContent='★'.repeat(score);stars.setAttribute('aria-label',score+' out of 5 stars');const para=document.createElement('p');para.textContent=r.comment||'';if(r.title){const title=document.createElement('b');title.textContent=r.title+' — ';para.prepend(title)}d.append(strong,stars);if(r.verifiedPurchase===true){const verified=document.createElement('span');verified.className='verified-purchase';verified.textContent='Verified purchase';d.append(verified)}if(r.createdAt){const date=document.createElement('small');date.className='muted';date.textContent=new Date(r.createdAt).toLocaleDateString('en-IN');d.append(date)}d.append(para);list.append(d)})};rating.addEventListener('change',draw);sort.addEventListener('change',draw);draw();
 }
 async function loadProductReviews(productId){
   const root=byId('reviewList');root.textContent='Loading customer reviews…';if(byId('apeRatingLink'))byId('apeRatingLink').textContent='Customer reviews ↗';
@@ -934,6 +934,30 @@ function listedGarmentDetails(product){
   ].filter(([pattern])=>pattern.test(text)).map(([,label])=>label).join(' · ');
   return {fit,material,details};
 }
+function showGarmentGuide(product){
+  const panel=byId('sizeGuidePanel'),chart=byId('styleChart'),general=byId('generalChart');
+  if(!panel||!chart||!general)return false;
+  const data=Array.isArray(product.garmentMeasurements)?product.garmentMeasurements:[];
+  const entries=new Map(data.filter(r=>r?.size&&r.width>0&&r.length>0).map(r=>[r.size.toLowerCase(),r]));
+  const body=chart.querySelector('tbody');
+  body.replaceChildren();
+  const buttons=byId('detailSizeOptions').querySelectorAll('.size-option');
+  for(const button of buttons){
+    const size=button.textContent.trim(),item=entries.get(size.toLowerCase());
+    if(!item)continue;
+    const row=body.insertRow();
+    const title=document.createElement('th');title.scope='row';title.textContent=size;row.append(title);
+    for(const key of ['width','length'])row.insertCell().textContent=String(item[key]);
+    if(size===byId('detailSize').value)row.style.fontWeight='700';
+  }
+  const hasRows=body.rows.length>0;
+  chart.hidden=!hasRows;general.hidden=hasRows;
+  const chosen=byId('detailSize').value;
+  byId('styleMeasureHelp').textContent=hasRows
+    ?(chosen&&!entries.has(chosen.toLowerCase())?'Measurements for '+chosen+' are not listed. Ask us before ordering.':'Compare with a similar garment laid flat. Measure across the chest between underarms and from shoulder to hem.')
+    :'Exact measurements for this style are unavailable. Ask us about the fit before ordering.';
+  return hasRows;
+}
 function updateSignatureProduct(product,colour){
   if(!byId('aerlonProductExperience'))return;
   const value=(...fields)=>fields.find(v=>typeof v==='string'&&v.trim())?.trim()||'';
@@ -942,7 +966,9 @@ function updateSignatureProduct(product,colour){
   const note=byId('productLabelNote');
   note.hidden=!product.labelNote;note.textContent=product.labelNote||'';
   const fit=value(product.fit,product.fitType,product.fitStyle,spec.fit);
-  set('apeFitName',fit||'Fit information');set('apeFitCopy',value(product.fitDescription,product.sizeNotes)||(fit?'Refer to the size guide for approximate measurements.':'Compare your measurements with our general size guide. Ask us about this style before choosing a size.'));
+  const measured=showGarmentGuide(product);
+  set('apeFitName',fit||'Fit information');
+  set('apeFitCopy',value(product.sizeNotes,product.fitDescription)||(measured?'Compare the size chart with a garment you own.':'The general size guide shows approximate body measurements. Ask us about this style before choosing a size.'));
   const scale=byId('apeFitScale'),normalized=fit.toLowerCase().replace(/[-_]/g,' ').trim();
   const levels=[/^(slim|skinny)( fit)?$/,/^(tailored|fitted)( fit)?$/,/^(regular|classic|standard)( fit)?$/,/^(relaxed|loose)( fit)?$/,/^(oversize|oversized)( fit)?$/];
   const position=levels.findIndex(rule=>rule.test(normalized));scale.hidden=position<0;
@@ -1145,11 +1171,13 @@ byId('reviewForm').addEventListener('submit',async e=>{
   if(!session){toast('Please sign in to submit a review.');location.assign('/login.html');return}
   const submit=e.submitter||byId('reviewForm').querySelector('button[type="submit"]');
   if(submit){submit.disabled=true;submit.textContent='SUBMITTING…'}
+  const reviewedId=selectedProduct.id;
   try{
-    const result=await api('/api/products/'+encodeURIComponent(selectedProduct.id)+'/reviews',{
+    const result=await api('/api/products/'+encodeURIComponent(reviewedId)+'/reviews',{
       rating:Number(byId('reviewRating').value),title:byId('reviewName').value.trim(),comment:byId('reviewText').value.trim()
     });
     toast(result.message||'Review saved successfully.');
+    if(selectedProduct?.id!==reviewedId)return;
     byId('reviewText').value='';
     byId('reviewName').value='';
     await loadProductReviews(selectedProduct.id);

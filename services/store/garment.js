@@ -1,0 +1,32 @@
+"use strict";
+const { publicError } = require("./safe-errors");
+
+// A missing property means an older admin client or an unrelated partial edit.
+module.exports = function garmentFields(body) {
+  const fields={};
+  for(const [key,limit] of Object.entries({fabric:160,fit:80,washCare:240,sizeNotes:240})){
+    if(!Object.hasOwn(body,key))continue;
+    const text=body[key];
+    if(typeof text!=="string"||text.length>limit)throw publicError("Check the garment details and field lengths.");
+    fields[key]=text.trim().replace(/\s+/g," ");
+  }
+  if(!Object.hasOwn(body,"garmentMeasurements"))return fields;
+  let rows=body.garmentMeasurements;
+  if(typeof rows==="string"){
+    try{rows=JSON.parse(rows)}catch{throw publicError("Check the measurement rows.")}
+  }
+  if(!Array.isArray(rows)||rows.length>30)throw publicError("Enter up to 30 garment sizes.");
+  const seen=new Set();
+  function inches(n){
+    if(typeof n!=="number"||!Number.isFinite(n)||n<=0||n>120||Math.abs(n*100-Math.round(n*100))>1e-7)
+      throw publicError("Enter positive measurements in inches with up to two decimal places.");
+    return n;
+  }
+  fields.garmentMeasurements=rows.map(row=>{
+    const size=typeof row?.size==="string"?row.size.trim().replace(/\s+/g," "):"";
+    if(!size||size.length>30||seen.has(size.toLowerCase()))throw publicError("Enter each size once in the garment chart.");
+    seen.add(size.toLowerCase());
+    return {size,width:inches(row.width),length:inches(row.length)};
+  });
+  return fields;
+};
