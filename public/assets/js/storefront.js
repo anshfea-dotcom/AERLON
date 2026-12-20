@@ -107,7 +107,9 @@ async function init(){
     // Load products independently so a payment-config error cannot hide the collection.
     let p;
     try {
-      p = await loadCatalogue();
+      const catalogue = loadCatalogue();
+      if(location.protocol!=="file:")void listedOffers(); // Start in parallel, not on first product open.
+      p = await catalogue;
     } catch (apiError) {
       // A local file preview has no same-origin API. On the live site, surface
       // API failures instead of silently presenting an empty catalogue as if
@@ -489,21 +491,60 @@ function checkoutDue(){
   const amount=total();
   return Math.round((Math.max(0,amount-(Number(appliedCoupon?.discount)||0))+deliveryFee(amount))*100)/100;
 }
-let offerRequest,offersUntil=0,offerView=0;
+let offerRequest,offerSnapshot,offersUntil=0,offerView=0;
 function listedOffers(){
-  if(!offerRequest||Date.now()>offersUntil){
-    offersUntil=Date.now()+30000;
-    offerRequest=api('/api/coupons/public',undefined,5500).then(r=>r.offers||[]).catch(()=>[]);
+  if(!offerRequest||(offerSnapshot&&Date.now()>=offersUntil)){
+    offerSnapshot=null;
+    offerRequest=api('/api/coupons/public',undefined,5500).then(r=>{
+      offerSnapshot=Array.isArray(r.offers)?r.offers:[];
+      offersUntil=Date.now()+30000;
+      return offerSnapshot;
+    }).catch(()=>{
+      offerSnapshot=[];
+      offersUntil=Date.now()+2500;
+      return offerSnapshot;
+    });
   }
   return offerRequest;
 }
 function offerLabel(o){return (o.discountType==='percent'?o.discountValue+'%':money(o.discountValue))+' off'}
+const offerBox=$('#midnightOffers'),offerRail=$('#mnOfferTrack'),offerNav=offerBox.querySelector('.mn-nav'),offerHint=$('#mnOfferHint');
+const offerArrows=Array.from(offerNav.querySelectorAll('button'));
+function syncOfferArrows(){
+  const max=offerRail.scrollWidth-offerRail.clientWidth;
+  offerNav.hidden=offerBox.hidden||offerBox.getAttribute('aria-busy')==='true'||max<2;
+  offerArrows[0].setAttribute('aria-disabled',String(offerRail.scrollLeft<2));
+  offerArrows[1].setAttribute('aria-disabled',String(max-offerRail.scrollLeft<2));
+}
+offerRail.addEventListener('scroll',syncOfferArrows,{passive:true});
+if(typeof ResizeObserver==='function')new ResizeObserver(syncOfferArrows).observe(offerRail);
+else window.addEventListener('resize',syncOfferArrows,{passive:true});
+for(const arrow of offerArrows)arrow.addEventListener('click',()=>{
+  if(arrow.getAttribute('aria-disabled')==='true')return;
+  const distance=(offerRail.firstElementChild?.offsetWidth||offerRail.clientWidth)+9;
+  offerRail.scrollBy({left:Number(arrow.dataset.offerScroll)*distance,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+});
 async function showProductOffers(id){
-  const view=++offerView,box=$('#midnightOffers'),rail=box.querySelector('.mn-track');
-  box.hidden=true;
-  const offers=(await listedOffers()).filter(o=>!o.productId||o.productId===String(id));
-  if(view!==offerView||!offers.length)return;
+  const view=++offerView,box=offerBox,rail=offerRail;
+  const request=listedOffers();
+  let available=offerSnapshot;
+  if(!available){
+    box.hidden=false;
+    box.setAttribute('aria-busy','true');
+    offerHint.textContent='Checking offers…';
+    offerNav.hidden=true;
+    const placeholder=document.createElement('span');
+    placeholder.className='mn-ticket mn-placeholder';
+    placeholder.setAttribute('aria-hidden','true');
+    rail.replaceChildren(placeholder);
+    available=await request;
+  }
+  if(view!==offerView)return;
+  const offers=available.filter(o=>!o.productId||String(o.productId)===String(id));
+  box.removeAttribute('aria-busy');
+  offerHint.textContent='Copy for checkout';
   rail.replaceChildren();
+  box.hidden=!offers.length;
   for(const o of offers){
     const button=document.createElement('button');
     button.type='button';
@@ -525,8 +566,8 @@ async function showProductOffers(id){
     };
     rail.append(button);
   }
-  box.hidden=false;
   rail.scrollLeft=0;
+  syncOfferArrows();
 }
 async function showCheckoutOffers(){
   const host=$('#checkoutOffers'),toggle=$('#mnChoose');

@@ -144,6 +144,17 @@ body:has(#drawer.show) #toast{bottom:auto;top:8px;max-width:90%;pointer-events:n
 #midnightOffers .mn-head span{font-size:11px;opacity:.8}
 #midnightOffers .mn-track,#checkoutOffers{display:flex;gap:9px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:thin}
 #productModal #midnightOffers .mn-ticket{position:relative;display:flex;flex:0 0 clamp(117px,calc((100% - 18px)/2.42),145px);aspect-ratio:1;flex-direction:column;align-items:stretch;justify-content:space-between;scroll-snap-align:start;text-align:left;min-width:0;height:auto;padding:11px;border:none;border-radius:12px;color:#fffaf1;background:radial-gradient(circle at 105% -8%,transparent 24%,#e8cd9829 24.5%,transparent 25%,transparent 29%,#e8cd9822 30%,transparent 31%),linear-gradient(130deg,#142120,#304541);text-transform:none;letter-spacing:0;cursor:pointer;box-shadow:none}
+#midnightOffers .mn-head{min-height:44px;gap:6px}
+#midnightOffers .mn-head>span{margin-inline-start:auto}
+#midnightOffers .mn-head:has(.mn-nav:not([hidden]))>span{display:none}
+#midnightOffers .mn-head>strong{margin-inline-end:auto}
+#midnightOffers .mn-nav{display:flex;gap:3px}
+#midnightOffers .mn-nav[hidden]{display:none!important}
+#productModal #midnightOffers .mn-nav button{display:grid;place-items:center;width:44px;min-height:44px;padding:0;border:1px solid #8c806a70;border-radius:9px;background:transparent;color:inherit;box-shadow:none}
+#midnightOffers .mn-nav button[aria-disabled=true]{opacity:.38;cursor:default}
+#midnightOffers .mn-nav svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7}
+#productModal #midnightOffers .mn-placeholder{opacity:.28;pointer-events:none}
+#midnightOffers .mn-track{scrollbar-width:none}
 #midnightOffers .mn-ticket>*{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #midnightOffers .mn-ticket small{font:500 10px/1.3 system-ui;color:#efd6a7}
 #midnightOffers .mn-ticket strong{font:normal 19px/1.15 Georgia,serif;color:#fffaf1}

@@ -204,7 +204,7 @@ function endCheckoutAttempt(){
     activeId=address.id||null;
     revision++;resetAreaLookup();
     setError('');syncAddressType();setAddressFieldsOpen(edit);drawAddresses();
-    addressNote.textContent=edit?'Editing this saved address. Tap Save address when ready.':'Saved address selected. Tap Edit to change it.';
+    addressNote.textContent=edit?'Editing saved address. Tap Save Address when done.':'Saved address selected. Tap Edit to change it.';
   }
   function drawAddresses(){
     addressList.replaceChildren();
@@ -250,7 +250,7 @@ function endCheckoutAttempt(){
       if(previousAccountId!==account?.id){addresses=[];activeId=null;}
       if(!account){
         addresses=[];activeId=null;drawAddresses();
-        addressNote.textContent='Sign in to save addresses across devices. Guest checkout is available.';
+        addressNote.textContent='Guest checkout available. Sign in to save addresses.';
         setAddressFieldsOpen(true);syncAddressType();
         return;
       }
@@ -262,7 +262,7 @@ function endCheckoutAttempt(){
       if(!by('phone').value)by('phone').value=account.phone||'';
       if(!activeId&&addresses.length&&!by('address').value)applyAddress(addresses[0]);
        else if(!addresses.length)setAddressFieldsOpen(true);
-      addressNote.textContent=addresses.length?'Choose a saved address or add a new one.':'Your address will be saved to this account when you place an order.';
+      addressNote.textContent=addresses.length?'Choose an address or add a new one.':'Your address will be saved to this account when you place an order.';
     }catch(err){
       addressNote.textContent='Saved addresses unavailable: '+err.message+'. You can still enter an address manually.';
     }finally{loadingAddresses=false;}
@@ -297,7 +297,7 @@ function endCheckoutAttempt(){
       by('email').value=account.email||'';
     }
     drawAddresses();setError('');locationStatus('','');syncAddressType();setAddressFieldsOpen(true);
-    addressNote.textContent='Enter the new address below, then tap Save address.';
+    addressNote.textContent='Enter the address, then tap Save Address.';
     by('house').focus();
   });
   // The account ID lives on the server; no address or phone is placed in localStorage.

@@ -55,6 +55,14 @@ async function toAddress(page){
  if(await page.locator("#checkout").getAttribute("data-obsidian-step")==="1")await page.locator("#checkoutNext").click();
  assert.equal(await page.locator("#checkout").getAttribute("data-obsidian-step"),"2");
  assert.equal(await page.locator("#deliveryFields").isVisible(),true);
+ const sizing=await page.locator('#deliveryFields').evaluate(box=>{
+  const input=document.querySelector('#name'),rect=el=>el.getBoundingClientRect();
+  return {heading:parseFloat(getComputedStyle(box.querySelector('h3')).fontSize),
+   inputFont:parseFloat(getComputedStyle(input).fontSize),inputHeight:input.getClientRects().length ? rect(input).height : null,
+   locationHeight:rect(document.querySelector('#locateAddress')).height};
+ });
+ assert.ok(sizing.heading<=18&&sizing.inputFont>=16&&(sizing.inputHeight===null||sizing.inputHeight>=44)&&sizing.locationHeight>=44,
+  'Compact address copy must keep touch targets and input text usable: '+JSON.stringify(sizing));
  assert.equal(await page.locator("#paymentStep").isHidden(),true);
  assert.equal(await page.locator("#placeOrder").isHidden(),true);
  assert.equal(await page.locator('[data-checkout-stage="2"]').getAttribute("aria-current"),"step");
@@ -613,12 +621,59 @@ async function phaseOneCheck(browser,url,width,records){
  console.log('PASS Phase 1',width,items.length,'products');
 }
 
+async function productOfferTiming(browser,url,width){
+ const ctx=await browser.newContext({viewport:{width,height:820},isMobile:width<600,hasTouch:width<600,reducedMotion:'reduce'});
+ const page=await ctx.newPage(),errors=[];
+ page.on('pageerror',err=>errors.push(err.message));
+ await page.addInitScript(()=>sessionStorage.setItem("aerlon-puzzle-entry-v1","1"));
+ let release,started,requests=0;
+ const requested=new Promise(resolve=>{started=resolve});
+ const wait=new Promise(resolve=>{release=resolve});
+ await page.route('**/api/coupons/public',async route=>{
+  requests++;started();await wait;
+  const offer={title:'Test savings',minimumSubtotal:1000,discountType:'percent',discountValue:10};
+  const offers=Array.from({length:9},(_,i)=>({...offer,code:'TEST'+i,productId:product.id}));
+  offers.push({...offer,code:'OTHER',productId:soldOutProduct.id});
+  await route.fulfill({json:{offers}});
+ });
+ try{
+  await page.goto(url+'?product='+product.id,{waitUntil:'domcontentloaded'});
+  await requested;
+  const box=page.locator('#midnightOffers');
+  await box.locator('.mn-placeholder').waitFor({timeout:2500});
+  assert.equal(await box.getAttribute('aria-busy'),'true');
+  const pendingHeight=(await box.boundingBox()).height;
+  assert.equal(await box.locator('button.mn-ticket').count(),0,'Do not render an unverified coupon');
+  release();
+  await box.locator('button.mn-ticket').first().waitFor();
+  assert.ok(Math.abs((await box.boundingBox()).height-pendingHeight)<=2,'Pending coupons must reserve the same vertical space: '+pendingHeight+' vs '+(await box.boundingBox()).height);
+  assert.equal(await box.locator('button.mn-ticket').count(),9);
+  const rail=box.locator('.mn-track');
+  const prev=box.getByRole('button',{name:'Previous offers'}),next=box.getByRole('button',{name:'Next offers'});
+  assert.equal(await prev.getAttribute('aria-disabled'),'true');
+  await next.click();
+  await page.waitForFunction(()=>document.querySelector('#mnOfferTrack').scrollLeft>5);
+  await prev.click();
+  await page.waitForFunction(()=>document.querySelector('#mnOfferTrack').scrollLeft<2);
+  await page.locator('#productModal [data-close=productModal]').click();
+  await page.locator('#products .product-card-clickable').filter({hasText:soldOutProduct.name}).locator('.product-open').press('Enter');
+  assert.equal(await box.locator('button.mn-ticket').count(),1);
+  assert.equal(await box.locator('button.mn-ticket b').textContent(),'OTHER');
+  assert.equal(await next.isVisible(),false);
+  assert.equal(await rail.evaluate(el=>el.scrollLeft),0);
+  assert.equal(requests,1,'Reuse the prefetched list across product opens');
+  assert.deepEqual(errors,[]);
+  console.log('PASS stable coupon slot, native rail arrows and product scoping at '+width+'px');
+ }finally{release();await ctx.close();}
+}
+
 (async()=>{
  await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
  const url="http://127.0.0.1:"+server.address().port+"/";
  let browser;
  try{
    browser=await chromium.launch({headless:true,args:["--no-sandbox"],...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
+   for(const width of [320,390,1366])await productOfferTiming(browser,url,width);
    for(const width of [390,1366])await phaseFiveCheck(browser,url,width);
    for(const width of [390,1366])await phaseSixCheck(browser,url,width);
    for(const width of [390,1366])await phaseSevenCheck(browser,url,width);
