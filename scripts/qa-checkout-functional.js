@@ -22,7 +22,7 @@ function recorder(){
 }
 async function checkoutTest(){
   const {app,routes}=recorder(),attempts=new Map(),orders=new Map(),ledger=[];
-  let balance=100000,updates=0,commits=0,rollbacks=0,available=5,stockDebits=0;
+  let balance=107900,updates=0,commits=0,rollbacks=0,available=5,stockDebits=0;
   const pool={
     async query(sql,args=[]){
       if(sql.startsWith("SELECT a.fingerprint, o.data FROM checkout_attempts")){
@@ -83,9 +83,38 @@ async function checkoutTest(){
     getProducts:async()=>[product],ensureCustomerRecord:async()=>{},
     safeEqual:(a,b)=>a===b
   });
+  const deal={code:'AER10',active:true,visible:true,minimumSubtotal:2500,discountType:'percent',discountValue:10};
+  const originalQuery=pool.query;
+  pool.query=async(sql,args)=>{
+    if(sql.startsWith('SELECT data FROM offers WHERE code'))return {rows:[{data:deal}]};
+    if(sql.startsWith('SELECT data FROM offers WHERE data'))return {rows:[deal,{...deal,visible:false},{...deal,expiresAt:'2020-01-01'},{...deal,active:false}].map(data=>({data}))};
+    return originalQuery(sql,args);
+  };
+  const pub=reply();
+  await routes.get('GET /api/coupons/public')({},pub,e=>{throw e});
+  assert.deepEqual(pub.body.offers.map(o=>o.code),['AER10']);
+  for(const [price,shipping,discount] of [[1999,79,0],[2000,0,0],[2499,0,0],[2500,0,250],[2599,0,259.9]]){
+    product.price=price;
+    const res=reply();
+    await routes.get('POST /api/coupons/validate')({body:{couponCode:'AER10',items:[{id:product.id,color:'Black',size:'M',quantity:1}],subtotal:99999}},res);
+    if(!discount)assert.equal(res.statusCode,400);
+    else {
+      assert.equal(res.body.discount,discount);
+      assert.equal(res.body.total,price-discount);
+      assert.equal(res.body.shipping,shipping);
+    }
+    const quote=reply();
+    deal.minimumSubtotal=0;
+    await routes.get('GET /api/coupons/validate')({query:{code:'AER10',subtotal:price}},quote,e=>{throw e});
+    assert.equal(quote.body.shipping,shipping);
+    deal.minimumSubtotal=2500;
+  }
+  product.price=1000;
+  pool.query=originalQuery;
+  console.log('PASS offer visibility, eligibility, paise, shipping thresholds and server-priced coupon checks');
   async function send(method,attemptId,extra={}){
     const body={attemptId,customer,items:[{id:product.id,color:"Black",size:"M",quantity:1}],
-      expectedTotal:1000,...extra};
+      expectedTotal:1079,...extra};
     const res=reply(),route=routes.get("POST "+(method==="GIFT"?"/api/orders/gift":"/api/orders/cod"));
     assert.equal(typeof route,"function");
     await route({body,headers:{},ip:"127.0.0.1"},res,e=>{throw e;});
@@ -96,8 +125,10 @@ async function checkoutTest(){
   assert.equal(first.body.ok,true);
   assert.equal(balance,0);
   assert.equal(ledger.length,1);
-  assert.equal(ledger[0].paise,100000);
+  assert.equal(ledger[0].paise,107900);
   const order=orders.get(first.body.orderId);
+  assert.equal(order.shipping,79);
+  assert.equal(order.total,1079);
   assert.equal(order.paymentStatus,"paid");
   assert.equal(order.paymentMethod,"GIFT");
   assert.equal(order.orderStatus,"received");

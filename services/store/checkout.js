@@ -24,17 +24,25 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
     const result = await pool.query("SELECT data FROM offers WHERE code = $1", [String(code || "").trim().toUpperCase()]);
     return result.rows[0]?.data || null;
   }
-  function validateOffer(offer, subtotal) {
+  // The threshold uses merchandise after sale pricing, before coupon or gift payment.
+  const shippingFor = subtotal => subtotal > 0 && subtotal < 2000 ? 79 : 0;
+  const roundMoney = n => Math.round(n * 100) / 100;
+  function validateOffer(offer, subtotal, items = []) {
     if (!offer || offer.active === false) throw Object.assign(new Error("This coupon code is invalid or inactive."), { status: 400 });
     const now = Date.now();
     if (offer.startsAt && now < new Date(offer.startsAt).getTime()) throw Object.assign(new Error("This offer is not active yet."), { status: 400 });
     if (offer.expiresAt && now > new Date(offer.expiresAt).getTime()) throw Object.assign(new Error("This coupon has expired."), { status: 400 });
     if (subtotal < Number(offer.minimumSubtotal || 0)) throw Object.assign(new Error(`Minimum order subtotal for this code is ₹${Number(offer.minimumSubtotal || 0)}.`), { status: 400 });
+    const eligible = offer.productId
+      ? items.filter(item => String(item.id) === offer.productId)
+        .reduce((sum,item) => sum + item.quantity * item.unitPrice, 0)
+      : subtotal;
+    if (!eligible) throw reject(400, "This coupon requires an eligible product in your bag.");
     const discount = offer.discountType === "percent"
-      ? Math.min(subtotal, Math.floor(subtotal * Number(offer.discountValue) / 100))
-      : Math.min(subtotal, Math.floor(Number(offer.discountValue)));
+      ? Math.min(eligible, Math.round(eligible * Number(offer.discountValue)) / 100)
+      : Math.min(eligible, roundMoney(Number(offer.discountValue)));
     if (!Number.isFinite(discount) || discount <= 0) throw Object.assign(new Error("This coupon does not provide a valid discount."), { status: 400 });
-    return { couponCode: offer.code, discount, subtotal, total: Math.max(0, subtotal - discount) };
+    return { couponCode: offer.code, discount, subtotal, shipping: shippingFor(subtotal), total: roundMoney(subtotal - discount + shippingFor(subtotal)) };
   }
   app.get("/api/coupons/validate", async (req, res, next) => {
     try {
@@ -43,10 +51,32 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
       if (!code || !Number.isFinite(subtotal) || subtotal <= 0) return res.status(400).json({ error: "Enter a coupon code and valid subtotal." });
       const offer = await getOfferByCode(code);
       const result = validateOffer(offer, subtotal);
-      res.json({ ok: true, code: result.couponCode, discount: result.discount, subtotal: result.subtotal, total: result.total, message: "Coupon applied." });
+      res.json({ ok: true, code: result.couponCode, discount: result.discount, subtotal: result.subtotal, shipping: result.shipping, total: result.total, message: "Coupon applied." });
     } catch (error) { sendSafeError(req, res, error); }
   });
 
+  app.get("/api/coupons/public", async (_req,res,next) => {
+    try {
+      const now = Date.now();
+      const { rows } = await pool.query("SELECT data FROM offers WHERE data->>'visible'='true' ORDER BY created_at DESC");
+      const offers = rows.map(row => row.data).filter(o =>
+        o.visible === true && o.active === true && (!o.startsAt || Date.parse(o.startsAt) <= now) &&
+        (!o.expiresAt || Date.parse(o.expiresAt) >= now)
+      ).map(({code,title,minimumSubtotal,discountType,discountValue,productId}) =>
+        ({code,title,minimumSubtotal,discountType,discountValue,productId}));
+      res.json({offers});
+    } catch(error) { next(error); }
+  });
+
+  async function offerScope(body,offer) {
+    if (body?.visible !== undefined) offer.visible = body.visible === true;
+    if (body?.productId !== undefined) {
+      const id = cleanText(body.productId, 120);
+      if (id && id !== offer.productId && !(await getProducts()).some(p => String(p.id) === id))
+        throw reject(400, "Select a valid product.");
+      offer.productId = id || null;
+    }
+  }
   app.get("/api/admin/offers", requireAdmin, requireOwner, async (_req, res, next) => {
     try { res.json({ offers: await getOffers() }); } catch (error) { next(error); }
   });
@@ -66,6 +96,7 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
       if (startsAt && Number.isNaN(Date.parse(startsAt)) || expiresAt && Number.isNaN(Date.parse(expiresAt))) return res.status(400).json({ error: "Offer dates are invalid." });
       if (startsAt && expiresAt && new Date(expiresAt) <= new Date(startsAt)) return res.status(400).json({ error: "Expiry must be later than the start date." });
       const offer = { id: crypto.randomUUID(), code, title, discountType, discountValue, minimumSubtotal, startsAt, expiresAt, active: req.body?.active !== false, usageCount: 0, createdAt: new Date().toISOString() };
+      await offerScope(req.body,offer);
       await pool.query("INSERT INTO offers (id, code, data) VALUES ($1, $2, $3::jsonb)", [offer.id, offer.code, JSON.stringify(offer)]);
       await audit(req.adminSession, "offer.created", { code, discountType, discountValue });
       res.status(201).json({ ok: true, offer });
@@ -91,7 +122,10 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
         }
       }
       if (offer.startsAt && offer.expiresAt && new Date(offer.expiresAt) <= new Date(offer.startsAt)) return res.status(400).json({ error: "Expiry must be later than the start date." });
-      await pool.query("UPDATE offers SET data = $2::jsonb, updated_at = NOW() WHERE id = $1", [offer.id, JSON.stringify(offer)]);
+      await offerScope(req.body,offer);
+      if (offer.discountType === "percent" && offer.discountValue > 100) throw reject(400, "Invalid percentage.");
+      const {usageCount, ...changes} = offer;
+      await pool.query("UPDATE offers SET data = data || $2::jsonb, updated_at = NOW() WHERE id = $1", [offer.id, JSON.stringify(changes)]);
       await audit(req.adminSession, "offer.updated", { code: offer.code, active: offer.active });
       res.json({ ok: true, offer });
     } catch (error) { next(error); }
@@ -255,13 +289,15 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
       total += unitPrice * quantity;
     }
 
-    const subtotal = total;
+    const subtotal = roundMoney(total);
+    const shipping = shippingFor(subtotal);
+    total = roundMoney(subtotal + shipping);
     const couponCode = cleanText(body.couponCode, 50).toUpperCase();
     let discount = 0;
     let appliedCode = null;
     if (couponCode) {
       const offer = await getOfferByCode(couponCode);
-      const applied = validateOffer(offer, subtotal);
+      const applied = validateOffer(offer, subtotal, items);
       discount = applied.discount;
       total = applied.total;
       appliedCode = applied.couponCode;
@@ -272,7 +308,7 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
       discount,
       couponCode: appliedCode,
       total,
-      shipping: 0,
+      shipping,
       currency: "INR"
     };
   }
@@ -281,7 +317,7 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
     try {
       if (!req.body?.couponCode) throw reject(400, "Enter a coupon code.");
       const quote = await priceBag(req.body);
-      res.json({ ok: true, code: quote.couponCode, discount: quote.discount, subtotal: quote.subtotal, total: quote.total, message: "Coupon applied." });
+      res.json({ ok: true, code: quote.couponCode, discount: quote.discount, subtotal: quote.subtotal, shipping: quote.shipping, total: quote.total, message: "Coupon applied." });
     } catch (error) {
       sendSafeError(req, res, error, 503);
     }

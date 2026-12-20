@@ -212,7 +212,8 @@ const server=http.createServer(async(req,res)=>{
    }
    if(pathname==="/api/checkout/address/pin")return reply(res,200,{city:"Varanasi",state:"Uttar Pradesh"});
    if(pathname==="/api/checkout/address/location")return reply(res,200,{pin:"221001",city:"Varanasi",state:"Uttar Pradesh",address:""});
-   if(pathname==="/api/coupons/validate")return reply(res,200,{ok:true,code:input.couponCode||"SAVE10",discount:100,subtotal:1000,total:900,message:"Coupon applied"});
+   if(pathname==="/api/coupons/public")return reply(res,200,{offers:["SAVE10","SAVE20","SAVE30"].map(code=>({code,title:"Cart offer",discountType:"percent",discountValue:10,minimumSubtotal:1000}))});
+   if(pathname==="/api/coupons/validate")return reply(res,200,{ok:true,code:input.couponCode||"SAVE10",discount:100,subtotal:1000,shipping:79,total:979,message:"Coupon applied"});
    if(pathname==="/api/gift-cards/check")return reply(res,200,{ok:true,balance:2000,currency:"INR",checkoutRedemptionEnabled:true});
    if(pathname==="/api/orders/cod"||pathname==="/api/orders/gift"){
      if(pathname==="/api/orders/gift")data.gifts.push(input);
@@ -272,6 +273,24 @@ async function openCheckout(page,url){
  await page.locator("#productModal [data-close=productModal]").click();
  await page.locator("#products .product-card-clickable").first().click();
  await page.locator("#detailAdd").waitFor({state:"visible"});
+ await page.locator('#midnightOffers .mn-ticket').first().waitFor({state:'visible',timeout:5000});
+ const coupons=await page.evaluate(async()=>{
+   const rail=document.querySelector('.mn-track'),first=rail.firstElementChild;
+   let copied='';
+   Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{copied=text}}});
+   const before=JSON.stringify(cart);
+   first.click();
+   await Promise.resolve();
+   delete navigator.clipboard;
+   return {copied,unchanged:before===JSON.stringify(cart)&&!appliedCoupon,
+           cards:rail.children.length,ratio:rail.clientWidth/first.offsetWidth,
+           square:Math.abs(first.offsetHeight-first.offsetWidth)};
+ });
+ assert.equal(coupons.copied,'SAVE10');
+ assert.equal(coupons.unchanged,true);
+ assert.equal(coupons.cards,3);
+ assert.ok(coupons.square<=2,JSON.stringify(coupons));
+ if(page.viewportSize().width<=410)assert.ok(coupons.ratio>=2&&coupons.ratio<3,JSON.stringify(coupons));
  const popupLayout=await page.evaluate(()=>{
    const modal=document.querySelector('#productModal'),box=modal.querySelector('.productbox');
    const rect=id=>document.getElementById(id).getBoundingClientRect();
@@ -588,7 +607,7 @@ async function phaseOneCheck(browser,url,width,records){
  await page.locator('.buy').click();
  await page.waitForSelector('#drawer .qty');
  assert.match(await page.locator('#drawer').innerText(),/Black · M/);
- assert.match(await page.locator('#drawer').innerText(),/Shipping included/i);
+ assert.match(await page.locator('#drawer').innerText(),/Shipping ₹79.*Total ₹1,079/i);
  assert.deepEqual(errors,[]);
  await session.close();
  console.log('PASS Phase 1',width,items.length,'products');
@@ -703,20 +722,23 @@ async function phaseOneCheck(browser,url,width,records){
    await toPayment(page);
    await page.locator("#applyCouponBtn").click();
    assert.match(await page.locator("#couponMessage").innerText(),/enter a coupon code/i);
-   await page.locator("#couponInput").fill("SAVE10");
+   await page.locator('#mnChoose').click();
+   await page.locator('#checkoutOffers button').first().click();
+   assert.equal(await page.locator('#couponInput').inputValue(),'SAVE10');
+   assert.match(await page.locator('#checkoutDockTotal').innerText(),/1,079/);
    await page.locator("#applyCouponBtn").click();
-   await page.waitForFunction(()=>document.querySelector("#checkoutGrandTotal").textContent.includes("900"));
+   await page.waitForFunction(()=>document.querySelector("#checkoutGrandTotal").textContent.includes("979"));
    assert.equal(await page.locator("#couponInput").isVisible(),true);
    await page.locator("#removeCoupon").click();
    assert.match(await page.locator("#couponMessage").innerText(),/coupon removed/i);
-   assert.ok((await page.locator("#checkoutDockTotal").innerText()).includes("1,000"));
+   assert.ok((await page.locator("#checkoutDockTotal").innerText()).includes("1,079"));
    await page.locator("#couponInput").fill("SAVE10");
    await page.locator("#couponInput").press("Enter");
-   await page.waitForFunction(()=>document.querySelector("#checkoutGrandTotal").textContent.includes("900"));
+   await page.waitForFunction(()=>document.querySelector("#checkoutGrandTotal").textContent.includes("979"));
    await page.locator("#checkoutEditAddress").click();
    assert.equal(await page.locator("#address").inputValue(),"Station Road");
    await toPayment(page);
-   assert.ok((await page.locator("#checkoutDockTotal").innerText()).includes("900"),"Coupon is preserved across stage changes");
+   assert.ok((await page.locator("#checkoutDockTotal").innerText()).includes("979"),"Coupon is preserved across stage changes");
    await page.locator("#placeOrder").click();
    await page.locator("#orderSuccessModal.show").waitFor({timeout:10000});
    await page.locator("#successTrackBtn").click();
@@ -727,6 +749,8 @@ async function phaseOneCheck(browser,url,width,records){
    await page.locator("#trackMenuBtn").click();
    await page.waitForURL("**/track-order.html");
    assert.equal(data.orders.length,1);
+   assert.equal(data.orders[0].expectedTotal,979);
+   assert.equal(data.orders[0].couponCode,'SAVE10');
    assert.equal(data.orders[0].items[0].size,"M");
    assert.equal(data.orders[0].customer.postalCode,"221001");
    console.log("PASS browser/mobile: explicit size choice, invalid-address warning, geolocation success and real COD submit path");

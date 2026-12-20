@@ -103,6 +103,7 @@ function endCheckoutAttempt(){
     by('checkoutMain').hidden=step===1;
     delivery.hidden=step!==2;
     by('couponPanel').hidden=step!==3;
+    if(step===3)showCheckoutOffers();
     by('paymentStep').hidden=step!==3;
     by('checkoutContinueShopping').hidden=step!==1;
     next.hidden=step===3;
@@ -325,7 +326,7 @@ function endCheckoutAttempt(){
     giftMessage.textContent='Verifying gift card balance…';
     try{
       const result=await api('/api/gift-cards/check',{code});
-      const amount=Number(result.balance)||0,due=Math.max(0,total()-Number(appliedCoupon?.discount||0));
+      const amount=Number(result.balance)||0,due=checkoutDue();
       giftMessage.textContent=amount>=due&&due>0?
         '✓ Card balance '+money(amount)+' covers the total '+money(due)+'.':
         'Card balance '+money(amount)+' is insufficient for '+money(due)+'. Use Cash on Delivery or a fully funded card.';
@@ -503,12 +504,13 @@ document.getElementById('orderForm').addEventListener('submit',async event=>{
   event.preventDefault();
   const button=document.getElementById('placeOrder');
   if(document.getElementById('checkout').dataset.obsidianStep!=='3'||button.disabled||!window.aerlonCheckoutValidate?.())return;
+  if(document.getElementById('applyCouponBtn').disabled){toast('Please wait for coupon validation.');return;}
   const method=document.getElementById('payment').value;
   if(!['COD','GIFT'].includes(method))return;
   button.disabled=true;window.aerlonCheckoutProcessing?.(true);button.textContent='Placing your order…';
   try{
     const body=payload();
-    body.expectedTotal=Math.max(0,total()-(Number(appliedCoupon?.discount)||0));
+    body.expectedTotal=checkoutDue();
     if(method==='GIFT')body.giftCode=document.getElementById('checkoutGiftCode').value.trim().toUpperCase();
     body.attemptId=await checkoutAttempt(method,body);
     const url=method==='GIFT'?'/api/orders/gift':'/api/orders/cod';
