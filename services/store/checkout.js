@@ -28,11 +28,11 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
   const shippingFor = subtotal => subtotal > 0 && subtotal < 2000 ? 79 : 0;
   const roundMoney = n => Math.round(n * 100) / 100;
   function validateOffer(offer, subtotal, items = []) {
-    if (!offer || offer.active === false) throw Object.assign(new Error("This coupon code is invalid or inactive."), { status: 400 });
+    if (!offer || offer.active === false) throw reject(400, "This coupon code is invalid or inactive.");
     const now = Date.now();
-    if (offer.startsAt && now < new Date(offer.startsAt).getTime()) throw Object.assign(new Error("This offer is not active yet."), { status: 400 });
-    if (offer.expiresAt && now > new Date(offer.expiresAt).getTime()) throw Object.assign(new Error("This coupon has expired."), { status: 400 });
-    if (subtotal < Number(offer.minimumSubtotal || 0)) throw Object.assign(new Error(`Minimum order subtotal for this code is ₹${Number(offer.minimumSubtotal || 0)}.`), { status: 400 });
+    if (offer.startsAt && now < new Date(offer.startsAt).getTime()) throw reject(400, "This offer is not active yet.");
+    if (offer.expiresAt && now > new Date(offer.expiresAt).getTime()) throw reject(400, "This coupon has expired.");
+    if (subtotal < Number(offer.minimumSubtotal || 0)) throw reject(400, `Add ₹${roundMoney(Number(offer.minimumSubtotal) - subtotal).toLocaleString('en-IN')} more to reach the ₹${Number(offer.minimumSubtotal).toLocaleString('en-IN')} minimum for this code.`);
     const eligible = offer.productId
       ? items.filter(item => String(item.id) === offer.productId)
         .reduce((sum,item) => sum + item.quantity * item.unitPrice, 0)
@@ -41,7 +41,7 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
     const discount = offer.discountType === "percent"
       ? Math.min(eligible, Math.round(eligible * Number(offer.discountValue)) / 100)
       : Math.min(eligible, roundMoney(Number(offer.discountValue)));
-    if (!Number.isFinite(discount) || discount <= 0) throw Object.assign(new Error("This coupon does not provide a valid discount."), { status: 400 });
+    if (!Number.isFinite(discount) || discount <= 0) throw reject(400, "This coupon does not provide a valid discount.");
     return { couponCode: offer.code, discount, subtotal, shipping: shippingFor(subtotal), total: roundMoney(subtotal - discount + shippingFor(subtotal)) };
   }
   app.get("/api/coupons/validate", async (req, res, next) => {

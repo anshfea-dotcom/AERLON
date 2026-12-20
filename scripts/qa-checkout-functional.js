@@ -97,7 +97,10 @@ async function checkoutTest(){
     product.price=price;
     const res=reply();
     await routes.get('POST /api/coupons/validate')({body:{couponCode:'AER10',items:[{id:product.id,color:'Black',size:'M',quantity:1}],subtotal:99999}},res);
-    if(!discount)assert.equal(res.statusCode,400);
+    if(!discount){
+      assert.equal(res.statusCode,400);
+      assert.ok(res.body.error.includes('Add ₹'+(2500-price)+' more'));
+    }
     else {
       assert.equal(res.body.discount,discount);
       assert.equal(res.body.total,price-discount);
