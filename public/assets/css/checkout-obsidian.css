@@ -276,3 +276,12 @@ body:has(#checkout.show){overflow:hidden;overscroll-behavior:none}
  #checkout.checkout-modal[data-compact-viewport="true"] .checkout-bottom-note{display:none!important}
  #checkout.checkout-modal[data-compact-viewport="true"] .checkout-action{padding:6px 12px!important;gap:5px!important}
 }
+
+/* Address only: less visual bulk without shrinking controls or editable text. */
+#checkout.checkout-modal[data-obsidian-step="2"] #deliveryFields .checkout-address-heading{padding-bottom:6px;margin-bottom:4px}
+#checkout.checkout-modal[data-obsidian-step="2"] #deliveryFields .checkout-address-heading h3{font-size:18px!important;line-height:1.2!important}
+#checkout.checkout-modal[data-obsidian-step="2"] #deliveryFields .checkout-helper-note{margin:4px 0 6px!important;line-height:1.35}
+#checkout.checkout-modal[data-obsidian-step="2"] #deliveryFields .location-row{padding:7px 9px!important;gap:6px!important;margin:6px 0 5px!important}
+#checkout.checkout-modal[data-obsidian-step="2"] #deliveryFields .location-row-label strong{font-size:12px!important}
+#checkout.checkout-modal[data-obsidian-step="2"] #deliveryFields .delivery-grid{gap:9px!important}
+#checkout.checkout-modal[data-obsidian-step="2"] #deliveryFields .delivery-grid label{font-size:12px!important;line-height:1.3}
