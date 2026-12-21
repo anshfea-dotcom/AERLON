@@ -35,6 +35,11 @@ async function test(browser,width,bytes){
     const send=async options=>route.fulfill(options).catch(()=>{});
     if(name.startsWith('/api/orders'))orders.push(name);
     if(name.startsWith('/api/'))return send({json:mocks[name]||{}});
+    if(name==='/assets/images/catalogue/late.webp'){
+      await new Promise(done=>setTimeout(done,3900));
+      return send({body:bytes[0],contentType:'image/webp'});
+    }
+    if(name==='/missing-original.png')return send({status:404,body:''});
     if(name===asset(1))await waiting;
     if(fail && (name===asset(3)||url.href===photos[3]))return send({status:404,body:''});
     if(name===asset(5))return send({status:404,body:''});
@@ -125,6 +130,17 @@ async function test(browser,width,bytes){
     await page.goto(origin+'/?q=sage%20green#shop');
     await page.waitForSelector('#products .product-open');
     assert.equal(await page.locator('#products .card').count(),1);
+    if (width===390) {
+      // A slow WebP remains usable when its backup has already failed.
+      const late='/assets/images/catalogue/late.webp';
+      const src=await page.evaluate(async url=>{
+        const candidate=await preparePhoto([url,'/missing-original.png'],'high').ready;
+        return candidate?.getAttribute('src');
+      },late);
+      assert(requests.includes('/missing-original.png'));
+      assert.equal(src,late);
+      console.log('PASS delayed WebP survives unavailable original');
+    }
     assert.deepEqual(exceptions,[]);
     console.log('PASS',width,'filters, search, decode, rapid switch, retry, zoom, swipe, wrap, thumbnail, coupon, deep link');
   }catch(error){

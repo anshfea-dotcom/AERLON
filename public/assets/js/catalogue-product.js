@@ -80,43 +80,65 @@ function photoCandidates(product, source, width) {
   return ['/assets/images/catalogue/'+key+'-'+width+'.webp', source];
 }
 
-// A request owns its own image. A superseded request can never change a visible one.
+// Give the original source a chance after a delay, but keep the WebP in flight.
+// Only the first successfully decoded image can win, even after a rapid swipe.
 function preparePhoto(sources, priority='auto') {
   const image = new Image();
-  image.decoding='async';
-  image.fetchPriority=priority;
-  image.draggable=false;
   let cancel;
-  const ready=new Promise(resolve=>{
-    let timer, attempt=0, done=false;
-    function finish(success) {
-      if(done)return;
+  const ready = new Promise(resolve=>{
+    const loading=new Set();
+    let index=0, done=false, fallbackTimer, deadline;
+    function release(candidate,keep=false) {
+      candidate.onload=candidate.onerror=null;
+      loading.delete(candidate);
+      if (!keep) candidate.removeAttribute('src');
+    }
+    function finish(winner) {
+      if (done) return;
       done=true;
-      clearTimeout(timer);
-      image.onload=image.onerror=null;
-      if (!success) image.removeAttribute('src');
-      resolve(success ? image : null);
+      clearTimeout(fallbackTimer);
+      clearTimeout(deadline);
+      for (const candidate of loading) release(candidate,candidate===winner);
+      resolve(winner);
     }
-    cancel=()=>finish(false);
+    cancel=()=>finish(null);
     function next() {
-      clearTimeout(timer);
-      if (done || attempt===sources.length) return finish(false);
-      const src=sources[attempt++];
-      const token=attempt;
-      image.onload=async()=>{
-        try {
-          if(image.decode) await image.decode();
-          if(token===attempt && !done) image.naturalWidth ? finish(true) : next();
-        } catch { if(token===attempt && !done) next(); }
+      clearTimeout(fallbackTimer);
+      if (done) return;
+      if (index>=sources.length) {
+        if (!loading.size) finish(null);
+        return;
+      }
+      const candidate=index===0?image:new Image();
+      const src=sources[index++];
+      loading.add(candidate);
+      candidate.fetchPriority=candidate===image?priority:image.fetchPriority;
+      candidate.decoding='async';
+      candidate.draggable=false;
+      const failed=()=>{
+        if (!loading.has(candidate)) return;
+        release(candidate);
+        next();
       };
-      image.onerror=()=>{if(token===attempt)next()};
-      timer=setTimeout(next,src.startsWith('/assets/images/catalogue/')?3200:7000);
-      image.src=src;
+      candidate.onload=async()=>{
+        try {
+          if (candidate.decode) await candidate.decode();
+          if (!loading.has(candidate)) return;
+          if (candidate.naturalWidth) finish(candidate);
+          else failed();
+        } catch { failed(); }
+      };
+      candidate.onerror=failed;
+      if (index<sources.length) fallbackTimer=setTimeout(next,3200);
+      candidate.src=src;
     }
+    // Preserve the existing overall wait limit for a WebP plus its backup.
+    deadline=setTimeout(cancel,sources.length>1?10200:7000);
     next();
   });
   return {image,ready,cancel};
 }
+
 
 // Lazy thumbnails start their timeout only once they are near the viewport.
 const thumbnailObserver=typeof IntersectionObserver==='undefined'?null:new IntersectionObserver(entries=>{
