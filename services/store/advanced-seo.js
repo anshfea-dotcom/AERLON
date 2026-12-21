@@ -1,6 +1,8 @@
 "use strict";
 const fs=require("node:fs");
-const BASE={title:"AERLON — Wear Your Identity",description:"Discover elevated everyday fashion at AERLON.",ogTitle:"AERLON — Premium Fashion",ogDescription:"Modern wardrobe essentials by AERLON.",ogImage:""};
+const brandTitle="AERLON — Indian Clothing Brand | Men’s Shirts";
+const brandDescription="AERLON is an Indian clothing brand based in Gorakhpur, Uttar Pradesh. Shop printed and everyday shirts for men at our official store, aerlon.in.";
+const BASE={title:brandTitle,description:brandDescription,ogTitle:brandTitle,ogDescription:brandDescription,ogImage:""};
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function validated(v){
   const p={};
@@ -60,7 +62,7 @@ function render(template,profile,options={}){
     .replace(/<meta\s+name="twitter:[^>]*>/gi,"")
     .replace(/<link\s+rel="canonical"[^>]*>/gi,"");
   const extra=options.schema?structured("aerlonProductSchema",options.schema):
-    ogType==="website"?structured("aerlonWebsiteSchema",{"@context":"https://schema.org","@type":"WebSite",name:"AERLON",url:STOREFRONT_ORIGIN+"/"}):"";
+    ogType==="website"?structured("aerlonWebsiteSchema",{"@context":"https://schema.org","@type":"WebSite","@id":STOREFRONT_ORIGIN+"/#website",name:"AERLON",url:STOREFRONT_ORIGIN+"/",publisher:{"@id":STOREFRONT_ORIGIN+"/#organization"}}):"";
   return head+meta+extra+template.slice(boundary);
 }
 module.exports=function registerSEO(app,{pool,requireAdmin,requireOwner,audit},templatePath,source){
