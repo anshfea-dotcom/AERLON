@@ -22,7 +22,7 @@
     const name=String(p.name||"AERLON product").trim(),url=canonical(p);
     const description=String(p.seoDescription||p.description||p.shortDescription||"Shop "+name+" at AERLON.").replace(/\s+/g," ").trim().slice(0,180);
     const schema={"@context":"https://schema.org","@type":"Product",name,url,description,
-      sku:String(p.sku||p.id),brand:{"@type":"Brand",name:"AERLON"}};
+      sku:String(p.sku||p.id),brand:{"@type":"Brand","@id":origin+"/#brand",name:"AERLON"}};
     const gallery=images(p);
     if(gallery.length)schema.image=gallery;
     if(p.category)schema.category=String(p.category);
