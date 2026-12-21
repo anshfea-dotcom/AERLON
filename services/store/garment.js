@@ -4,12 +4,17 @@ const { publicError } = require("./safe-errors");
 // A missing property means an older admin client or an unrelated partial edit.
 module.exports = function garmentFields(body) {
   const fields={};
-  for(const [key,limit] of Object.entries({fabric:160,fit:80,washCare:240,sizeNotes:240})){
+  for(const [key,limit] of Object.entries({
+    fabric:160, fit:80, washCare:240, sizeNotes:240, fabricGsm:4, weave:80,
+    neckline:80, sleeve:80, closure:80, construction:200
+  })){
     if(!Object.hasOwn(body,key))continue;
     const text=body[key];
     if(typeof text!=="string"||text.length>limit)throw publicError("Check the garment details and field lengths.");
     fields[key]=text.trim().replace(/\s+/g," ");
   }
+  if(fields.fabricGsm && !/^[1-9][0-9]{0,3}$/.test(fields.fabricGsm))
+    throw publicError("Enter a positive whole number for fabric weight in GSM.");
   if(!Object.hasOwn(body,"garmentMeasurements"))return fields;
   let rows=body.garmentMeasurements;
   if(typeof rows==="string"){

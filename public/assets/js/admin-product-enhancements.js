@@ -34,20 +34,44 @@
         <small class="muted">Lowercase letters, numbers and hyphens only. A saved slug creates a shareable /product/slug URL.</small>
       </div>`);
     field.insertAdjacentHTML("afterend", `
-      <div class="formfield full"><strong>Garment details</strong>
-        <small class="muted">Use the garment label or supplier specifications. Leave unknown details blank.</small></div>
-      <div class="formfield"><label for="styleFabric">Fabric / composition</label>
-        <input id="styleFabric" name="fabric" maxlength="160" value="${escapeAttr(product?.fabric)}"></div>
-      <div class="formfield"><label for="styleFit">Fit</label>
-        <input id="styleFit" name="fit" maxlength="80" value="${escapeAttr(product?.fit)}"></div>
-      <div class="formfield full"><label for="styleCare">Care instructions</label>
-        <input id="styleCare" name="washCare" maxlength="240" value="${escapeAttr(product?.washCare)}"></div>
-      <div class="formfield full"><label for="styleNotes">Fit and sizing notes</label>
-        <input id="styleNotes" name="sizeNotes" maxlength="240" value="${escapeAttr(product?.sizeNotes)}"></div>
+      <fieldset class="formfield full garment-editor">
+        <legend>Fabric &amp; garment details</legend>
+        <small class="muted">Use the label or supplier specifications. Leave unknown details blank. The store may also show details explicitly listed in the product description.</small>
+        <div class="garment-inputs">
+          ${[
+            ["fabric","Fabric / composition",160,"e.g. 95% cotton, 5% elastane"],
+            ["fabricGsm","Fabric weight (GSM)",4,"e.g. 320"],
+            ["weave","Weave / texture",80,"e.g. Twill"],
+            ["fit","Fit",80,"e.g. Relaxed fit"],
+            ["neckline","Collar / neckline",80,"e.g. Spread collar"],
+            ["sleeve","Sleeves",80,"e.g. Full sleeves"],
+            ["closure","Closure",80,"e.g. Metal zip"],
+            ["construction","Construction details",200,"Pockets, cuffs, lining or trims"],
+            ["washCare","Care instructions",240,"As printed on the care label"],
+            ["sizeNotes","Fit and sizing notes",240,"How this style fits"]
+          ].map(([key,title,limit,hint])=>{
+            const id=({fabric:"styleFabric",fit:"styleFit",washCare:"styleCare",sizeNotes:"styleNotes"})[key]||"style-"+key;
+            const weight=key==="fabricGsm"?'inputmode="numeric" pattern="[1-9][0-9]{0,3}" title="Enter a positive whole number without units"':"";
+            return `<div class="formfield"><label for="${id}">${title}</label>
+              <input id="${id}" name="${key}" maxlength="${limit}" placeholder="${hint}" ${weight} value="${escapeAttr(product?.[key])}"></div>`;
+          }).join("")}
+        </div>
+        <small id="garmentStatus" role="status"></small>
+      </fieldset>
       <div class="formfield full"><strong>Garment measurements · inches</strong>
         <small class="muted">Lay the garment flat. Measure chest width from underarm to underarm, and length from shoulder to hem. Use the same size names as inventory. These measurements apply to all colours of this product.</small>
         <div id="styleRows"></div>
         <button id="styleAdd" type="button" class="btn small">+ Add size measurements</button></div>`);
+    const editor=form.querySelector(".garment-editor");
+    const fields=Array.from(editor.querySelectorAll("input"));
+    function garmentStatus(){
+      const count=fields.filter(input=>input.value.trim()).length;
+      editor.querySelector("#garmentStatus").textContent=count
+        ? count+" of "+fields.length+" details entered · Save the product to publish changes."
+        : "All fields are optional.";
+    }
+    editor.addEventListener("input",garmentStatus);
+    garmentStatus();
     const rows=form.querySelector("#styleRows"),add=form.querySelector("#styleAdd");
     function appendSize(item={}){
       if(rows.children.length>=30)return;

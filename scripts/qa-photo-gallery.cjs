@@ -102,6 +102,8 @@ async function test(browser,width,bytes){
     await click('#detailImage');
     await page.waitForSelector('#imageZoomOverlay:not([hidden])');
     await click('#zoomBackBtn');
+    assert.equal(await page.locator('#detailThumbs img').count(),6);
+    assert.ok((await page.locator('#detailThumbs img').first().getAttribute('src')).endsWith('-160.webp'));
     await dot(6);await imageIs(5);
     assert.equal(await page.locator('#detailImage').getAttribute('src'),photos[5]);
     await page.press('.detailhero','ArrowRight');

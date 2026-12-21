@@ -1,0 +1,298 @@
+/* Veil + Lens. Scoped to the product dialog so checkout and catalogue styles stay intact. */
+#productModal #veilProduct {
+  --vl-gold:#775427; --vl-tint:#f3eee6; --vl-glass:rgba(255,253,248,.95);
+  --vl-rim:#fffdf7; --vl-dim:#685f54; --vl-ok:#32704e;
+  --vl-pad:clamp(16px,2vw,26px); --vl-gap:16px;
+  padding:0 var(--vl-pad) var(--vl-pad); width:min(1080px,100%); max-width:1080px;
+  border-radius:22px;scroll-padding-top:62px;background:
+    radial-gradient(ellipse 75% 570px at 0 0,#ddc9ad82,transparent),var(--paper);
+  box-shadow:0 18px 70px #10090442;scrollbar-width:thin;scrollbar-color:var(--accent) transparent;
+  color:var(--ink);font-family:var(--aerlon-body);
+}
+body.dark #productModal #veilProduct {
+  --vl-gold:#edcd9d; --vl-tint:#332b24; --vl-glass:rgba(37,32,29,.95);
+  --vl-rim:#ffffff24; --vl-dim:#d0c5b9; --vl-ok:#94d4a5;
+  background:radial-gradient(ellipse 75% 570px at 0 0,#533b2c,transparent),#191715;
+}
+#productModal #veilProduct [hidden]{display:none!important}
+#productModal #veilProduct .vl-frame :is(svg,path){color:inherit;stroke:currentColor}
+#veilProduct svg{width:19px;height:19px;flex:none}
+#productModal #veilProduct .modalhead {
+  position:sticky;top:0;z-index:8;gap:5px;align-items:center;
+  margin:0 calc(0px - var(--vl-pad)) var(--vl-gap);padding:5px var(--vl-pad);
+  background:var(--paper);border:0;border-bottom:1px solid var(--line);
+}
+#veilProduct .vl-path{display:flex;align-items:center;gap:12px;flex:1;min-width:0;font:600 11px/1.4 var(--aerlon-body);text-transform:uppercase;letter-spacing:.15em;color:var(--vl-gold)}
+#veilProduct .vl-path #detailCategory{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;letter-spacing:inherit;color:var(--ink);font:inherit;margin:0}
+#productModal #veilProduct .modalhead button,
+#productModal #veilProduct .modalhead [data-close]{
+  display:grid;place-items:center;width:44px;height:44px;min-height:44px;margin:0;flex:0 0 44px;
+  background:none;box-shadow:none;color:var(--ink);border:none;border-radius:50%;padding:0;
+}
+#productModal #veilProduct .modalhead [data-close]{background:var(--vl-tint)}
+#veilProduct .modalhead button::before,#veilProduct .modalhead button::after{content:none}
+#productModal #veilProduct .detailgrid{display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,1fr);gap:0;align-items:start}
+#productModal #veilProduct .vl-gallery{min-width:0;position:sticky;top:68px;align-self:start}
+#veilProduct .vl-frame{position:relative;isolation:isolate}
+#productModal #veilProduct .detailhero {
+  margin:0;width:100%;height:clamp(340px,57dvh,570px);max-height:none;
+  background:linear-gradient(130deg,#e8e4df,#d6d0ca);border:0;border-radius:18px;overflow:hidden;
+}
+#productModal #veilProduct .detailhero #detailImage{width:100%;height:100%;object-fit:contain;mix-blend-mode:normal;border-radius:0}
+#veilProduct .detailhero[aria-busy=true]:before,#veilProduct #reviewList[aria-busy=true]:before {
+  content:"";display:block;width:18px;height:18px;border:2px solid #b19978;border-right-color:transparent;
+  border-radius:50%;animation:vlspin .9s linear infinite;
+}
+#veilProduct .detailhero[aria-busy=true]:before{position:absolute;bottom:16px;left:calc(50% - 9px);z-index:1;box-shadow:0 0 0 5px #28231faa}
+@keyframes vlspin{to{transform:rotate(1turn)}}
+#productModal #veilProduct #detailImageCounter,#veilProduct .vl-frame>button:not(.photo-retry),#vlPoints .vl-pin{
+  position:absolute;display:inline-flex;align-items:center;justify-content:center;z-index:2;
+  color:#fffaf3;background:#1a1513cf;border:1px solid #ffffff3d;border-radius:99px;
+  min-width:0;min-height:0;margin:0;padding:6px 11px;line-height:1.3;font-size:12px;
+  font-weight:500;letter-spacing:.02em;gap:6px;box-shadow:0 3px 10px #1b171513;
+}
+#productModal #veilProduct #detailImageCounter{inset:14px auto auto 14px;max-width:55%;font-variant-numeric:tabular-nums;pointer-events:none}
+#productModal #veilProduct #detailImageCounter:empty{display:none}
+#veilProduct .vl-frame #vlLens{top:12px;right:40px;height:34px}
+#veilProduct #vlLens[aria-expanded=true]{background:#271b14;color:#f8dbad;border-color:#e2c08a}
+#veilProduct #vlLens svg{width:16px;height:16px}
+#veilProduct .vl-frame :is(#vlPrev,#vlNext){top:50%;transform:translateY(-50%);width:38px;height:38px;padding:0;background:#211e1a9e}
+#veilProduct #vlPrev{left:10px}#veilProduct #vlNext{right:38px}
+#vlPoints .vl-pin{padding:6px 11px 6px 6px;min-height:36px;font-size:12px;background:#211b18da}
+#vlPoints .vl-pin:before{content:"+";font:18px/22px Arial;border-radius:50%;color:#211b18;background:#fff9ee;width:22px;box-shadow:0 0 0 3px #fff2}
+#vlPoints .vl-pin[aria-expanded=true]:before{content:"−";background:#edcd9d}
+#vlPoints .vl-pin.upper{right:24%;top:22%}
+#vlPoints .vl-pin.middle{left:calc(50% - 17px);top:34%}
+#vlPoints .vl-pin.lower{right:18%;bottom:20%}
+#vlNote{
+  position:absolute;left:5%;bottom:4%;width:min(85%,320px);background:#231b17f5;color:#fff8ed;
+  z-index:4;padding:16px 42px 12px 16px;border:1px solid #ffffff45;border-radius:15px;box-shadow:0 8px 26px #221a1544;
+  overflow-wrap:anywhere;max-height:75%;overflow:auto;
+}
+#productModal #veilProduct #vlNote strong{color:#fff7eb;font:20px/1.2 var(--aerlon-editorial)}
+#vlNote p{font-size:14px;line-height:1.45;color:#f8eddc;margin:6px 0}
+#vlNote button{color:#efd1a1;background:none;min-height:36px;border:0;padding:0;display:flex;align-items:center;justify-content:center;font-size:13px;text-decoration:underline;text-underline-offset:4px}
+#vlCloseNote{position:absolute;top:5px;right:2px}
+#productModal #veilProduct #detailThumbs{
+  position:relative;display:flex;align-items:center;flex-wrap:nowrap;justify-content:flex-start;
+  width:max-content;max-width:calc(100% - 50px);padding:6px;gap:6px;overflow-x:auto;overscroll-behavior-x:contain;
+  margin:10px auto 0;scrollbar-width:none;background:var(--vl-glass);border-radius:13px;
+  border:1px solid var(--vl-rim);box-shadow:0 5px 20px #1b14110a;
+}
+#productModal #veilProduct #detailThumbs .slider-dot {
+  flex:0 0 44px;min-width:44px;width:44px;height:50px!important;min-height:0;max-height:none;border:1.5px solid transparent;
+  border-radius:8px;margin:0;padding:2px;opacity:1;overflow:hidden;color:var(--ink);font:14px var(--aerlon-body);box-shadow:none;
+}
+#productModal #veilProduct #detailThumbs .slider-dot.active{border-color:var(--vl-gold)}
+#productModal #veilProduct #detailThumbs .slider-dot:before{display:none}
+#veilProduct #detailThumbs img{width:100%;height:100%;object-fit:cover;border-radius:5px}
+#productModal #veilProduct .vl-sheet {
+  padding:clamp(18px,2.2vw,30px);position:relative;z-index:3;min-width:0;margin:18px 0 0 -26px;
+  background:linear-gradient(135deg,var(--vl-rim),transparent 48%),var(--vl-glass);
+  box-shadow:0 12px 32px #23160610,inset 0 1px var(--vl-rim);border:1px solid var(--vl-rim);border-radius:22px;
+}
+#productModal #veilProduct .ape-meta{margin:0 0 7px;gap:5px}
+#veilProduct #vlAvailability{display:flex;align-items:center;gap:7px;font:600 12px var(--aerlon-body);color:var(--vl-ok)}
+#vlAvailability:before{content:"";width:7px;height:7px;background:currentColor;border-radius:50%}
+#veilProduct #vlAvailability.vl-out{color:var(--vl-dim)}
+#productModal #veilProduct :is(#apeRatingLink,#sizeGuideToggle){color:var(--vl-gold);font:500 13px/1.4 var(--aerlon-body);text-decoration:underline;text-underline-offset:4px;min-height:34px;margin:0;border:none;background:none;padding:0;letter-spacing:0}
+#productModal #veilProduct #detailTitle{text-wrap:balance;font:400 clamp(27px,2.65vw,40px)/1.08 var(--aerlon-editorial);letter-spacing:-.033em;margin:0 0 14px;color:var(--ink);overflow-wrap:anywhere}
+#productModal #veilProduct .detail-price-row{margin:0 0 10px;display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+#veilProduct #vlFacts{display:flex;gap:6px 16px;flex-wrap:wrap;margin-bottom:10px}
+#vlFacts button{display:flex;min-width:0;min-height:28px;max-width:100%;align-items:center;text-align:left;overflow-wrap:anywhere;gap:7px;background:none;border:none;padding:0;color:var(--vl-dim);font-size:14px;line-height:1.35}
+#vlFacts button:before{content:"";flex:none;width:6px;height:6px;transform:rotate(45deg);background:var(--accent)}
+#veilProduct .vl-colours{display:flex;align-items:center;gap:5px 12px;flex-wrap:wrap;justify-content:space-between;padding:10px 0 2px;border-top:1px solid var(--line)}
+#productModal #veilProduct #detailColourLabel,#productModal #veilProduct #detailSizeLabel {margin:0;padding:0;font:600 14px/1.4 var(--aerlon-body);letter-spacing:0;text-transform:none}
+#productModal #veilProduct #detailSelectedColourName{margin-left:10px;font:400 14px/1.4 var(--aerlon-body);color:var(--vl-dim);text-transform:none;letter-spacing:0;overflow-wrap:anywhere}
+#productModal #veilProduct #detailColourSwatches{margin:0;padding:3px;gap:9px;width:auto;flex-wrap:wrap}
+#productModal #veilProduct #detailColourSwatches .colour-swatch{min-height:30px;min-width:30px;width:30px;height:30px;flex-basis:30px;border-radius:50%}
+#productModal #veilProduct #detailSizeOptions{display:flex;gap:7px;margin:4px 0 0;flex-wrap:wrap}
+#productModal #veilProduct #detailSizeOptions .size-option{margin:0;border:1px solid var(--line);border-radius:10px;min-width:44px;width:auto;height:44px;flex:1 0 44px;max-width:92px;padding:0 7px;color:var(--ink);background:transparent;font-size:14px}
+#productModal #veilProduct #detailSizeOptions .size-option[aria-pressed=true]{background:var(--vl-tint);border-color:var(--vl-gold);box-shadow:inset 0 0 0 1px var(--vl-gold);color:var(--vl-gold)}
+#veilProduct .stock-low-note{flex-basis:100%}
+#productModal #veilProduct .detail-purchase-actions{display:grid;grid-template-columns:44px repeat(2,minmax(0,1fr));gap:9px;margin:16px 0 0}
+#productModal #veilProduct .detail-purchase-actions :is(#detailWish,#detailAdd,#detailBuyNow){
+  height:44px;min-height:44px;max-height:44px;min-width:0;width:100%;margin:0;padding:0 6px;display:flex;
+  align-items:center;justify-content:center;background:transparent;color:var(--ink);border-radius:12px;
+  border:1px solid var(--accent);font:600 14px/1.25 var(--aerlon-body);text-transform:none;letter-spacing:0;
+  box-shadow:none;transition:background-color .14s,color .14s;white-space:normal;
+}
+#productModal #veilProduct .detail-purchase-actions #detailBuyNow{background:linear-gradient(110deg,#e3c89f,#c8a77b);color:#261d13}
+#productModal #veilProduct #detailAdd:disabled{grid-column:2/-1}
+#productModal #veilProduct .detail-purchase-actions #detailWish{border-color:var(--line)}
+#veilProduct #detailWish.vl-saved svg{color:var(--vl-gold);fill:currentColor}
+#productModal #veilProduct .detail-purchase-actions button:after,#productModal #veilProduct .detail-purchase-actions button:before{display:none}
+#veilProduct .vl-trust{display:flex;justify-content:space-between;align-items:center;gap:5px 10px;flex-wrap:wrap;margin:5px 0 0}
+#veilProduct .vl-trust button{display:flex;align-items:center;gap:6px;padding:0;border:none;background:none;font:13px var(--aerlon-body);min-height:38px;color:var(--ink)}
+#veilProduct .vl-trust svg{color:var(--vl-gold);width:17px}
+#productModal #veilProduct #productLabelNote{border:0;background:none;font-size:13px;color:var(--vl-dim);margin:2px 0 8px;padding:0}
+#productModal #veilProduct #detailDescriptionPanel{margin-top:10px;border-bottom:0;padding:0}
+#productModal #veilProduct #detailDescriptionPanel summary{font-size:14px;padding:12px 0 3px;font-weight:500}
+#productModal #veilProduct #detailDescription{font-size:14px;line-height:1.55;overflow-wrap:anywhere;color:var(--vl-dim)}
+/* Detail tabs and the independent reviews section. */
+#productModal #veilProduct :is(#aerlonProductExperience,#apeReviews,#relatedProductsSection){
+  border-top:1px solid var(--line);margin:24px 0 0;padding:20px 0 0;min-width:0;scroll-margin-top:5px;
+}
+#productModal #veilProduct :is(#apeTitle,#vlReviewHeading,#relatedProductsSection h3:not(.pinfo h3)){
+  font:400 clamp(24px,2.2vw,29px)/1.15 var(--aerlon-editorial);letter-spacing:-.025em;color:var(--ink);margin:0 0 14px;
+}
+#productModal #veilProduct #aerlonProductExperience .vl-rail{display:flex;gap:6px;align-items:stretch;margin:0 0 12px}
+#veilProduct #aerlonProductExperience .vl-rail .ape-tabs{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;flex:1;min-width:0;
+  background:var(--vl-tint);border-radius:13px;padding:4px;margin:0;border:none;
+}
+#productModal #veilProduct .vl-rail :is(#apeTabReviews,[role=tab]){
+  border:0;letter-spacing:0;text-transform:none;background:none;color:var(--vl-dim);border-radius:10px;
+  margin:0;padding:4px;font-size:14px;font-weight:500;min-height:38px;min-width:0;white-space:normal;line-height:1.25;
+}
+#productModal #veilProduct .vl-rail #apeTabReviews{width:22%;color:var(--vl-gold);border:1px solid var(--line);border-radius:13px}
+#productModal #veilProduct #aerlonProductExperience .vl-rail [role=tab][aria-selected=true]{background:#29231f;color:#f6ddb5}
+body.dark #productModal #veilProduct #aerlonProductExperience .vl-rail [role=tab][aria-selected=true]{background:#e5c698;color:#231b11}
+#productModal #veilProduct #aerlonProductExperience .ape-panel{margin:0;min-width:0;overflow-wrap:anywhere;padding:12px 0;font-size:14px;line-height:1.55}
+#productModal #veilProduct #aerlonProductExperience .ape-panel :is(p,a,dt,dd,h5,button),
+#productModal #veilProduct .ape-inline-delivery :is(p,summary strong,label){font-size:14px;line-height:1.5;letter-spacing:0}
+#productModal #veilProduct #aerlonProductExperience .ape-panel .ape-kicker{display:none}
+#productModal #veilProduct #aerlonProductExperience .ape-panel h4{font:400 21px var(--aerlon-editorial);margin:0 0 10px}
+#productModal #veilProduct #aerlonProductExperience .ape-size-card{border-radius:14px;padding:14px}
+#productModal #veilProduct #aerlonProductExperience .ape-specs{margin:0}
+#productModal #veilProduct #aerlonProductExperience .ape-specs div{display:grid;grid-template-columns:42% minmax(0,1fr);gap:10px}
+#productModal #veilProduct #aerlonProductExperience .ape-specs dd{max-width:none;text-align:right}
+#productModal #veilProduct #aerlonProductExperience .ape-inline-delivery{margin:8px 0 0;border-bottom:none}
+#productModal #veilProduct #aerlonProductExperience .ape-inline-delivery summary{padding:11px 0}
+#productModal #veilProduct .ape-inline-delivery :is(summary small,small,#deliveryEstimate){font-size:13px;line-height:1.5;color:var(--vl-dim)}
+#productModal #veilProduct .ape-inline-delivery .delivery-checker{padding-bottom:0}
+#productModal #veilProduct #deliveryPin{font-size:16px;border-radius:11px 0 0 11px;height:44px}
+#productModal #veilProduct #checkDeliveryBtn{height:44px;border-radius:0 11px 11px 0;font-size:13px}
+#veilProduct #apeReviews{outline-offset:3px;overflow-wrap:anywhere}
+#productModal #veilProduct .customer-review-section{border:none;background:none;padding:0;margin:0}
+#productModal #veilProduct #reviewList{margin:0;color:var(--ink);line-height:1.5;font-size:14px}
+#veilProduct .ape-review-overview{
+  display:grid;grid-template-columns:1fr 1.2fr;align-items:center;gap:16px;background:var(--vl-tint);border-radius:15px;padding:18px;
+}
+#veilProduct .ape-review-overview:has(>.review-summary-line:only-child){display:block}
+#productModal #veilProduct .review-summary-line{color:var(--ink);font-size:16px;font-weight:500;letter-spacing:0;margin:0}
+#productModal #veilProduct .ape-rating-row{display:grid;width:100%;text-align:left;padding:5px 0;margin:0;min-height:28px;border:0;background:none;grid-template-columns:32px 1fr 24px;gap:8px;align-items:center;font-size:13px;color:var(--vl-gold)}
+#veilProduct .ape-rating-row progress{accent-color:var(--vl-gold);border:none;width:100%;height:6px;overflow:hidden;border-radius:8px}
+#veilProduct progress::-webkit-progress-bar{background:var(--line)}
+#veilProduct progress::-webkit-progress-value{background:var(--vl-gold)}
+#productModal #veilProduct .review-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
+#productModal #veilProduct .review-controls select{min-width:0;min-height:40px;height:40px;font:14px var(--aerlon-body);background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:9px}
+#veilProduct .vl-reviews>p{margin:12px 0;color:var(--vl-dim)}
+#productModal #veilProduct .reviewitem{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:16px 0;border-top:1px solid var(--line);border-bottom:none}
+#veilProduct .reviewitem .muted{margin-left:auto;font-size:12px}
+#productModal #veilProduct .reviewitem p{flex:1 0 100%;margin:0;color:var(--ink);font-size:15px;line-height:1.6}
+#productModal #veilProduct .ape-review-stars{color:var(--vl-gold);font-size:16px;letter-spacing:1.5px}
+#productModal #veilProduct .verified-purchase{color:var(--vl-gold);background:var(--vl-tint);font-size:12px;padding:4px 9px;border-radius:18px}
+#productModal #veilProduct #apeWriteReview{margin:14px 0 4px;border:0;padding:0}
+#veilProduct #apeWriteReview summary{
+  cursor:pointer;padding:12px 15px;display:flex;justify-content:space-between;border:1px solid var(--accent);border-radius:12px;color:var(--vl-gold);font:600 14px var(--aerlon-body);
+}
+#veilProduct #apeWriteReview[open] summary span{transform:rotate(45deg)}
+#veilProduct #vlVerification summary{cursor:pointer;color:var(--vl-dim);font-size:13px;padding:10px 0}
+#veilProduct #vlVerification p,#productModal #veilProduct #reviewForm .notice{font-size:13px;line-height:1.5;color:var(--vl-dim)}
+#productModal #veilProduct #reviewForm :is(textarea,input){width:100%;font-size:16px;border-radius:9px;padding:10px;line-height:1.4}
+#productModal #veilProduct #reviewForm label{font-size:13px;text-transform:none;letter-spacing:.01em}
+#productModal #veilProduct #reviewForm .interactive-stars{gap:3px}
+#productModal #veilProduct #reviewForm .interactive-stars button{margin:0;max-width:18%;flex-shrink:1;min-width:0}
+#productModal #veilProduct #reviewForm>button{font-size:14px;background:#e5c698;color:#231b11;border-radius:10px;text-transform:none}
+#productModal #veilProduct .related-heading{gap:6px;align-items:center}
+#veilProduct #vlRelatedCount{color:var(--vl-dim);font-size:12px;white-space:nowrap}
+#veilProduct .related-controls button:disabled{opacity:.42;cursor:default}
+#productModal #veilProduct #relatedProductsGrid .related-product-card{border-radius:13px;overflow:hidden}
+#veilProduct #relatedProductsGrid .product-open{font-size:14px}
+#productModal #veilProduct :is(button,summary,.detailhero,select,input,textarea,a){scroll-margin-block:8px}
+#veilProduct :focus-visible{outline:2px solid var(--vl-gold);outline-offset:2px}
+@media(hover:hover){
+  #veilProduct :is(.vl-pin,.vl-frame>button,.detail-purchase-actions button,.vl-rail button):not(:disabled):hover{filter:brightness(1.12)}
+  #veilProduct :is(.vl-trust,#vlFacts) button:hover{color:var(--vl-gold);text-decoration:underline}
+}
+@media(min-width:761px){
+  #productModal #veilProduct #aerlonProductExperience{display:grid;grid-template-columns:1.16fr 1fr;gap:0 30px;align-items:start}
+  #veilProduct #aerlonProductExperience .ape-intro{grid-column:1/-1}
+  #veilProduct #aerlonProductExperience .ape-panel{grid-column:1;grid-row:3}
+  #productModal #veilProduct #aerlonProductExperience #deliveryDropdown{grid-column:2;grid-row:2/4;margin:0;border:1px solid var(--line);border-radius:14px;padding:4px 18px 8px}
+}
+@media(max-width:940px){
+  #productModal #veilProduct .vl-sheet{padding:16px}
+  #productModal #veilProduct .detail-purchase-actions :is(#detailAdd,#detailBuyNow){font-size:13px}
+  #productModal #veilProduct .vl-rail :is(#apeTabReviews,[role=tab]){font-size:13px}
+  #veilProduct .vl-trust button{font-size:12px;gap:4px}
+}
+@media(max-width:760px){
+  #productModal.product-modal-below-header{padding:6px}
+  #productModal #veilProduct{width:100%;--vl-pad:10px;--vl-gap:9px;border-radius:18px;max-height:calc(100dvh - var(--product-modal-top,100px) - 12px)}
+  #productModal #veilProduct .modalhead{padding:2px 10px}
+  #productModal #veilProduct .detailgrid{display:block}
+  #productModal #veilProduct .vl-gallery{position:relative;top:auto}
+  #productModal #veilProduct .detailhero{height:clamp(240px,min(43dvh,100vw),425px);border-radius:15px}
+  #productModal #veilProduct #detailThumbs{
+    margin:-10px auto 0;max-width:95%;gap:4px;padding:4px;z-index:2;box-shadow:0 3px 9px #2f1f170f;
+  }
+  #productModal #veilProduct #detailThumbs .slider-dot{flex-basis:clamp(36px,10.9vw,46px);width:clamp(36px,10.9vw,46px);min-width:0;height:44px!important;padding:1px}
+  #productModal #veilProduct .vl-sheet{padding:14px 13px 9px;margin:10px 0 0;border-radius:16px}
+  #productModal #veilProduct #detailTitle{font-size:clamp(24px,6.8vw,31px);margin-bottom:10px}
+  #productModal #veilProduct .ape-meta{margin:-5px 0 3px}
+  #productModal #veilProduct #detailPrice{margin:0}
+  #veilProduct .vl-frame #vlLens{right:10px}
+  #veilProduct #vlNext{right:9px}
+  #vlPoints .vl-pin{font-size:11px;gap:5px;min-height:34px;padding:5px 9px 5px 5px}
+  #vlPoints .vl-pin.upper{right:18%;top:21%}
+  #vlPoints .vl-pin.middle{left:calc(50% - 17px);top:33%}
+  #vlPoints .vl-pin.lower{right:14%;bottom:18%}
+  #productModal #veilProduct :is(#aerlonProductExperience,#apeReviews,#relatedProductsSection){padding:16px 5px 0;margin-top:18px}
+  #productModal #veilProduct .ape-review-overview{grid-template-columns:1fr;gap:10px;padding:14px}
+  #productModal #veilProduct .vl-rail :is(#apeTabReviews,[role=tab]){padding:4px 1px;font-size:12px}
+  #productModal #veilProduct .review-controls select{font-size:13px}
+  #productModal #veilProduct #detailSizeOptions .size-option{flex-basis:40px;min-width:40px}
+  #productModal #veilProduct{scroll-padding-bottom:90px}
+  #productModal #veilProduct>.detail-purchase-actions{
+    position:sticky;bottom:-10px;z-index:7;gap:6px;margin:14px -10px 0;padding:9px 14px max(9px,env(safe-area-inset-bottom));
+    background:var(--paper);width:auto;border-top:1px solid var(--line);box-shadow:0 -8px 20px #2016080b;
+  }
+  #productModal #veilProduct>.detail-purchase-actions:not([data-selection=""]):before{
+    content:attr(data-selection);grid-column:1/-1;font-size:12px;color:var(--vl-gold);line-height:1.25;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;
+  }
+  #productModal #veilProduct:has(#reviewForm :focus,#deliveryPin:focus)>.detail-purchase-actions{position:static}
+  #productModal #veilProduct .vl-sheet{padding-top:11px}
+  #productModal #veilProduct #detailTitle{font-size:clamp(23px,6.3vw,29px)}
+  #productModal #veilProduct #detailThumbs{margin:-18px auto 0}
+
+  #productModal #veilProduct #relatedProductsSection .related-heading h3{font-size:22px}
+}
+@media(max-width:370px){
+  #productModal #veilProduct .vl-sheet{padding:12px 9px}
+  #productModal #veilProduct :is(#detailAdd,#detailBuyNow){font-size:12px}
+  #veilProduct .vl-trust button{font-size:11px}
+  #veilProduct .vl-trust button svg{width:14px}
+  #productModal #veilProduct #vlRelatedCount{display:none}
+}
+@media(prefers-reduced-motion:reduce){#veilProduct *::before,#veilProduct *::after{animation:none!important}}
+
+
+#productModal #veilProduct #sizeGuideToggle:before{display:none}
+#productModal #veilProduct #reviewForm :is(textarea,input){font-family:var(--aerlon-body)}
+#productModal #veilProduct #vlNote #vlCloseNote{color:#ffe7be}
+#productModal #veilProduct .vl-frame :is(#vlNext,#vlPrev,#vlLens) svg{stroke:#fff3db;color:#fff3db}
+#productModal #veilProduct #vlPoints .vl-pin:after{content:"";position:absolute;inset:-4px;border-radius:30px}
+#productModal #veilProduct .detailhero[aria-busy=true]:before{background:#221d19}
+#productModal #veilProduct #vlLens[aria-expanded=false]{background:#27211bcf}
+@media(max-height:540px) {
+  #productModal #veilProduct .vl-gallery,#productModal #veilProduct>.detail-purchase-actions{position:relative;top:0;bottom:0}
+}
+
+/* A quiet tint from the selected swatch, without a moving blur layer. */
+@supports (background:color-mix(in srgb,black,white)){
+  #productModal #veilProduct{
+    background-image:radial-gradient(ellipse 86% 580px at 8% 8%,color-mix(in srgb,var(--vl-tone,#bfa480) 18%,transparent),transparent);
+  }
+  body.dark #productModal #veilProduct{
+    background-image:radial-gradient(ellipse 88% 620px at 8% 5%,color-mix(in srgb,var(--vl-tone,#bfa480) 45%,#32261f),transparent);
+  }
+}
+#productModal #veilProduct #detailThumbs .slider-dot.active{box-shadow:inset 0 0 0 1px var(--vl-gold)}
+#productModal #veilProduct .review-summary-line{display:grid;gap:5px;font-size:14px;color:var(--vl-dim)}
+#productModal #veilProduct .review-summary-line strong{font:400 26px/1.15 var(--aerlon-editorial);color:var(--ink)}
+#productModal #veilProduct .ape-rating-row[aria-pressed=true]{font-weight:700;text-decoration:underline}
+#productModal #veilProduct .ape-rating-row:disabled{cursor:default;opacity:.78}
+#productModal #veilProduct #reviewList>button,#veilProduct .vl-reviews>button{color:var(--vl-gold);background:none;border:0;text-decoration:underline;font-size:14px}

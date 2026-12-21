@@ -153,7 +153,7 @@ const shirt={
   assert.equal(await loc('#detailImageCounter').innerText(),'6 / 6');
   await shot('actions');
   assert.ok(await loc('#detailSizeOptions').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
-  assert.ok(await loc('#productModal .modalhead button').evaluate(el=>el.getBoundingClientRect().top>=el.closest('.productbox').getBoundingClientRect().top));
+  assert.ok(await loc('#productModal .modalhead [data-close]').evaluate(el=>el.getBoundingClientRect().top>=el.closest('.productbox').getBoundingClientRect().top));
   await click('#detailAdd');
   await loc('#drawer.show').waitFor();
   await shot('bag');

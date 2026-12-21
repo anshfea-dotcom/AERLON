@@ -36,7 +36,7 @@ const server=http.createServer((req,res)=>{
  const base="http://127.0.0.1:"+server.address().port+"/admin.html";
  let browser;
  try{
-   browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
+   browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,headless:true,args:["--no-sandbox"]});
    for(const width of [320,390,768,1366]){
      const mobile=width<=768;
      const context=await browser.newContext({viewport:{width,height:844},isMobile:mobile,hasTouch:mobile,reducedMotion:"reduce"});
@@ -94,6 +94,14 @@ const server=http.createServer((req,res)=>{
        await form.waitFor({state:"visible"});
        await form.locator('input[name="name"]').fill("AERLON browser stock test");
        await form.locator('input[name="price"]').fill("999");
+       await form.locator('#styleFabric').fill('Cotton blend');
+       await form.locator('#style-fabricGsm').fill('210');
+       await form.locator('#style-neckline').fill('Classic collar');
+       await form.locator('#style-weave').fill('Twill');
+       await form.locator('#style-closure').fill('Buttons');
+       await form.locator('#style-sleeve').fill('Short sleeves');
+       await form.locator('#style-construction').fill('Chest pocket');
+       assert.ok(await form.locator('.garment-editor').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
        await form.locator('#productAddColor').click();
        await form.getByRole('textbox',{name:'Colour name'}).fill('Coffee Brown');
        await form.getByRole('textbox',{name:'Colour name'}).press('Tab');
@@ -116,6 +124,9 @@ const server=http.createServer((req,res)=>{
        await page.waitForFunction(()=>!document.querySelector("#productForm"),{timeout:10000});
        assert.deepEqual(posted.stockGrid.map(({color,size,quantity})=>({color,size,quantity})),[{color:"Coffee Brown",size:"XS",quantity:3},{color:"Coffee Brown",size:"M",quantity:8}]);
        assert.equal(posted.stock,11);
+       for(const [name,value] of Object.entries({fabric:'Cotton blend',fabricGsm:'210',neckline:'Classic collar',weave:'Twill',closure:'Buttons',sleeve:'Short sleeves',construction:'Chest pocket'})){
+         assert.equal(posted[name],value);
+       }
        assert.deepEqual(posted.colors,["Coffee Brown"]);
        assert.equal(posted.colorHexes["Coffee Brown"],"#6F4E37");
        console.log("PASS admin product browser: Coffee Brown XS=3, M=8, responsive editor and atomic save payload at "+width+"px");

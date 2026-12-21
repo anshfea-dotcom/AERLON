@@ -307,7 +307,7 @@ async function openCheckout(page,url){
    const gridTag=document.querySelector('#products .rack-item .aerlon-price-tag')||document.querySelector('#products .aerlon-price-tag');
    return {role:modal.getAttribute('role'),modalOpen:modal.classList.contains('show'),
      boxWidth:box.clientWidth,scrollWidth:box.scrollWidth,viewport:innerWidth,galleryHeight:gallery.height,
-     wishHeight:wish.height,cartHeight:cart.height,buyHeight:buy.height,wishWidth:wish.width,cartWidth:cart.width,
+     wishHeight:wish.height,cartHeight:cart.height,buyHeight:buy.height,wishWidth:wish.width,cartWidth:cart.width,buyWidth:buy.width,
      wishTop:wish.top,cartTop:cart.top,buyTop:buy.top,shareTop:share.top,shareHeight:share.height,
      priceText:tag.textContent,tagBackground:getComputedStyle(tag).backgroundColor===getComputedStyle(gridTag).backgroundColor,
      tagShape:getComputedStyle(tag).clipPath===getComputedStyle(gridTag).clipPath,
@@ -315,7 +315,7 @@ async function openCheckout(page,url){
  });
  assert.equal(popupLayout.role,'dialog');assert.equal(popupLayout.modalOpen,true);
  assert.ok(popupLayout.scrollWidth<=popupLayout.boxWidth+2,JSON.stringify(popupLayout));
- const galleryTarget=popupLayout.viewport<=700?Math.max(240,Math.min(page.viewportSize().height*.45,popupLayout.viewport,410)):Math.max(240,Math.min(page.viewportSize().height*.42,350));
+ const galleryTarget=popupLayout.viewport<=760?Math.max(240,Math.min(page.viewportSize().height*.43,popupLayout.viewport,425)):Math.max(340,Math.min(page.viewportSize().height*.57,570));
  assert.ok(Math.abs(popupLayout.galleryHeight-galleryTarget)<=3,JSON.stringify(popupLayout));
  assert.equal(await page.locator('#detailImage').evaluate(img=>getComputedStyle(img).objectFit),'contain');
  assert.equal(popupLayout.wishHeight,popupLayout.cartHeight);
@@ -326,9 +326,10 @@ async function openCheckout(page,url){
  assert.deepEqual(await page.evaluate(()=>orderProductSizes(['XXL','M','XS','XL','L','S','XXXL','2XL','One Size'])),['XS','S','M','L','XL','XXL','2XL','XXXL','One Size']);
  assert.deepEqual(await page.evaluate(()=>orderProductSizes(['42','36','40','38','Custom'])),['36','38','40','42','Custom']);
  assert.ok(await page.locator('#detailSizeOptions .size-option').first().evaluate(el=>el.getBoundingClientRect().height===44));
- assert.ok(Math.abs(popupLayout.wishWidth-popupLayout.cartWidth)<1);
+ assert.equal(popupLayout.wishWidth,44);
+ assert.ok(Math.abs(popupLayout.buyWidth-popupLayout.cartWidth)<1);
  assert.equal(popupLayout.wishTop,popupLayout.cartTop);
- assert.ok(popupLayout.buyTop>popupLayout.cartTop&&popupLayout.shareTop>popupLayout.buyTop);
+ assert.ok(popupLayout.buyTop===popupLayout.cartTop&&popupLayout.shareTop<popupLayout.buyTop);
  assert.match(popupLayout.priceText,/₹1,000/);
  assert.ok(popupLayout.tagBackground&&popupLayout.tagShape);
  assert.equal(popupLayout.descOpen,false);
@@ -344,11 +345,11 @@ async function openCheckout(page,url){
  console.log("PASS compact product popup geometry and theme at "+page.viewportSize().width+"px");
  assert.equal(await page.locator("#detailSize").inputValue(),"","Size must never be preselected");
  const signature=page.locator("#aerlonProductExperience");
- assert.equal(await signature.locator('[role="tab"]').count(),4);
+ assert.equal(await signature.locator('[role="tab"]').count(),3);
  assert.equal(await page.locator("#deliveryPin").isVisible(),true,"Delivery checker is immediately available");
  assert.equal(await page.locator("#apeWriteReview").getAttribute("open"),null);
  assert.equal(await page.locator("#apeFit").isVisible(),true);
- assert.equal(await page.locator("#apeTitle").innerText(),"Designed around you.");
+ assert.equal(await page.locator("#apeTitle").innerText(),"Product details");
  assert.equal(await page.locator("#apeFitName").innerText(),"Relaxed fit");
  assert.equal(await page.locator("#apeFitScale").isVisible(),true);
  assert.equal(await page.locator("#apeFitScale .ape-fit-track i").nth(3).evaluate(el=>el.classList.contains("active")),true);
@@ -375,7 +376,8 @@ async function openCheckout(page,url){
  await verifiedEstimate.waitFor({state:"visible"});
  assert.match(await verifiedEstimate.innerText(),/Standard estimate; courier serviceability and final ETA are not yet confirmed\./i);
  await page.locator("#apeRatingLink").click();
- assert.equal(await page.locator("#apeTabReviews").getAttribute("aria-selected"),"true");
+ assert.equal(await page.locator("#apeReviews").isVisible(),true);
+ assert.equal(await page.locator("#aerlonProductExperience #apeReviews").count(),0);
  await page.locator("#reviewList .verified-purchase").waitFor({state:"visible"});
  assert.ok((await page.locator("#reviewList .review-summary-line").innerText()).includes("4.0 / 5"));
  const reviewStyle=await page.evaluate(()=>{
@@ -386,10 +388,14 @@ async function openCheckout(page,url){
      submit:q('#reviewForm>button')!==null};
  });
  assert.ok(reviewStyle.cream&&reviewStyle.stars&&reviewStyle.submit,JSON.stringify(reviewStyle));
- assert.equal(reviewStyle.filter,34);
+ assert.equal(reviewStyle.filter,40);
  await page.getByRole("combobox",{name:"Filter reviews by rating"}).selectOption("3");
  assert.equal(await page.locator("#reviewList .reviewitem").count(),1);
  assert.equal(await page.locator(".ape-rating-row").count(),5);
+ await page.click('.ape-rating-row[data-score="5"]');
+ assert.equal(await page.locator("#reviewList .reviewitem").count(),1);
+ assert.equal(await page.locator(".review-controls select").first().inputValue(),"5");
+ await page.click('.ape-rating-row[data-score="3"]');
  await page.locator("#apeWriteReview summary").click();
  assert.equal(await page.locator("#reviewText").isVisible(),true);
  await page.locator("#apeWriteReview summary").click();
@@ -469,7 +475,8 @@ async function phaseSevenCheck(browser,url,width){
    assert.equal(new URL(page.url()).searchParams.has("intent"),false);
    await page.goto(url+"?product=qa-shirt&intent=review");
    await page.waitForSelector("#reviewText");
-   assert.equal(await page.locator("#apeTabReviews").getAttribute("aria-selected"),"true");
+   assert.equal(await page.locator("#apeReviews").isVisible(),true);
+ assert.equal(await page.locator("#aerlonProductExperience #apeReviews").count(),0);
    await page.goto(url+"?product=retired&intent=buy-again");
    await page.waitForSelector("#products .product-open");
    assert.equal(await page.locator("#productModal").isVisible(),false);
@@ -496,10 +503,22 @@ async function phaseSixCheck(browser,url,width){
    await page.fill('#styleFabric','Cotton blend');
    await page.fill('#styleFit','Relaxed fit');
    await page.fill('#styleCare','Cold wash');
+   await page.fill('#style-fabricGsm','240');
+   await page.fill('#style-weave','Twill');
+   await page.fill('#style-closure','Snap buttons');
+   await page.fill('#style-sleeve','Long sleeves');
+   await page.fill('#style-neckline','Band collar');
+   await page.fill('#style-construction','Side vents');
    await page.click('#styleAdd');
    for(const [key,value] of Object.entries(valid))await page.fill('[data-measure="'+key+'"]',String(value));
    const fields=parse(await page.evaluate(()=>Object.fromEntries(new FormData(document.getElementById('productForm')))));
    assert.deepEqual(fields.garmentMeasurements,[valid]);
+   assert.equal(fields.fabricGsm,'240');
+   assert.equal(fields.neckline,'Band collar');
+   assert.throws(()=>parse({fabricGsm:'-30'}),e=>e.status===400);
+   assert.throws(()=>parse({sleeve:'a'.repeat(81)}),e=>e.status===400);
+   assert.deepEqual(parse({fabricGsm:''}),{fabricGsm:''});
+   assert.deepEqual(parse({stock:10}),{});
    await page.route('**/api/products',r=>r.fulfill({json:{products:[{...product,...fields}]}}));
    await page.goto(url);
    await page.locator('#products .product-open').first().click();
@@ -509,6 +528,26 @@ async function phaseSixCheck(browser,url,width){
    assert.deepEqual(await page.locator('#styleChart tbody tr > *').allTextContents(),['M','19.25','26']);
    assert.equal(await page.locator('#apeMaterial').textContent(),'Cotton blend');
    assert.equal(await page.locator('#apeCare').textContent(),'Cold wash');
+   await page.click('#vlLens');
+   assert.ok(await page.isHidden('#vlPoints'));
+   await page.click('#vlLens');
+   await page.click('#vlPoints .lower');
+   assert.match(await page.innerText('#vlNote'),/Cotton blend · 240 GSM · Twill/);
+   await page.keyboard.press('Escape');
+   assert.ok(await page.isVisible('#productModal'));
+   assert.ok(await page.isHidden('#vlNote'));
+   await page.click('#vlPoints .upper');
+   await page.click('#vlExplore');
+   assert.ok(await page.isVisible('#apeFabric'));
+   for(const text of ['240 GSM','Band collar','Twill','Long sleeves','Snap buttons','Side vents'])
+     assert.ok((await page.innerText('#vlSpecs')).includes(text),text);
+   assert.ok(await page.isVisible('#apeReviews'));
+   await page.click('#apeTabReviews');
+   await page.click('#apeWriteReview summary');
+   await page.click('#interactiveStars [data-rating="3"]');
+   await page.keyboard.press('ArrowRight');
+   assert.equal(await page.inputValue('#reviewRating'),'4');
+   await page.click('#apeWriteReview summary');
    await page.locator('#detailSizeOptions .size-option').filter({hasText:/^S$/}).click();
    assert.match(await page.innerText('#styleMeasureHelp'),/not listed/);
    assert.ok(await page.locator('.productbox').first().evaluate(el=>el.scrollWidth<=el.clientWidth+2));
