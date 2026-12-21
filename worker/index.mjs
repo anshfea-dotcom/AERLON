@@ -197,7 +197,8 @@ export default {
       const asset = await bindings.ASSETS.fetch(path === url.pathname ? request : new Request(target, request));
       if (asset.ok || asset.status === 304) {
         const headers = new Headers(asset.headers);
-        headers.set("Cache-Control", "public, max-age=300, must-revalidate");
+        const photo = /^\/assets\/images\/catalogue\/[a-f0-9]{24}-(?:160|480|1280)\.webp$/.test(path);
+        headers.set("Cache-Control", photo ? "public, max-age=2592000, immutable" : "public, max-age=300, must-revalidate");
         headers.set("X-Content-Type-Options", "nosniff");
         return new Response(asset.body, {status:asset.status, headers});
       }

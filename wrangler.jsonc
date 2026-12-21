@@ -1,6 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "aerlon-production",
+  "build": { "command": "node scripts/catalogue-assets.cjs" },
   "main": "worker/index.mjs",
   "compatibility_date": "2026-08-04",
   "compatibility_flags": [

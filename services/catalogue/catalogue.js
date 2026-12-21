@@ -1,3 +1,11 @@
+// Only expose derivatives generated for the current product and exact source URL.
+const photoIndex = require('./photo-index.json');
+function catalogueAssets(product) {
+  const photos = [product.image,...(Array.isArray(product.images) ? product.images : [])];
+  return Object.fromEntries(photos.filter(url => typeof url === 'string' && Object.hasOwn(photoIndex,url))
+    .map(url => [url,photoIndex[url]]));
+}
+
 function cleanText(value, max = 300) {
   return typeof value === "string"
     ? value.trim().slice(0, max)
@@ -35,6 +43,11 @@ function storefrontProduct(product) {
   }else{
     if(name)result.name=name.replace(/^aerlon™?\s+(?:[—–]\s*)?/i,'AERLON™ ');
     if(description)result.description=description;
+  }
+  // Only this specific legacy photo has been visually verified. Remove the notice
+  // automatically when that image leaves the gallery.
+  if (!result.labelNote && Array.isArray(result.images) && result.images.includes('https://i.ibb.co/6RRXtRBB/file-00000000d15c8211822a238bacef593e.png')) {
+    result.labelNote='Earlier photography • One image shows our previous ModeCraft branding.';
   }
   return result;
 }
@@ -115,6 +128,7 @@ async function readCatalogue(pool) {
     lowStockThreshold,
     products: activeProducts.map(product => ({
       ...storefrontProduct(product),
+      photoAssets: catalogueAssets(product),
       colorVariants: safeLinksByParent.get(String(product.id)) || {},
       isColorVariantChild: claimedChildren.has(String(product.id)),
       inventoryVariants: inventoryByProduct.get(String(product.id)) || []

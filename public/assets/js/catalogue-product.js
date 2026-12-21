@@ -3,7 +3,10 @@ const rupeeFormatter = new Intl.NumberFormat("en-IN", {
   currency: "INR",
   minimumFractionDigits: 0, maximumFractionDigits: 2
 });
-const money = value => rupeeFormatter.format(value);
+const paiseFormatter = new Intl.NumberFormat("en-IN", {
+  style: "currency", currency: "INR", minimumFractionDigits: 2, maximumFractionDigits: 2
+});
+const money = value => (Math.round(Number(value)*100)%100 ? paiseFormatter : rupeeFormatter).format(value);
 function effectivePrice(p){const original=Number(p?.price)||0,sale=Number(p?.salePrice);return p?.salePrice!==null&&p?.salePrice!==undefined&&p?.salePrice!==""&&Number.isFinite(sale)&&sale>0&&sale<original?sale:original}
 function makePriceElement(p,className="price",quantity=1){
   const el=document.createElement("div");
@@ -61,4 +64,95 @@ function orderProductSizes(sizes){
     return [2,0];
   };
   return [...sizes].sort((a,b)=>{const x=rank(a),y=rank(b);return x[0]-y[0]||x[1]-y[1]});
+}
+
+// Keep source URLs in the catalogue for sharing, SEO and recovery. Prefer a
+// same-origin derivative only when this exact photo made it into the build.
+function productImages(p) {
+  const images = Array.isArray(p.images) ? [...p.images] : [];
+  if (p.image && !images.includes(p.image)) images.unshift(p.image);
+  return [...new Set(images.filter(value => typeof value==='string' && value.trim()))];
+}
+const lastGoodPhoto = new Map();
+function photoCandidates(product, source, width) {
+  const key = product.photoAssets?.[source];
+  if (!/^[a-f0-9]{24}$/.test(key || '')) return [source];
+  return ['/assets/images/catalogue/'+key+'-'+width+'.webp', source];
+}
+
+// A request owns its own image. A superseded request can never change a visible one.
+function preparePhoto(sources, priority='auto') {
+  const image = new Image();
+  image.decoding='async';
+  image.fetchPriority=priority;
+  image.draggable=false;
+  let cancel;
+  const ready=new Promise(resolve=>{
+    let timer, attempt=0, done=false;
+    function finish(success) {
+      if(done)return;
+      done=true;
+      clearTimeout(timer);
+      image.onload=image.onerror=null;
+      if (!success) image.removeAttribute('src');
+      resolve(success ? image : null);
+    }
+    cancel=()=>finish(false);
+    function next() {
+      clearTimeout(timer);
+      if (done || attempt===sources.length) return finish(false);
+      const src=sources[attempt++];
+      const token=attempt;
+      image.onload=async()=>{
+        try {
+          if(image.decode) await image.decode();
+          if(token===attempt && !done) image.naturalWidth ? finish(true) : next();
+        } catch { if(token===attempt && !done) next(); }
+      };
+      image.onerror=()=>{if(token===attempt)next()};
+      timer=setTimeout(next,src.startsWith('/assets/images/catalogue/')?3200:7000);
+      image.src=src;
+    }
+    next();
+  });
+  return {image,ready,cancel};
+}
+
+// Lazy thumbnails start their timeout only once they are near the viewport.
+const thumbnailObserver=typeof IntersectionObserver==='undefined'?null:new IntersectionObserver(entries=>{
+  for(const {target,isIntersecting} of entries) {
+    if(!target.isConnected || isIntersecting)thumbnailObserver.unobserve(target);
+    if(isIntersecting && target.isConnected) target._startThumbnail?.();
+  }
+},{rootMargin:'240px'});
+function catalogueThumbnail(img,product,width=480) {
+  img._cancelThumbnail?.();
+  thumbnailObserver?.unobserve(img);
+  const sources=productImages(product);
+  const last=lastGoodPhoto.get(product.id);
+  const preferred=last && sources.includes(last) ? last : sources[0];
+  const choices=[...new Set([preferred,...sources])].filter(Boolean).slice(0,2);
+  let cancelled=false, request;
+  img._cancelThumbnail=()=>{cancelled=true;request?.cancel()};
+  img.removeAttribute('src');
+  img.style.visibility='hidden';
+  img._startThumbnail=async()=>{
+    delete img._startThumbnail;
+    for (const url of choices) {
+      request=preparePhoto(photoCandidates(product,url,width),width===160?'auto':'low');
+      const photo=await request.ready;
+      if (cancelled || !img.isConnected) return;
+      if (!photo) continue;
+      img.src=photo.src;
+      img.style.visibility='visible';
+      return;
+    }
+    if (!cancelled) {
+      img.src='/assets/images/photo-unavailable.svg';
+      img.alt='Photo unavailable';
+      img.style.visibility='visible';
+    }
+  };
+  if (thumbnailObserver) thumbnailObserver.observe(img);
+  else img._startThumbnail();
 }

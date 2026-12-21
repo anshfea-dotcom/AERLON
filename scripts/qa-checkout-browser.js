@@ -333,8 +333,10 @@ async function openCheckout(page,url){
  assert.ok(popupLayout.tagBackground&&popupLayout.tagShape);
  assert.equal(popupLayout.descOpen,false);
  await page.locator('#detailThumbs button').nth(1).click();
+ await page.waitForFunction(()=>document.querySelector('#detailImageCounter').innerText==='2 / 2' && document.querySelector('#detailImage').naturalWidth>0);
  assert.equal(await page.locator('#detailImageCounter').innerText(),'2 / 2');
  await page.locator('#detailThumbs button').first().click();
+ await page.waitForFunction(()=>document.querySelector('#detailImageCounter').innerText==='1 / 2' && document.querySelector('#detailImage').naturalWidth>0);
  assert.equal(await page.locator('#detailImageCounter').innerText(),'1 / 2');
  await page.locator('#detailDescriptionPanel summary').click();
  assert.equal(await page.locator('#detailDescription').isVisible(),true);

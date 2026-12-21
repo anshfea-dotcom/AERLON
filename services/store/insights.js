@@ -1,5 +1,5 @@
 "use strict";
-const kinds = ["visit","product","size","bag","checkout","confirmation","empty","emptyExit","support"];
+const kinds = ["visit","product","size","bag","checkout","confirmation","empty","emptyExit","support","photoError","photoRetry"];
 // Known keys only. Lock counter rows in the same order for concurrent batches.
 const increment = `
  INSERT INTO store_settings AS s(key,data)

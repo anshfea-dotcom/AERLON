@@ -2,7 +2,8 @@
   "use strict";
   const steps={visit:"Visits",product:"Product opened",size:"Size chosen",bag:"Added to bag",
     checkout:"Checkout started",confirmation:"Confirmation shown",empty:"Empty results",
-    emptyExit:"Left with empty results",support:"Contact link clicked"};
+    emptyExit:"Left with empty results",support:"Contact link clicked",
+    photoError:"Gallery photo failed",photoRetry:"Retried gallery photo"};
   const outcomes={placed:"Orders placed",cancelled:"Cancelled",delivered:"Delivered",
     settled:"Paid & delivered",gross:"Paid & delivered total",discounts:"Discounts on those orders",
     cod:"COD orders",rto:"COD orders returned to origin",returns:"Returned units received",

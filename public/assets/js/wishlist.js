@@ -88,8 +88,7 @@ function createCard(product) {
     buy.disabled=!options[select.value];
     const source = options[select.value]?.source || product;
     image.alt=source.name||product.name;
-    const src = source.image || product.image;
-    if (src) image.src = src;
+    catalogueThumbnail(image,source);
     card.querySelector('.pricing').replaceChildren(makePriceElement(source));
   };
   select.onchange = update;
@@ -117,7 +116,7 @@ function render() {
   grid.replaceChildren(...items.map(createCard));
   const count = items.length;
   const noun = count === 1 ? 'Item' : 'Items';
-  byId('count').textContent = count + ' Saved ' + noun;
+  byId('savedItemsCount').textContent = count + ' Saved ' + noun;
   byId('summaryCount').textContent = count + ' ' + noun + ' in Wishlist';
   document.querySelector('.summary').hidden = !count;
   byId('empty').hidden = !!count;

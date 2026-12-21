@@ -61,7 +61,14 @@ const shirt={
     await send('touchEnd');
   }
   const photo='#products .rack-feature .pic img';
-  const src=sel=>loc(sel).first().getAttribute('src');
+  // A selected frame is committed only once the image has decoded.
+  const frame=async (sel,expected)=>{
+    await page.waitForFunction(([selector,src])=>{
+      const image=document.querySelector(selector);
+      return image?.getAttribute('src')===src && image.complete && image.naturalWidth>0;
+    },[sel,expected],{timeout:2500});
+    assert.equal(await loc(sel).first().getAttribute('src'),expected);
+  };
   if(width<600){
     await swipe(photo);
     await page.waitForFunction(sel=>document.querySelector(sel).src.endsWith('cuff.svg'),photo,{timeout:1500});
@@ -71,13 +78,16 @@ const shirt={
   }
   if(width===390){
     await swipe(photo,-1);
+    await frame(photo,'/back.svg');
     await click(photo);
-    assert.equal(await src('#detailImage'),'/back.svg');
+    await frame('#detailImage','/back.svg');
     await page.keyboard.press('Escape');
     await swipe(photo);
+    await frame(photo,'/shirt.svg');
   }
   await shot('pick');
   await click('#products .rack-feature .pic img');
+  await frame('#detailImage','/shirt.svg');
   await shot('product');
   const dims=await page.evaluate(()=>[document.querySelector('#detailBuyNow').getBoundingClientRect().bottom,innerHeight,document.querySelector('.productbox').getBoundingClientRect().bottom,document.documentElement.scrollWidth]);
   // Portrait images stay uncropped. On small screens scroll to the buying controls.
@@ -85,16 +95,16 @@ const shirt={
   assert.equal(await loc('#detailThumbs button').count(),6);
   if(width<600){
     await swipe('#detailImage');
-    assert.equal(await src('#detailImage'),'/cuff.svg');
+    await frame('#detailImage','/cuff.svg');
     assert.ok(await loc('#imageZoomOverlay').isHidden());
     await swipe('#detailImage',-1);
-    assert.equal(await src('#detailImage'),'/shirt.svg');
+    await frame('#detailImage','/shirt.svg');
     await swipe('#detailImage',-1);
     await swipe('#detailImage',-1);
-    assert.equal(await src('#detailImage'),'/left.svg');
+    await frame('#detailImage','/left.svg');
     assert.equal(await loc('#detailImageCounter').innerText(),'3 / 6');
     await swipe('#detailImage',0.05,100);
-    assert.equal(await src('#detailImage'),'/left.svg');
+    await frame('#detailImage','/left.svg');
     await click('#detailThumbs button:first-child');
   }else{
     const hero=await loc('#detailImage').boundingBox();
@@ -102,21 +112,23 @@ const shirt={
     await page.mouse.down();
     await page.mouse.move(hero.x+190,hero.y+110,{steps:6});
     await page.mouse.up();
-    assert.equal(await src('#detailImage'),'/cuff.svg');
+    await frame('#detailImage','/cuff.svg');
     assert.ok(await loc('#imageZoomOverlay').isHidden());
   }
   await click('#detailThumbs button:nth-child(6)');
+  await frame('#detailImage','/cuff.svg');
   assert.equal(await loc('#detailImageCounter').innerText(),'6 / 6');
   await loc('.detailhero').press('ArrowRight');
+  await frame('#detailImage','/shirt.svg');
   assert.equal(await loc('#detailImageCounter').innerText(),'1 / 6');
   await loc('.detailhero').press('Enter');
   await loc('#imageZoomOverlay').waitFor();
   if(width<600){
     await swipe('#zoomedProductImage');
-    assert.equal(await src('#zoomedProductImage'),'https://shop.test/cuff.svg');
-    assert.equal(await src('#detailImage'),'/cuff.svg');
+    await frame('#zoomedProductImage','https://shop.test/cuff.svg');
+    await frame('#detailImage','/cuff.svg');
     await swipe('#zoomedProductImage',-1);
-    assert.equal(await src('#detailImage'),'/shirt.svg');
+    await frame('#detailImage','/shirt.svg');
   }
   await page.keyboard.press('Escape');
   assert.ok(await loc('#imageZoomOverlay').isHidden());
@@ -131,8 +143,13 @@ const shirt={
   assert.equal(await loc('#sizeGuideToggle').getAttribute('aria-expanded'),'true');
   await click('#sizeGuideToggle');
   await click('#detailSizeOptions button:text-is("M")');
+  const previousPhoto=await loc('#detailImage').getAttribute('src');
   await click('#detailThumbs button:nth-child(5)');
-  await page.waitForFunction(()=>document.querySelector('#detailImage').src.endsWith('cuff.svg')&&document.querySelector('#detailImage').naturalWidth>0);
+  await loc('#productModal .photo-retry:visible').waitFor();
+  await frame('#detailImage',previousPhoto);
+  assert.match(await loc('#detailImageCounter').innerText(),/Photo 5 unavailable/);
+  await click('#detailThumbs button:nth-child(6)');
+  await frame('#detailImage','/cuff.svg');
   assert.equal(await loc('#detailImageCounter').innerText(),'6 / 6');
   await shot('actions');
   assert.ok(await loc('#detailSizeOptions').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
