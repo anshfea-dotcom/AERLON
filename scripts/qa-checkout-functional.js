@@ -126,6 +126,12 @@ async function checkoutTest(){
   const first=await send("GIFT",crypto.randomUUID(),{giftCode});
   assert.equal(first.statusCode,201,JSON.stringify(first.body));
   assert.equal(first.body.ok,true);
+  assert.equal(first.body.receipt.total,1079);
+  assert.equal(first.body.receipt.paymentStatus,"paid");
+  assert.equal(first.body.receipt.items[0].quantity,1);
+  assert.equal(first.body.receipt.firstName,orders.get(first.body.orderId).customer.name.split(/\s+/)[0]);
+  assert.ok(!JSON.stringify(first.body.receipt).includes(giftCode));
+  assert.ok(!Object.hasOwn(first.body.receipt,"email") && !Object.hasOwn(first.body.receipt,"phone"));
   assert.equal(balance,0);
   assert.equal(ledger.length,1);
   assert.equal(ledger[0].paise,107900);
@@ -159,6 +165,8 @@ async function checkoutTest(){
   const cod=await send("COD",crypto.randomUUID());
   assert.equal(cod.statusCode,201,JSON.stringify(cod.body));
   assert.equal(orders.get(cod.body.orderId).paymentStatus,"pending");
+  assert.equal(cod.body.receipt.paymentStatus,"pending");
+  assert.equal(cod.body.receipt.shipping,79);
   assert.equal(balance,0);
   assert.equal(ledger.length,1);
   assert.ok(commits>=2);

@@ -226,7 +226,7 @@ const server=http.createServer(async(req,res)=>{
    if(pathname==="/api/orders/cod"||pathname==="/api/orders/gift"){
      if(pathname==="/api/orders/gift")data.gifts.push(input);
      else data.orders.push(input);
-     return reply(res,201,{ok:true,orderId:"TEST-"+(data.orders.length+data.gifts.length),message:"Order placed."});
+     return reply(res,201,{ok:true,orderId:"TEST-"+(data.orders.length+data.gifts.length),message:"Order placed.",receipt:{firstName:"Aarav",city:"Varanasi",state:"Uttar Pradesh",items:[{name:"Test Shirt",size:"M",color:"Black",quantity:1,unitPrice:1000}],subtotal:1000,discount:input.couponCode?100:0,shipping:79,total:input.expectedTotal,currency:"INR",paymentMethod:pathname.endsWith("gift")?"GIFT":"COD",paymentStatus:pathname.endsWith("gift")?"paid":"pending"}});
    }
    return reply(res,200,{ok:true,products:[],orders:[],reviews:[],summary:{},banners:[],settings:{},items:[]});
  }
@@ -837,6 +837,10 @@ async function productOfferTiming(browser,url,width){
    assert.ok((await page.locator("#checkoutDockTotal").innerText()).includes("979"),"Coupon is preserved across stage changes");
    await page.locator("#placeOrder").click();
    await page.locator("#orderSuccessModal.show").waitFor({timeout:10000});
+   assert.equal(await page.locator("#orderSuccessTitle").textContent(),"Thank you, Aarav.");
+   assert.match(await page.locator("#successReceiptTotal").innerText(),/979/);
+   assert.match(await page.locator("#successReceiptPayment").innerText(),/due on delivery/i);
+   assert.match(await page.locator("#successReceiptItems").innerText(),/Test Shirt/);
    await page.locator("#successTrackBtn").click();
    await page.waitForURL("**/track-order.html");
    assert.equal(await page.locator("[name=orderId]").inputValue(),"TEST-1");
@@ -862,6 +866,7 @@ async function productOfferTiming(browser,url,width){
    await page.waitForFunction(()=>document.querySelector("#checkoutGiftMessage").textContent.includes("covers the total"));
    await page.locator("#placeOrder").click();
    await page.locator("#orderSuccessModal.show").waitFor({timeout:10000});
+   assert.match(await page.locator("#successReceiptPayment").innerText(),/Gift card · Paid/);
    assert.equal(data.gifts.length,1);
    assert.equal(data.gifts[0].giftCode,giftCode);
    assert.equal(data.gifts[0].items[0].size,"M");
