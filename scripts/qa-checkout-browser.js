@@ -841,6 +841,14 @@ async function productOfferTiming(browser,url,width){
    assert.match(await page.locator("#successReceiptTotal").innerText(),/979/);
    assert.match(await page.locator("#successReceiptPayment").innerText(),/due on delivery/i);
    assert.match(await page.locator("#successReceiptItems").innerText(),/Test Shirt/);
+   for(const selector of ['#successReceiptPayment','#successReceiptDestination','#successReceiptItems strong','#successReceiptItems li>span','#successReceiptTotal']){
+     const contrast=await page.locator(selector).first().evaluate(el=>{
+       const lum=v=>v.match(/\d+(?:\.\d+)?/g).slice(0,3).map(Number).map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((sum,x,i)=>sum+x*[.2126,.7152,.0722][i],0);
+       const a=lum(getComputedStyle(el).color),b=lum(getComputedStyle(el.closest('.success-receipt')).backgroundColor);
+       return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+     });
+     assert.ok(contrast>=4.5,'Confirmation text contrast: '+selector+' '+contrast);
+   }
    await page.locator("#successTrackBtn").click();
    await page.waitForURL("**/track-order.html");
    assert.equal(await page.locator("[name=orderId]").inputValue(),"TEST-1");
