@@ -22,7 +22,7 @@ require('../services/store/customers')(app, {
   getOrder: async id => {
     if (id === 'QA-ERROR') throw Error('synthetic private failure');
     if (id !== fixture.order.id) return null;
-    return { ...fixture.order, customer: { phone }, internalNote: 'private' };
+    return { ...fixture.order, customer: { phone: fixture.phone || phone }, internalNote: 'private' };
   }
 });
 app.use((error, req, res, next) => sendSafeError(req, res, error));
@@ -42,9 +42,11 @@ const server = http.createServer(app);
    await page.locator('[name=phone]').fill('9999999999');
    await page.locator('#tracking-form button').click();
    await page.getByText('No matching order.',{exact:false}).waitFor();
+   if (width===390) { fixture.phone='+449999999999'; await page.locator('[name=countryCode]').selectOption('+44'); }
    await page.locator('[name=orderId]').fill('QA-TRACK-001');
    await page.locator('#tracking-form button').click();
    await page.locator('#tracking-result').waitFor({state:'visible'});
+   assert.equal(await page.locator('[name=countryCode]').inputValue(),width===390?'+44':'+91');
    assert.equal(await page.locator('[aria-current=step]').count(),1);
    assert.match(await page.locator('[aria-current=step]').innerText(),/Shipped/);
    assert.match(await page.locator('#tracking-result').innerText(),/QA12345/);
@@ -67,7 +69,7 @@ const server = http.createServer(app);
        await page.locator('.tracking-status h2', { hasText: new RegExp(status, 'i') }).waitFor();
      }
      const api = '/api/orders/track';
-     const post = (orderId, number = phone) => page.request.post(new URL(api, page.url()).href, {data:{orderId,phone:number}});
+     const post = (orderId, number = phone) => page.request.post(new URL(api, page.url()).href, {data:{orderId,phone:number,countryCode:'+91'}});
      const valid = await post(fixture.order.id);
      assert.match(valid.headers()['cache-control'], /no-store/);
      assert.deepEqual(Object.keys((await valid.json()).order).sort(), Object.keys(fixture.order).sort());
@@ -83,6 +85,7 @@ const server = http.createServer(app);
      assert.equal(requests, 25);
      assert.equal((await post(fixture.order.id)).status(), 429);
    }
+   delete fixture.phone;
    await page.close();console.log('PASS tracking viewport '+width);
   }
   await require('./qa-store-theme-browser')(browser);
