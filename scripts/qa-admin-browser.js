@@ -31,12 +31,83 @@ const server=http.createServer((req,res)=>{
  res.writeHead(200,{"Content-Type":types[path.extname(file)]||"application/octet-stream"});
  fs.createReadStream(file).pipe(res);
 });
+
+async function checkWorkspaceStartup(browser, base) {
+  const context = await browser.newContext({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
+  const page = await context.newPage();
+  page.setDefaultTimeout(7000);
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  let probe, sessions = 0, orders = 0, analytics = 0, documents = 0;
+  page.on("framenavigated", frame => { if (frame === page.mainFrame()) documents++; });
+  await page.route("**/api/admin/me", async route => {
+    if (++sessions === 1) { probe = route; return; }
+    // The server also includes the verified time in JSON if a proxy drops the header.
+    await route.fulfill({json:{authenticated:true, isOwner:true, role:"owner", username:"qa",
+      permissions:["orders.view","products.view","analytics.view"], sessionRemainingMs:1800000}});
+  });
+  await page.route("**/api/admin/login-challenge", route => route.fulfill({json:{token:"local-test"}}));
+  await page.route("**/api/admin/login", route => route.fulfill({json:{ok:true}}));
+  await page.route("**/api/admin/analytics", route => { analytics++; return route.fulfill({json:{lowStockVariants:1}}); });
+  await page.route("**/api/admin/orders", route => {
+    if (++orders === 1) return route.fulfill({status:503,json:{error:"Temporarily unavailable"}});
+    return route.fulfill({json:{orders:[{id:"QA-001",items:[],createdAt:new Date().toISOString()}]}});
+  });
+  await page.route("**/api/admin/products", route => route.fulfill({json:{products:[{id:"shirt",name:"Test shirt",price:799}]}}));
+  try {
+    await page.goto(base);
+    await page.fill("#username","qa");
+    await page.fill("#password","local-test");
+    await page.tap("#loginButton");
+    await page.locator("#adminRetry").waitFor();
+    await page.waitForFunction(() => document.getElementById("statProducts").textContent === "1");
+    assert.equal(await page.locator("#statOrders").innerText(),"—");
+    assert.equal(orders,1);
+    assert.equal(analytics,1);
+    assert.ok(probe);
+    await probe.fulfill({status:401,json:{error:"No previous session"}});
+    await page.tap("#adminRetry");
+    await page.waitForFunction(() => document.getElementById("statOrders").textContent === "1");
+    assert.equal(await page.locator("#adminLoadNotice").isVisible(),false);
+    assert.equal(orders,2);
+    assert.equal(documents,1,"Late pre-login 401 reloaded the new session");
+    await page.tap("#workspaceMenu");
+    await page.tap('#nav [data-section="orders"]');
+    await page.locator("#section-orders.active #ordersBody").getByText("QA-001").waitFor();
+    await page.tap("#workspaceMenu");
+    await page.tap("#adminNavBack");
+    await page.locator("#section-overview.active").waitFor();
+
+    // A linked order must not steal navigation once the user has moved on.
+    let release;
+    const blocked = new Promise(resolve => { release = resolve; });
+    await page.route("**/api/admin/orders", async route => {
+      await blocked;
+      await route.fulfill({json:{orders:[]}});
+    });
+    await page.goto(base + "?order=QA-001");
+    await page.locator("#section-orders.active").waitFor();
+    assert.equal(await page.inputValue("#orderSearch"),"QA-001");
+    await page.tap("#workspaceMenu");
+    await page.tap('#nav [data-section="products"]');
+    await page.locator("#section-products.active .productcard").waitFor();
+    release();
+    await page.waitForFunction(() => document.getElementById("statOrders").textContent === "0");
+    assert.ok(await page.locator("#section-products.active").isVisible());
+    assert.deepEqual(errors,[]);
+    console.log("PASS admin sign-in, delayed session check, shared reads, retry and linked-order navigation");
+  } finally {
+    await context.close();
+  }
+}
+
 (async()=>{
  await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
  const base="http://127.0.0.1:"+server.address().port+"/admin.html";
  let browser;
  try{
    browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,headless:true,args:["--no-sandbox"]});
+   await checkWorkspaceStartup(browser, base);
    for(const width of [320,390,768,1366]){
      const mobile=width<=768;
      const context=await browser.newContext({viewport:{width,height:844},isMobile:mobile,hasTouch:mobile,reducedMotion:"reduce"});
