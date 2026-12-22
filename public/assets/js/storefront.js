@@ -1014,7 +1014,29 @@ document.addEventListener('keydown',event=>{
     (event.shiftKey?last:first).focus();
   }
 });
-function showOrderSuccess(orderId,message,paymentLabel){
+function showOrderSuccess(orderId,message,paymentLabel,receipt){
+  const title=byId('orderSuccessTitle'), details=byId('successReceiptDetails');
+  const firstName=typeof receipt?.firstName==='string'?receipt.firstName.trim().slice(0,80):'';
+  title.textContent=firstName?'Thank you, '+firstName+'.':'Thank you.';
+  const fmt=v=>typeof v==='number'&&Number.isFinite(v)?new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:2}).format(v):'—';
+  const items=byId('successReceiptItems');items.replaceChildren();
+  const rows=Array.isArray(receipt?.items)?receipt.items:[];
+  for(const item of rows){
+    const li=document.createElement('li'), info=document.createElement('div'), name=document.createElement('strong'), meta=document.createElement('small'), price=document.createElement('span');
+    name.textContent=String(item.name||'Item');
+    meta.textContent=[item.color,item.size,'Qty '+item.quantity].filter(Boolean).join(' · ');
+    price.textContent=fmt(Number(item.unitPrice)*Number(item.quantity));
+    info.append(name,meta);li.append(info,price);items.append(li);
+  }
+  byId('successReceiptSubtotal').textContent=fmt(receipt?.subtotal);
+  byId('successReceiptDiscount').textContent=typeof receipt?.discount==='number'&&receipt.discount>0?'−'+fmt(receipt.discount):fmt(0);
+  byId('successReceiptShipping').textContent=receipt?.shipping===0?'Free':fmt(receipt?.shipping);
+  byId('successReceiptTotal').textContent=fmt(receipt?.total);
+  byId('successReceiptPayment').textContent=receipt?.paymentMethod==='COD'?'Cash on delivery · Due on delivery':receipt?.paymentMethod==='GIFT'&&receipt?.paymentStatus==='paid'?'Gift card · Paid':'Order received';
+  const destination=[receipt?.city,receipt?.state].filter(Boolean).join(', ');
+  byId('successReceiptDestination').textContent=destination;
+  byId('successReceiptDestination').parentElement.hidden=!destination;
+  details.hidden=!(receipt&&rows.length&&typeof receipt.total==='number'&&Number.isFinite(receipt.total));
   byId('successOrderId').textContent=orderId||'Reference unavailable';
   byId('orderSuccessMessage').textContent=message||'Your order has been accepted by the store.';
   byId('successPaymentNote').textContent=paymentLabel==='GIFT'?'Your gift card payment was confirmed. Your order reference is ready.':paymentLabel==='ONLINE'?'Payment verification was completed by the store.':'Your order has been placed successfully. Keep this reference handy to check the latest status.';

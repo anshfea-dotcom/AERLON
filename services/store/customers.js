@@ -328,9 +328,17 @@ module.exports = function registerCustomers(app, { cleanText, pool, hashPassword
     try {
       const orderId = typeof req.body?.orderId === "string" ? req.body.orderId.trim() : "";
       const phone = req.body?.phone;
-      if (!orderId || orderId.length > 100 || typeof phone !== "string" || !/^\d{10}$/.test(phone)) return res.status(400).json({ error: "Enter the order ID and the 10-digit phone number used at checkout." });
+      const countryCode = req.body?.countryCode === undefined ? "+91" : req.body.countryCode;
+      if (!orderId || orderId.length > 100 || typeof phone !== "string" ||
+          typeof countryCode !== "string" || !/^\+[1-9]\d{0,2}$/.test(countryCode) ||
+          !(countryCode === "+91" ? /^\d{10}$/ : /^\d{4,14}$/).test(phone) ||
+          countryCode.length - 1 + phone.length > 15) return res.status(400).json({ error: "Enter the order reference, country calling code and mobile number used at checkout." });
       const order = await getOrder(orderId);
-      if (!order || order.customer?.phone !== phone) return res.status(404).json({ error: "No order found for those details." });
+      const stored = typeof order?.customer?.phone === "string" ? order.customer.phone : "";
+      // Existing Indian orders store ten national digits. For other countries,
+      // only an explicitly international stored number can match; never guess a country.
+      const matches = stored === countryCode + phone || (countryCode === "+91" && stored === phone);
+      if (!order || !matches) return res.status(404).json({ error: "No order found for those details." });
       const shipment = order.shipment || {};
       const history = Array.isArray(order.statusHistory) ? order.statusHistory : [];
       const items = Array.isArray(order.items) ? order.items : [];

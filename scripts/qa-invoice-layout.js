@@ -3,6 +3,9 @@ const assert=require("node:assert/strict");
 const {PassThrough}=require("node:stream");
 const render=require("../services/store/invoice-pdf");
 const register=require("../services/store/invoices");
+const {cleanSignature}=require("../services/store/invoice-signature");
+const {parseGSTRequest}=require("../services/store/gst-invoices");
+const signature="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAeAFADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD3+uL8JfEBfE+vXemSaZJYj7OL3TpHdib608xoxNtKAxgkKQG5IcEcc1Y8cSTajb2fhS0Miz647RTyID+5s1ANw+djKCVIjGcfNKpzxWf8Q9KbTdG0zxNottGt34Wf7RFbx7UVrTbtnhGflQGMZztJGzCjJoA7yiq9hfW+p6dbX9nJ5lrdRJNC+0jcjAFTg8jII61Hquq2Oh6XcanqdzHbWdum+WV+ij+ZJOAAOSSAMk0AGq6rY6Hpdxqep3MdtZ26b5ZX6KP5kk4AA5JIAyTUej65pfiCze70i/gvbdJXhaSF9wDqcEfyI9QQRkEE+d6VpV98VNUt/EfiO2ktvCtu/maRo0vW6Pa4nHQgj7q9CD3UkybniL4epPqMniHwrd/2D4lEUircQIvk3JY7iJ0KkPk5+bGQSGO7aoAB3FFcPoHxA365N4Z8V28Gja/Fs8oGbMF+rYUPAzYzls4Q5btyQwXuKACiiigDn9J0O4j8Uaxr+peQ11cbLWyEZD+TaIMhd2xSGZ2d2GWH3Bk7a6CiigDyfSvE+l/CmXXvDOtz+Tp9lnUNGVeXmtpWOYUHJLJJuGXbLZLcKpIuaB4RvvGOqL4t8fWUZJQrpmgzLvisom/ikUjDSsMZyOOMgEKsfYal4S0jV/Eum69fwyT3emowtkeQmJGJB37DxvGOD9M5KqV3KACiiigDL1/w5pHinS203WrGO7tC4fYxKlWHQqykFT1GQRwSOhNc/wCG9J8X+HNZj0u41OPXPDrpNKt7euwvbdtw2RsckSjB64H8XKhVVu0ooAKKKKAP/9k=";
 
 const seller={legalName:"AERLON Sample Company",address:"Sample Registered Address, India",email:"billing@example.invalid",note:"Thank you for your purchase."};
 const items=[{name:"AERLON Printed Short Kurti",quantity:1,unitPrice:1299,color:"White / Black",size:"M"},{name:"AERLON Relaxed Shirt",quantity:1,unitPrice:1599,color:"Black",size:"L"}];
@@ -27,6 +30,16 @@ async function checkRendering(){
     assert.match(headers["Content-Disposition"],/AERLON/);
     assert.equal(headers["Cache-Control"],"no-store");
   }
+  assert.equal(cleanSignature(signature),signature);
+  for(const value of ["https://example.invalid/signature.jpg","data:image/svg+xml;base64,AAAA","data:image/jpeg;base64,AAAA",signature+"AAAA"]){assert.throws(()=>cleanSignature(value),/valid signature/);}
+  const signed={...commercial,seller:{...seller,signature}};
+  const signedPDF=await pdfSnapshot(render.renderCommercial,signed);
+  assert.match(signedPDF.bytes.toString(),/\/Subtype \/Image/);
+  assert.equal((signedPDF.bytes.toString().match(/\/Type \/Page\b/g)||[]).length,1);
+  const gstSigned=await pdfSnapshot(render.renderGST,{...gst,seller:{...gst.seller,signature}});
+  assert.match(gstSigned.bytes.toString(),/\/Subtype \/Image/);
+  const captured=parseGSTRequest({buyerName:"Buyer",buyerAddress:"Test address",placeOfSupplyName:"Uttar Pradesh",placeOfSupplyCode:"09",lines:[{hsn:"6104",rate:5,gross:1260}]},{id:"SYN",items:[{name:"Garment",quantity:1}],total:1260},{...gst.seller,signature});
+  assert.equal(captured.seller.signature,signature);
   const many={...commercial,items:Array.from({length:22},(_,i)=>({...items[0],name:"AERLON Garment "+i}))};
   const result=await pdfSnapshot(render.renderCommercial,many);
   assert.ok(result.bytes.length>4000,"Long invoice should create a valid PDF");
