@@ -160,6 +160,8 @@ module.exports = function registerStaff(app, { pool, cleanText, safeEqual, getSt
     const user = req.adminSession;
     res.json({
       authenticated: true,
+      // Mirror the verified deadline for clients that cannot read the custom header.
+      sessionRemainingMs: Number(res.get("X-Session-Remaining-Ms")),
       role: user.role,
       username: user.username,
       displayName: user.displayName,
