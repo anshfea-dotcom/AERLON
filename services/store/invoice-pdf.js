@@ -1,5 +1,6 @@
 "use strict";
 const PDFDocument = require("pdfkit");
+const {cleanSignature}=require("./invoice-signature");
 
 // A4, compact champagne editorial layout approved for AERLON.
 // All text and amounts originate from the stored, immutable invoice snapshot.
@@ -43,8 +44,7 @@ function itemHeader(pdf,y,gst) {
 }
 function drawBrand(pdf,kind,x){
   // A restrained champagne corner flourish instead of a full-page background.
-  pdf.moveTo(0,0).lineTo(148,0).bezierCurveTo(115,36,73,61,0,82).closePath().fill(C.pale);
-  pdf.moveTo(10,78).bezierCurveTo(74,61,118,34,160,0).lineWidth(.7).strokeColor(C.gold).stroke();
+  pdf.rect(left,36,3,57).fill(C.gold);
   print(pdf,"A E R L O N",139,42,317,{font:"Times-Roman",size:29,align:"center",height:38});
   print(pdf,"TM",415,46,22,{font:"Helvetica",size:7,color:C.ink,height:12});
   horizontal(pdf,110,C.gold);
@@ -72,11 +72,11 @@ function render(x,res,kind) {
   const customerAddress=gst?buyer.address:[buyer.house,buyer.street,buyer.address,buyer.city,buyer.state,buyer.postalCode].filter(Boolean).join(", ");
   card(pdf,left,205,248,"Seller (AERLON)",seller.legalName||"AERLON",seller.address||"",[seller.gstin?"GSTIN: "+seller.gstin:"",seller.phone]);
   card(pdf,left+260,205,251,"Buyer",buyer.name||"Customer",customerAddress,[gst&&buyer.gstin?"GSTIN: "+buyer.gstin:"",!gst?buyer.phone:""]);
-  let y=itemHeader(pdf,337,gst);
+  let y=itemHeader(pdf,331,gst);
   const rows=Array.isArray(x.items)?x.items:[];
   for(let i=0;i<rows.length;i++){
     const item=rows[i]||{};
-    if(y+44>646){
+    if(y+34>659){
       pdf.addPage();
       print(pdf,"AERLON / "+inv,left,37,width,{font:"Times-Roman",size:15,color:C.gold});
       y=itemHeader(pdf,72,gst);
@@ -85,8 +85,8 @@ function render(x,res,kind) {
     const detail=gst?["HSN "+str(item.hsn||""),str(item.gstRate)+"% GST",item.color,item.size].filter(Boolean).join("  |  "):
       [item.color,item.size].filter(Boolean).join(" / ");
     print(pdf,String(i+1),left+8,y+11,34,{size:8});
-    print(pdf,name,left+48,y+7,gst?190:235,{font:"Helvetica-Bold",size:8.4,height:17});
-    if(detail)print(pdf,detail,left+48,y+25,gst?190:235,{size:7.4,color:C.muted,height:15});
+    print(pdf,name,left+48,y+4,gst?190:235,{font:"Helvetica-Bold",size:8.4,height:17});
+    if(detail)print(pdf,detail,left+48,y+19,gst?190:235,{size:7.4,color:C.muted,height:15});
     if(gst){
       print(pdf,item.quantity,left+255,y+14,30,{size:8.5,align:"right"});
       print(pdf,paisa(item.taxablePaisa),left+288,y+14,73,{size:8,align:"right"});
@@ -98,9 +98,9 @@ function render(x,res,kind) {
       print(pdf,fmt(price),left+337,y+14,77,{size:8,align:"right"});
       print(pdf,fmt(qty*price),left+425,y+14,77,{size:8,align:"right"});
     }
-    y+=44;horizontal(pdf,y,C.edge);
+    y+=34;horizontal(pdf,y,C.edge);
   }
-  if(y+169>730){pdf.addPage();y=60;}
+  if(y+210>780){pdf.addPage();print(pdf,"AERLON / "+inv,left,37,width,{font:"Times-Roman",size:15,color:C.gold});y=60;}
   y+=21;
   print(pdf,gst?"Tax Summary":"Invoice Summary",left,y,225,{font:"Times-Italic",size:14,color:C.ink});
   if(gst){
@@ -135,13 +135,15 @@ function render(x,res,kind) {
   pdf.roundedRect(bx+6,totalY,bw-12,36,5).fill(C.pale);
   print(pdf,"Grand Total",bx+15,totalY+8,96,{font:"Times-Italic",size:13});
   print(pdf,gst?paisa(x.totalPaisa):fmt(x.total),bx+115,totalY+9,bw-131,{font:"Helvetica-Bold",size:10.5,align:"right"});
-  const footerY=y+bh+22;
+  const signature=cleanSignature(x.seller?.signature);
+  if(signature){pdf.image(Buffer.from(signature.slice(23),"base64"),left+2,y+83,{fit:[125,37],align:"left",valign:"center"});}
+  pdf.moveTo(left,y+125).lineTo(left+145,y+125).strokeColor(C.gold).lineWidth(.7).stroke();
+  print(pdf,"Authorized Signatory",left,y+132,150,{size:8,color:C.muted});
+  const footerY=y+bh+10;
   horizontal(pdf,footerY);
-  print(pdf,x.seller?.note||"Thank you for shopping with AERLON.",left,footerY+19,281,{font:"Times-Italic",size:11.5,color:C.ink,height:32});
-  print(pdf,"We appreciate your support.",left,footerY+47,267,{size:7.7,color:C.muted});
-  pdf.moveTo(421,footerY+53).lineTo(right,footerY+53).strokeColor(C.gold).lineWidth(.7).stroke();
-  print(pdf,"Authorized Signatory",403,footerY+61,150,{size:8,align:"right"});
-  if(gst)print(pdf,"Verify all statutory GST/IRN requirements before issue.",left,810,width,{size:7,color:C.muted,height:12});
+  print(pdf,x.seller?.note||"Thank you for shopping with AERLON.",left,footerY+10,511,{font:"Times-Italic",size:11.5,color:C.ink,height:32});
+
+  if(gst)print(pdf,"Verify all statutory GST/IRN requirements before issue.",left,footerY+41,width,{size:7,color:C.muted,height:12});
   pdf.end();
 }
 module.exports={renderCommercial:(x,res)=>render(x,res,"commercial"),renderGST:(x,res)=>render(x,res,"gst")};

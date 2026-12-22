@@ -52,6 +52,7 @@
       const profile=p.profile||{},form=by("v3InvoiceProfile");
        by("v3InvoiceBusinessCard")?.classList.toggle("hidden",!currentUser.isOwner);
       for(const [name,value] of Object.entries(profile)) if(form.elements.namedItem(name)) form.elements.namedItem(name).value=String(value??"");
+      showInvoiceSignature(profile.signature||"");
       const options=(orders.orders||[]).filter(order=>!["cancelled","awaiting_payment"].includes(order.orderStatus));
        invoiceOrders=options;
        renderGstFields();
@@ -191,6 +192,37 @@
   by("v3InvoiceType")?.addEventListener("change",renderGstFields);
   by("v3InvoiceOrder")?.addEventListener("change",renderGstFields);
   by("v3RefreshReports")?.addEventListener("click",loadReports);
+  function showInvoiceSignature(value){
+    const hidden=by("v3InvoiceProfile")?.elements.namedItem("signature"),preview=by("v3InvoiceSignaturePreview");
+    if(!hidden||!preview)return;
+    hidden.value=value;preview.hidden=!value;
+    if(value)preview.src=value;else preview.removeAttribute("src");
+  }
+  let signatureRead=0;
+  by("v3InvoiceSignatureRemove")?.addEventListener("click",()=>{
+    signatureRead++;const picker=by("v3InvoiceSignatureFile");picker.value="";
+    by("v3InvoiceProfile").querySelector('button[type="submit"]').disabled=false;showInvoiceSignature("");
+  });
+  by("v3InvoiceSignatureFile")?.addEventListener("change",async event=>{
+    const file=event.currentTarget.files?.[0],ticket=++signatureRead;
+    if(!file)return;
+    const save=by("v3InvoiceProfile").querySelector('button[type="submit"]');
+    save.disabled=true;
+    let bitmap;
+    try{
+      if(!["image/png","image/jpeg"].includes(file.type)||file.size>2*1024*1024)throw Error("Choose a PNG or JPEG under 2 MB.");
+      bitmap=await createImageBitmap(file);
+      if(!bitmap.width||!bitmap.height||bitmap.width>6000||bitmap.height>6000)throw Error("Signature image dimensions are too large.");
+      const scale=Math.min(1,600/bitmap.width,200/bitmap.height);
+      const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+      const ctx=canvas.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+      let jpeg=canvas.toDataURL("image/jpeg",0.82);
+      if(jpeg.length>80000)jpeg=canvas.toDataURL("image/jpeg",0.55);
+      if(jpeg.length>80000||!jpeg.startsWith("data:image/jpeg;base64,"))throw Error("Signature still too large. Choose a simpler image.");
+      if(ticket===signatureRead)showInvoiceSignature(jpeg);
+    }catch(error){if(ticket===signatureRead)toast(error.message||"Unable to read signature.",true);}
+    finally{bitmap?.close();if(ticket===signatureRead){save.disabled=false;event.target.value="";}}
+  });
   by("v3InvoiceProfile")?.addEventListener("submit",async event=>{
     event.preventDefault();
     const form=event.currentTarget;
