@@ -303,3 +303,15 @@ body:has(#checkout.show){overflow:hidden;overscroll-behavior:none}
 #orderSuccessModal .receipt-grand{border-top:1px solid #77705b;padding-top:10px;font-size:16px;color:#d7c097}
 #orderSuccessModal .receipt-grand dt{color:#d7c097}
 #orderSuccessModal #orderSuccessTitle{overflow-wrap:anywhere}
+/* Store theme resets strong and dd colors; explicitly preserve receipt contrast. */
+#orderSuccessModal.success-modal .success-receipt :is(dd,.receipt-items strong,.receipt-items li>span){color:#f5f0e6!important}
+#orderSuccessModal.success-modal .success-receipt .receipt-grand dd{color:#d7c097!important}
+@media(max-width:600px){
+ #orderSuccessModal.success-modal .success-box{padding:18px 15px!important;max-height:94dvh}
+ #orderSuccessModal.success-modal .success-mark{width:56px;height:56px;margin:0 auto 10px}
+ #orderSuccessModal.success-modal .success-kicker{margin-bottom:4px}
+ #orderSuccessModal.success-modal .success-copy{margin:8px 0}
+ #orderSuccessModal.success-modal .order-reference{margin:10px 0;padding:12px}
+ #orderSuccessModal.success-modal .success-receipt{margin:10px 0;padding:11px}
+ #orderSuccessModal.success-modal .success-actions{margin-top:10px;gap:8px}
+}
