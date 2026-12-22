@@ -497,7 +497,7 @@ function finishCheckout(result,method){
   document.getElementById('couponMessage').textContent='';
   syncPaymentButtons();
   renderCart();
-  showOrderSuccess(result.orderId,result.message,method);
+  showOrderSuccess(result.orderId,result.message,method,result.receipt);
 }
 
 document.getElementById('orderForm').addEventListener('submit',async event=>{

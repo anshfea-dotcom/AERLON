@@ -328,7 +328,19 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
   }
 
   function receipt(order) {
-    if (["COD","GIFT"].includes(order.paymentMethod)) return { ok: true, orderId: order.id, message: order.paymentMethod === "GIFT" ? "Gift card payment confirmed. Your order has been placed." : "Order received. Track it using your order reference." };
+    if (["COD","GIFT"].includes(order.paymentMethod)) return {
+      ok: true, orderId: order.id,
+      message: order.paymentMethod === "GIFT" ? "Gift card payment confirmed. Your order has been placed." : "Order received. Track it using your order reference.",
+      receipt: {
+        firstName: String(order.customer?.name || "").trim().split(/\s+/)[0] || "",
+        createdAt: order.createdAt,
+        city: order.customer?.city || "", state: order.customer?.state || "",
+        items: (order.items || []).map(({name,color,size,quantity,unitPrice})=>({name,color,size,quantity,unitPrice})),
+        subtotal: order.subtotal, discount: order.discount, shipping: order.shipping,
+        total: order.total, currency: order.currency, paymentMethod: order.paymentMethod,
+        paymentStatus: order.paymentStatus
+      }
+    };
     return {
       keyId: process.env.RAZORPAY_KEY_ID, razorpayOrderId: order.razorpayOrderId,
       amount: Math.round(order.total * 100), currency: order.currency,
