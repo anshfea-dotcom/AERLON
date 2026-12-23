@@ -574,10 +574,16 @@ function resetCollectionControls(clearQuery=true){
 document.querySelector('.collection-boxes').addEventListener('click',event=>{
   const button=event.target.closest('button[data-collection]');if(!button)return;
   const key=button.dataset.collection;
-  resetCollectionControls();
-  location.hash=activeCollection===key?'shop':key;
+  const url=new URL(location.href);
+  url.hash=activeCollection===key?'shop':key;
+  url.searchParams.delete('q');
+  history.pushState(null,'',url);
+  resetCollectionControls(false);
+  setCollectionFromHash();
+  byId('shop').scrollIntoView({block:'start'});
 });
-window.addEventListener('hashchange',()=>{
+window.addEventListener('hashchange',event=>{
+  if(event.newURL && event.newURL!==location.href)return;
   if(restoredHashURL===location.href){restoredHashURL='';return;}
   if(productSlug()||new URLSearchParams(location.search).has('product'))return;
   if(collectionKeys.includes(location.hash.slice(1))||location.hash==='#shop'||!location.hash)resetCollectionControls();
@@ -1312,8 +1318,7 @@ function leaveProductAddress(){
   }
 }
 window.addEventListener('popstate',()=>{
-  const hashChange=restoredHashURL=location.href;
-  setTimeout(()=>{if(restoredHashURL===hashChange)restoredHashURL='';},0);
+  restoredHashURL=location.href;
   if(returningToList===location.href){returningToList='';return;}
   returningToList='';
   resetTransientPanels();

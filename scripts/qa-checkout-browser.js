@@ -685,7 +685,10 @@ async function phaseOneCheck(browser,url,width,records){
    assert.ok(await page.locator('#products .product-open').count());
  }
  await page.locator('#aerlonHeaderSearchInput').fill('nomatch777');
- await page.locator('.rack-clear').click();
+ await page.locator('.rack-clear').click().catch(async error=>{
+   console.error('Empty search state',await page.evaluate(()=>[location.hash,document.querySelector('#aerlonHeaderSearchInput').value,document.querySelector('#products').innerText.slice(0,90)]),errors);
+   throw error;
+ });
  assert.equal(await page.locator('#products .product-open').count(),items.length);
  assert.equal(await page.locator('.collection-box[aria-pressed=true]').count(),0);
  assert.equal(new URL(page.url()).hash,'#shop');

@@ -179,9 +179,10 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
 
   async function priceBag(body) {
     if (
-      !Array.isArray(body.items) ||
+      !Array.isArray(body?.items) ||
       body.items.length < 1 ||
-      body.items.length > 30
+      body.items.length > 30 ||
+      body.items.some(item=>!item || typeof item!=='object' || !['number','string'].includes(typeof item.id) || !String(item.id).trim() || String(item.id).length>120)
     ) {
       const error = new Error("Your cart is empty or invalid.");
       error.status = 400;
