@@ -70,6 +70,7 @@ async function scenario(browser,width,coverBytes){
     assert.deepEqual(await tiles.allTextContents(),['Signature Shirts','Kurtis','Accessories']);
     assert.equal(await tiles.first().locator('img').getAttribute('src'),cover);
     await tiles.last().click();
+    await page.waitForFunction(()=>document.querySelector('#shop .heading h2')?.textContent==='Accessories');
     assert.equal(await page.locator('#shop .heading h2').textContent(),'Accessories');
     await page.waitForFunction(()=>document.querySelectorAll('#products .card').length===1);
     assert.match(await page.locator('#products').innerText(),/Sample Accessories/);
