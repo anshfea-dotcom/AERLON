@@ -1077,7 +1077,22 @@ function showOrderSuccess(orderId,message,paymentLabel,receipt){
   byId('successReceiptDestination').textContent=destination;
   byId('successReceiptDestination').parentElement.hidden=!destination;
   details.hidden=!(receipt&&rows.length&&typeof receipt.total==='number'&&Number.isFinite(receipt.total));
-  byId('successOrderId').textContent=orderId||'Reference unavailable';
+  const reference=byId('successOrderId'),copy=byId('copyOrderRef');
+  reference.textContent=orderId||'Reference unavailable';
+  copy.hidden=!orderId;
+  copy.textContent='Copy order ID';
+  copy.onclick=async()=>{
+    try{
+      await navigator.clipboard.writeText(String(orderId));
+      copy.textContent='Order ID copied';
+    }catch{
+      const range=document.createRange();
+      range.selectNodeContents(reference);
+      const selection=window.getSelection();
+      selection.removeAllRanges();selection.addRange(range);
+      copy.textContent='ID selected · Copy manually';
+    }
+  };
   byId('orderSuccessMessage').textContent=message||'Your order has been accepted by the store.';
   byId('successPaymentNote').textContent=paymentLabel==='GIFT'?'Your gift card payment was confirmed. Your order reference is ready.':paymentLabel==='ONLINE'?'Payment verification was completed by the store.':'Your order has been placed successfully. Keep this reference handy to check the latest status.';
   openModal('orderSuccessModal');window.aerlonStep?.("confirmation");

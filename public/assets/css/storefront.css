@@ -1571,3 +1571,6 @@ body.dark .mc-footer{background:#080808;border-top-color:#29231b}
 
 /* An obscured announcement does not need to animate behind store dialogs. */
 body:has(#checkout.show, #settingsModal.show) .announce-track { animation-play-state: paused; }
+
+#orderSuccessModal .order-reference{flex-wrap:wrap}
+#copyOrderRef{padding:5px 9px;min-height:32px;max-width:100%;background:transparent;border:1px solid currentColor;border-radius:10px;color:inherit;font:inherit;font-size:12px;letter-spacing:.02em}

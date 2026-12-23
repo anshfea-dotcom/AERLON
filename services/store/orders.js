@@ -43,61 +43,7 @@ module.exports = function registerOrderManagement(app, { requireAdmin, requirePe
     } catch(error) { next(error); }
   });
 
-  app.get(
-    "/api/admin/customers",
-    requireAdmin,
-    requirePermission("customers.view"),
-    async (_req, res, next) => {
-      try {
-        const result = await pool.query(
-          "SELECT id, name, email, phone, created_at FROM customers ORDER BY created_at DESC LIMIT 1000"
-        );
-        const orders = await getOrders();
-        // Directory reads never change identity. Shared or blank contact
-        // fields must not pull a different person's order into this history.
-        const key = ({email,phone}) => {
-          const a=String(email || "").trim().toLowerCase();
-          const b=String(phone || "").trim();
-          return a && b ? JSON.stringify([a,b]) : null;
-        };
-        const histories = new Map();
-        for (const order of orders) {
-          const k=key(order.customer || {});
-          if (!k) continue;
-          if (!histories.has(k)) histories.set(k, []);
-          histories.get(k).push(order);
-        }
-        const customers = result.rows.map(row => {
-          const history = (histories.get(key(row)) || []).map(order => ({
-            id: order.id,
-            createdAt: order.createdAt,
-            total: Number(order.total || 0),
-            paymentMethod: order.paymentMethod || "—",
-            paymentStatus: order.paymentStatus || "pending",
-            orderStatus: order.orderStatus || "received",
-            address: order.customer?.address || "",
-            city: order.customer?.city || "",
-            postalCode: order.customer?.postalCode || "",
-            items: Array.isArray(order.items) ? order.items : []
-          }));
-          return {
-            id: row.id,
-            name: row.name,
-            email: row.email,
-            phone: row.phone,
-            createdAt: row.created_at,
-            orderCount: history.length,
-            totalSpent: history.filter(o => o.paymentStatus === "paid").reduce((sum, o) => sum + Number(o.total || 0), 0),
-            orders: history
-          };
-        });
-        res.json({ customers });
-      } catch (error) {
-        next(error);
-      }
-    }
-  );
-
+  require("./customer-directory")(app,{pool,requireAdmin,requirePermission});
 
   app.patch("/api/admin/orders/:id/archive", requireAdmin, requireOwner, async (req, res, next) => {
     try {

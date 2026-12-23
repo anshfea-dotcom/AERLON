@@ -169,6 +169,43 @@ async function checkSessionRefresh(browser, base) {
 }
 
 
+async function checkDirectory(browser,base){
+  const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:"reduce"});
+  page.setDefaultTimeout(10000);
+  try{
+    let details=0;
+    const fixture={id:"fixture",name:"QA Example",phone:"9000000001",email:"qa@example.test",createdAt:"2026-01-01T00:00:00Z",orderCount:1,totalSpent:0};
+    await page.route("**/api/admin/customers",r=>r.fulfill({json:{customers:[fixture],next:"fixture"}}));
+    await page.route("**/api/admin/customers/search",r=>{
+      const {search,after}=r.request().postDataJSON();
+      const customers=after==="fixture"||search==="Second"?[{...fixture,id:"next",name:"Second Example"}]:[];
+      return r.fulfill({json:{customers,next:null}});
+    });
+    await page.route("**/api/admin/customers/fixture/orders",r=>{
+      details++;
+      return r.fulfill({json:{orders:[{id:"ORDER-1",createdAt:fixture.createdAt,orderStatus:"received",total:1,items:[]}],next:null}});
+    });
+    await page.goto(base,{waitUntil:"domcontentloaded"});
+    await page.locator("#app:not(.hidden)").waitFor();
+    await page.locator("#workspaceMenu").click();
+    await page.locator('#nav button[data-section="customers"]').click();
+    const list=page.locator("#customersList");
+    await list.locator("summary").waitFor();
+    assert.equal(details,0);
+    await list.locator("summary").click();
+    await list.getByText("ORDER-1",{exact:true}).waitFor();
+    await page.locator("#moreCustomers").click();
+    await list.getByText("Second Example",{exact:true}).waitFor();
+    assert.equal(await list.locator("article").count(),2);
+    await page.locator("#customerSearch").fill("Second");
+    await page.locator("#customerCount").filter({hasText:/^1 customer$/}).waitFor();
+    assert.equal(await list.locator("article").count(),1);
+    assert.equal(await list.locator("h3").innerText(),"Second Example");
+    assert.equal(details,1);
+    console.log("PASS: mobile admin loads history on demand and supports pagination and search");
+  }finally{await page.close();}
+}
+
 async function checkStaffChallengeRecovery(browser,base){
   for(const [width,mode] of [[390,'recover'],[1366,'wrong'],[390,'blocked']]){
     const ctx=await browser.newContext({viewport:{width,height:844},isMobile:width<600,hasTouch:width<600});
@@ -216,6 +253,7 @@ async function checkStaffChallengeRecovery(browser,base){
    await checkWorkspaceStartup(browser, base);
    await checkSessionRefresh(browser, base);
    await checkStaffChallengeRecovery(browser, base);
+   await checkDirectory(browser, base);
    for(const width of [320,390,768,1366]){
      const mobile=width<=768;
      const context=await browser.newContext({viewport:{width,height:844},isMobile:mobile,hasTouch:mobile,reducedMotion:"reduce"});

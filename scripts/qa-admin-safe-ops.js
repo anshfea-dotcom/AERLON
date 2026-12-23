@@ -42,7 +42,13 @@ function response(){
   const handlers={post:new Map(),get:new Map(),patch:new Map(),delete:new Map()},deletes=[],audit=[];
   const app=Object.fromEntries(Object.keys(handlers).map(method=>[method,(route,...functions)=>handlers[method].set(route,functions.at(-1))]));
   require("../services/store/staff")(app,{
-    pool:{query:async(sql,params)=>{if(sql.includes("DELETE FROM user_sessions"))deletes.push(params[0]);return {rowCount:1,rows:[]};}},
+    pool:{connect:async()=>({release(){},query:async(sql,params)=>{
+      if(sql.includes("DELETE FROM user_sessions")){
+        assert.ok(sql.includes("sess->'admin'->>'staffId'=$1"));
+        deletes.push(params[0]);
+      }
+      return {rowCount:1,rows:[]};
+    }})},
     cleanText:(value,length)=>String(value||"").trim().slice(0,length),
     safeEqual:(a,b)=>a===b,getStaff:async()=>rows,verifyPassword:()=>true,
     effectivePermissions:user=>user.permissions||[],audit:async(...args)=>audit.push(args),
@@ -68,7 +74,7 @@ function response(){
   assert.equal((await execute("s2","owner","StrongEnough11","StrongEnough11")).statusCode,200);
   assert.equal(rows[1].passwordHash,"hashed:StrongEnough11");
   assert.equal((await execute("m1","owner","OwnerReset987","OwnerReset987")).statusCode,200);
-  assert.equal(deletes.length,2);assert.ok(deletes.every(id=>id.startsWith("%")&&id.endsWith("%")));
+  assert.deepEqual(deletes,["s2","m1"]);
   assert.ok(audit.every(entry=>entry[1]==="staff.password_reset"));
   const getList=handlers.get.get("/api/admin/staff");
   const staffRes=response();await getList({adminSession:{role:"staff"}},staffRes,err=>{if(err)throw err});

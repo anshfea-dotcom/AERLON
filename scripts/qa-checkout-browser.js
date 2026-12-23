@@ -911,6 +911,9 @@ async function productOfferTiming(browser,url,width){
      });
      assert.ok(contrast>=4.5,'Confirmation text contrast: '+selector+' '+contrast);
    }
+   await page.evaluate(()=>Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async text=>{window.copiedOrder=text;}}}));
+   await page.locator('#copyOrderRef').click();
+   assert.equal(await page.evaluate(()=>window.copiedOrder),"TEST-1");
    await page.locator("#successTrackBtn").click();
    await page.waitForURL("**/track-order.html");
    assert.equal(await page.locator("[name=orderId]").inputValue(),"TEST-1");
