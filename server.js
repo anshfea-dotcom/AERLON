@@ -242,7 +242,8 @@ app.get("/api/products", async (_req, res, next) => {
     res.set("Pragma", "no-cache");
     res.set("Expires", "0");
 
-    res.json(await catalogue.read());
+    const [data,collections]=await Promise.all([catalogue.read(),require('./services/store/collections').publicCollectionCards(pool).catch(()=>undefined)]);
+    res.json(collections===undefined?data:{...data,collections});
   } catch (error) {
     next(error);
   }

@@ -124,6 +124,7 @@ async function init(){
     // Normalize database/admin product records before rendering. Older records may
     // use title/productName, string prices, or optional image/category fields.
     products = catalogueProducts(p.products);
+    updateCollectionConfig(p.collections);
     lastInventoryRead=Date.now();
     catalogueReady=true;
     lowStockThreshold=Number.isInteger(p.lowStockThreshold)?p.lowStockThreshold:3;
@@ -454,21 +455,9 @@ function isPreviewOnlyProduct(p){
 }
 let activeCollection="all";
 function collectionMatches(p,key){
-  if(key==="all")return true;
-  if(key==="new-arrivals")return String(p.category||"New Arrivals").trim().toLowerCase()==="new arrivals";
-  if(key==="shirts"||key==="hoodies"||key==="kurtis")
-    return String(p.category||'').trim().toLowerCase().replace(/s$/,'')===key.slice(0,-1);
-  const rawAudience=String(p.audience||p.gender||p.department||"").trim().toLowerCase().replace(/[’']/g,"").replace(/[._-]+/g," ").replace(/\s+/g," ");
-  const audience=rawAudience.replace(/\s/g,"");
-  const type=String(p.productType||p.category||p.type||"").toLowerCase();
-  const text=[p.name,type,p.tags,p.collection].flatMap(v=>Array.isArray(v)?v:[v||""]).join(" ").toLowerCase();
-  const menAudience=new Set(["men","mens","man","male","boy","boys","menswear"]);
-  const womenAudience=new Set(["women","womens","woman","female","girl","girls","womenswear","ladies","lady"]);
-  const unisexAudience=new Set(["unisex","all","allgender","all genders","menandwomen","womenandmen"]);
-  if(key==="men")return menAudience.has(audience)||unisexAudience.has(audience)||(!menAudience.has(audience)&&!womenAudience.has(audience)&&/\b(men|mens|man|male|boy|boys|menswear)\b/.test(text));
-  if(key==="women")return womenAudience.has(audience)||unisexAudience.has(audience)||(!menAudience.has(audience)&&!womenAudience.has(audience)&&/\b(women|womens|woman|female|girl|girls|womenswear|ladies|lady)\b/.test(text));
-  if(key==="jackets")return /\b(jacket|jackets|outerwear|windbreaker|bomber)\b/.test(type+" "+text);
-  return /sneaker|trainer|footwear|shoe|shoes|kick/.test(type+" "+text);
+  if(key==='all')return true;
+  const custom=customCollections.get(key);
+  return custom?AerlonCollections.matches(p,custom):AerlonCollections.legacyMatches(p,key);
 }
 function initialiseLookbook() {
   const track = document.querySelector('.lookbook-track');
@@ -501,29 +490,47 @@ function initialiseLookbook() {
   sync();
 }
 initialiseLookbook();
-const collectionLabels={men:'Men',women:'Women',shirts:'Shirts',hoodies:'Hoodies',kurtis:'Kurtis','new-arrivals':'New Arrivals',jackets:'Jackets',sneakers:'Sneakers'};
-const collectionKeys=Object.keys(collectionLabels);
+const collectionLabels={...AerlonCollections.labels};
+const legacyCollectionKeys=Object.keys(AerlonCollections.labels);
+let collectionKeys=[...legacyCollectionKeys],customCollections=new Map(),managedCollectionCards=null;
 let availableCollections=new Set();
+function updateCollectionConfig(cards){
+  managedCollectionCards=Array.isArray(cards)?cards:null;
+  for(const key of customCollections.keys())delete collectionLabels[key];
+  customCollections=new Map((managedCollectionCards||[]).filter(card=>card?.enabled&&/^collection-[a-z0-9-]{1,60}$/.test(card.id)).map(card=>[card.id,card]));
+  collectionKeys=[...legacyCollectionKeys,...customCollections.keys()];
+  for(const [key,card] of customCollections)collectionLabels[key]=card.label;
+}
 function syncCollections(){
   const visible=products.filter(p=>!isPreviewOnlyProduct(p)&&!p.isColorVariantChild);
   availableCollections=new Set(collectionKeys.filter(k=>visible.some(p=>collectionMatches(p,k))));
   const group=document.querySelector('.collection-boxes');
-  const tiles=[...group.querySelectorAll('button')];
-  const keys=['shirts','hoodies','kurtis','new-arrivals','jackets','sneakers','men','women'].filter(k=>availableCollections.has(k));
-  // A tile should open the same category as its photograph.
-  tiles.forEach((button,i)=>{
-    const k=keys[i];
-    button.hidden=!k;
-    if(!k){button.removeAttribute('data-collection');return;}
-    button.dataset.collection=k;
-    button.querySelector('span').textContent=collectionLabels[k];
-    const choices=visible.filter(p=>collectionMatches(p,k));
+  // Default is the same four current available legacy collections; owner settings
+  // replace those exact cards, not navigation, footer, or any other section.
+  const cards=managedCollectionCards===null
+    ?AerlonCollections.priority.filter(k=>availableCollections.has(k)).slice(0,4).map(k=>({id:k,label:collectionLabels[k],photo:''}))
+    :[...customCollections.values()].filter(card=>availableCollections.has(card.id));
+  const fragment=document.createDocumentFragment();
+  for(const card of cards){
+    const button=document.createElement('button');button.type='button';button.className='collection-box';
+    button.dataset.collection=card.id;button.setAttribute('aria-pressed','false');
+    const img=document.createElement('img');img.className='collection-photo';img.alt='';img.loading='lazy';img.decoding='async';img.fetchPriority='low';
+    const label=document.createElement('span');label.className='collection-label';label.textContent=card.label;
+    button.append(img,label);fragment.append(button);
+  }
+  for(const img of group.querySelectorAll('img'))img._cancelThumbnail?.();
+  group.replaceChildren(fragment);
+  for(const [index,button] of [...group.children].entries()){
+    const card=cards[index],choices=visible.filter(p=>collectionMatches(p,card.id));
     const hero=choices.find(p=>!soldOut(p)&&!p.labelNote)||choices.find(p=>!soldOut(p))||choices[0];
     const img=button.querySelector('img');
-    catalogueThumbnail(img,hero);
-  });
-  group.hidden=!keys.length;
-  if(keys.length)group.style.gridTemplateColumns='repeat('+Math.min(keys.length,tiles.length)+',minmax(0,1fr))';
+    if(/^\/product-media\/[a-f0-9]{64}\.webp$/.test(card.photo||'')){
+      img.onerror=()=>{img.onerror=null;catalogueThumbnail(img,hero);};img.src=card.photo;
+    }else catalogueThumbnail(img,hero);
+  }
+  group.hidden=!cards.length;
+  document.querySelector('.mobile-category-heading').hidden=!cards.length;
+  if(cards.length)group.style.gridTemplateColumns='repeat('+Math.min(cards.length,4)+',minmax(0,1fr))';
   syncCollectionLinks();
   setCollectionFromHash();
 }
@@ -532,7 +539,7 @@ function syncCollectionLinks(){
     const used=new Set();
     for(const a of scope.querySelectorAll('a[href^="#"]')){
       const key=a.dataset.originalCollection||a.hash.slice(1);
-      if(!collectionKeys.includes(key))continue;
+      if(!legacyCollectionKeys.includes(key))continue;
       a.dataset.originalCollection=key;
       const choice=availableCollections.has(key)&&!used.has(key)?key:
         ['shirts','hoodies','kurtis','men','women','jackets','sneakers'].find(k=>availableCollections.has(k)&&!used.has(k));
@@ -543,7 +550,7 @@ function syncCollectionLinks(){
 }
 function setCollectionFromHash(){
   const key=location.hash.slice(1).toLowerCase();
-  if(catalogueReady&&collectionKeys.includes(key)&&!availableCollections.has(key)){
+  if(catalogueReady&&(collectionKeys.includes(key)||/^collection-[a-z0-9-]{1,60}$/.test(key))&&!availableCollections.has(key)){
     history.replaceState(history.state,'',location.pathname+location.search+'#shop');
     requestAnimationFrame(()=>byId('shop')?.scrollIntoView({block:'start'}));
   }
@@ -563,10 +570,11 @@ function resetCollectionControls(){
   const url=new URL(location.href);
   if(url.searchParams.has('q')){url.searchParams.delete('q');history.replaceState(history.state,'',url);}
 }
-document.querySelectorAll('.collection-box[data-collection]').forEach(button=>button.addEventListener('click',()=>{
+document.querySelector('.collection-boxes').addEventListener('click',event=>{
+  const button=event.target.closest('button[data-collection]');if(!button)return;
   const key=button.dataset.collection;
   location.hash=activeCollection===key?'shop':key;
-}));
+});
 window.addEventListener('hashchange',()=>{
   if(collectionKeys.includes(location.hash.slice(1))||location.hash==='#shop'||!location.hash)resetCollectionControls();
   setCollectionFromHash();
@@ -2187,7 +2195,12 @@ setCollectionFromHash();
      if(!Array.isArray(result.products))return;
      const latest=catalogueProducts(result.products);
      const threshold=Number.isInteger(result.lowStockThreshold)?result.lowStockThreshold:3;
-     if(threshold===lowStockThreshold&&inventorySignature(latest)===inventorySignature(products))return;
+     const configChanged=Object.hasOwn(result,'collections')&&JSON.stringify(result.collections)!==JSON.stringify(managedCollectionCards);
+     if(configChanged)updateCollectionConfig(result.collections);
+     if(threshold===lowStockThreshold&&inventorySignature(latest)===inventorySignature(products)){
+       if(configChanged)syncCollections();
+       return;
+     }
      const open=byId("productModal")?.classList.contains("show");
      const currentPhoto=Number(byId('detailImage').closest('.detailhero').dataset.imageIndex||0);
      const currentId=selectedProduct?.id,color=byId("detailColour")?.value,size=byId("detailSize")?.value;
