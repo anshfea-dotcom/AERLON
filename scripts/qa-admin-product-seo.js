@@ -15,7 +15,7 @@ verify("Admin enhancement scripts parse and are loaded last",()=>{
   for(const file of ["admin-product-enhancements.js","admin.js","storefront.js"])
     new vm.Script(fs.readFileSync("public/assets/js/"+file,"utf8"),{filename:file});
   assert.ok(html.includes("admin-product-enhancements.css?v=20261222-lens1"));
-  assert.ok(html.includes("admin-product-enhancements.js?v=20261222-lens1"));
+  assert.ok(html.includes("admin-product-enhancements.js?v=20261223-audit1"));
   assert.ok(html.indexOf("admin-final.js")<html.indexOf("admin-product-enhancements.js"));
 });
 verify("SEO fields are editable, saved as form data and no highlights added",()=>{
@@ -97,11 +97,17 @@ async function routeTest(){
   assert.ok(res.body.includes('property="og:image"'));
   Object.assign(product, {active:false});
   await handlers["/"]({query:{product:"p42"}},res);
-  assert.ok(res.body.includes('rel="canonical" href="https://aerlon.in/"'));
+  assert.equal(res.code,404);
+  assert.ok(!res.body.includes('rel="canonical" href="https://aerlon.in/"'));
   assert.ok(!res.body.includes("Mocha Essence AERLON"));
   const beforeInvalid = calls;
   await handlers["/"]({query:{product:["p42","p43"]}},res);
-  assert.equal(calls,beforeInvalid+1,"invalid ID shape should only load homepage settings");
+  assert.equal(res.code,404);
+  assert.equal(calls,beforeInvalid,"invalid ID shape should avoid a database query");
+  res.code=200;
+  await handlers["/"]({query:{}},res);
+  assert.equal(res.code,200);
+  assert.ok(res.body.includes('rel="canonical" href="https://aerlon.in/"'));
   console.log("PASS product SEO: slug and legacy share URLs, image previews, and inactive-product exclusion");
 }
 routeTest().then(()=>console.log((checks+1)+"/8 SEO/admin regression checks passed.")).catch(err=>{console.error(err);process.exitCode=1});

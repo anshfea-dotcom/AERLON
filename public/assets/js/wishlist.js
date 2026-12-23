@@ -6,6 +6,8 @@ let catalogue = [];
 let account = false;
 let remoteIds = new Set();
 let removing = false;
+let loadVersion = 0;
+let syncPending = false;
 
 function deviceIds() {
   const raw = localStorage.getItem(wishKey) ?? localStorage.getItem('modecraft_wishlist_v1');
@@ -22,7 +24,7 @@ async function request(path, method = 'GET') {
 }
 
 async function removeIds(ids) {
-  if (removing) return;
+  if (removing || syncPending) return;
   removing = true;
   grid.inert = true;
   byId('clear').disabled = true;
@@ -95,7 +97,7 @@ function createCard(product) {
   update();
   if (!options.length) {
     select.closest('label').hidden = true;
-    buy.textContent = 'Sold out';
+    buy.textContent = product.inventoryState === 'unavailable' ? 'Checking stock' : 'Sold out';
     buy.disabled = true;
   }
   buy.onclick = () => {
@@ -114,6 +116,8 @@ function render() {
   const ids = [...new Set([...deviceIds(), ...remoteIds])];
   const items = ids.map(id => catalogue.find(p => p.id === id)).filter(Boolean);
   grid.replaceChildren(...items.map(createCard));
+  grid.querySelectorAll('.remove').forEach(button => {button.disabled=syncPending;});
+  byId('clear').disabled=syncPending;
   const count = items.length;
   const noun = count === 1 ? 'Item' : 'Items';
   byId('savedItemsCount').textContent = count + ' Saved ' + noun;
@@ -127,16 +131,37 @@ function render() {
 }
 
 async function loadWishlist() {
+  const version = ++loadVersion;
   byId('retry').hidden = true;
+  account = false;
+  remoteIds = new Set();
+  syncPending = true;
+  grid.replaceChildren();
+  byId('clear').disabled=true;
+  const cloud = request('/api/auth/me').then(async session => ({
+    account:Boolean(session.authenticated),
+    items:session.authenticated ? (await request('/api/wishlist')).wishlist : []
+  })).catch(()=>null);
   try {
-    const [data, session] = await Promise.all([request('/api/products'), request('/api/auth/me')]);
-    account = Boolean(session.authenticated);
-    const wishlist = account ? (await request('/api/wishlist')).wishlist : [];
-    remoteIds = new Set(wishlist.map(p => String(p.id)));
+    const data = await request('/api/products');
+    if (version !== loadVersion) return;
     catalogue = catalogueProducts(data.products);
-    statusLine.textContent = '';
+    statusLine.textContent = 'Checking saved items…';
+    render();
+    const session = await cloud;
+    if (version !== loadVersion) return;
+    if (session && Array.isArray(session.items)) {
+      account = session.account;
+      remoteIds = new Set(session.items.map(p => String(p.id)));
+      syncPending = false;
+    }
+    const retryStock=catalogue.some(p=>p.inventoryState==="unavailable");
+    statusLine.textContent = syncPending ? 'Showing items saved on this device. Retry to sync your account or remove items.'
+      : retryStock ? 'Availability is temporarily unknown. Retry to check stock.' : '';
+    byId('retry').hidden = !syncPending && !retryStock;
     render();
   } catch {
+    if (version !== loadVersion) return;
     statusLine.textContent = 'Your wishlist could not be loaded.';
     byId('retry').hidden = false;
   }

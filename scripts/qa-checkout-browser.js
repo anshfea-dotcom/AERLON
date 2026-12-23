@@ -299,6 +299,8 @@ async function openCheckout(page,url){
  assert.equal(coupons.cards,3);
  assert.ok(coupons.square<=2,JSON.stringify(coupons));
  if(page.viewportSize().width<=410)assert.ok(coupons.ratio>=2&&coupons.ratio<3,JSON.stringify(coupons));
+ // The decoded photo replaces its placeholder. Measure the committed node.
+ await page.locator('#productModal .detailhero[data-image-index] #detailImage').waitFor({state:'visible'});
  const popupLayout=await page.evaluate(()=>{
    const modal=document.querySelector('#productModal'),box=modal.querySelector('.productbox');
    const rect=id=>document.getElementById(id).getBoundingClientRect();
@@ -496,10 +498,12 @@ async function phaseSixCheck(browser,url,width){
    const page=await session.newPage(),errors=[];
    page.setDefaultTimeout(7000);
    page.on('pageerror',e=>errors.push(e.message));
-   await page.setContent('<form id="productForm"><div class="formfield"><input name="name"><textarea name="description"></textarea></div></form>');
+   await page.setContent('<form id="productForm"><div class="formfield"><input name="name"><textarea name="description"></textarea></div><div class="formfield"><input name="image" value="/favicon.png"><textarea name="imagesText">/favicon.ico</textarea></div></form>');
    await page.evaluate(()=>{window.productModal=()=>{}});
    await page.addScriptTag({path:path.join(root,'assets/js/admin-product-enhancements.js')});
    await page.evaluate(()=>window.productModal(null));
+   await page.locator('details:has(input[data-photo-source]) > summary').click();
+   await page.fill('[data-photo-source="/favicon.png"]','Back yoke');
    await page.fill('#styleFabric','Cotton blend');
    await page.fill('#styleFit','Relaxed fit');
    await page.fill('#styleCare','Cold wash');
@@ -513,6 +517,7 @@ async function phaseSixCheck(browser,url,width){
    for(const [key,value] of Object.entries(valid))await page.fill('[data-measure="'+key+'"]',String(value));
    const fields=parse(await page.evaluate(()=>Object.fromEntries(new FormData(document.getElementById('productForm')))));
    assert.deepEqual(fields.garmentMeasurements,[valid]);
+   assert.deepEqual(fields.photoDescriptions,[{url:'/favicon.png',text:'Back yoke'}]);
    assert.equal(fields.fabricGsm,'240');
    assert.equal(fields.neckline,'Band collar');
    assert.throws(()=>parse({fabricGsm:'-30'}),e=>e.status===400);
@@ -522,6 +527,7 @@ async function phaseSixCheck(browser,url,width){
    await page.route('**/api/products',r=>r.fulfill({json:{products:[{...product,...fields}]}}));
    await page.goto(url);
    await page.locator('#products .product-open').first().click();
+   await page.waitForSelector('#detailImage[alt*="Back yoke"]');
    await page.click('#sizeGuideToggle');
    await page.waitForSelector('#styleChart tbody tr');
    assert.equal(await page.isVisible('#generalChart'),false);
@@ -555,6 +561,55 @@ async function phaseSixCheck(browser,url,width){
    console.log('PASS Phase 6',width,'garment editor, validation, measured chart, missing size and care');
  }finally{await session.close()}
 }
+
+async function auditJourney(browser,url,width){
+  const context=await browser.newContext({viewport:{width,height:820},reducedMotion:"no-preference",isMobile:width<600,hasTouch:width<600});
+  try{
+    const page=await context.newPage(), errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.setDefaultTimeout(7500);
+    const first={...product,id:"a1",name:"Verdant Noir",category:"Hoodies",slug:"verdant-noir"};
+    const second={...product,id:"a2",name:"Crimson Canopy",category:"New Arrivals",slug:"crimson-canopy"};
+    const shirts=Array.from({length:4},(_,i)=>({...product,id:"s"+i,name:"Sage Green "+i}));
+    let outage=false;
+    await page.route("**/api/products",r=>r.fulfill({json:{products:[first,second,...shirts].map(p=>outage?{...p,inventoryState:"unavailable",stock:0,inventoryVariants:[]}:p)}}));
+    await page.goto(url+"index.html#new-arrivals");
+    await page.waitForSelector("#products .product-open");
+    const field=page.locator("#aerlonHeaderSearchInput");
+    await field.fill("sage green");
+    await field.press("Enter");
+    await page.waitForFunction(()=>document.querySelectorAll("#products .product-open").length===4);
+    assert.equal(new URL(page.url()).hash,"#shop");
+    await page.goBack();
+    await page.waitForFunction(()=>document.querySelector("#products").innerText.includes("Crimson Canopy"));
+    assert.equal(await field.inputValue(),"");
+    await page.route("**/product/*",r=>r.fulfill({contentType:"text/html",body:fs.readFileSync(path.join(root,"index.html"))}));
+    await page.goto(url+"product/verdant-noir");
+    await page.waitForSelector("#productModal.show");
+    assert.equal(await page.locator("#detailTitle").textContent(),first.name);
+    await page.keyboard.press("Escape");
+    await page.locator("#products .product-open").filter({hasText:second.name}).first().click();
+    assert.equal(new URL(page.url()).pathname,"/product/crimson-canopy");
+    await page.goBack();
+    await page.waitForSelector("#productModal.show",{state:"hidden"});
+    await page.goForward();
+    await page.waitForSelector("#productModal.show");
+    await page.reload();
+    await page.waitForSelector("#productModal.show");
+    assert.equal(await page.locator("#detailTitle").textContent(),second.name);
+    outage=true;
+    await page.reload();
+    await page.waitForSelector("#detailRestock button");
+    assert.equal(await page.locator("#detailAdd").isDisabled(),true);
+    assert.equal(await page.locator("#detailSizeOptions .size-option").count(),0);
+    outage=false;
+    await page.locator("#detailRestock button").click();
+    await page.waitForSelector("#detailSizeOptions .size-option:not(:disabled)");
+    assert.deepEqual(errors,[]);
+    console.log("PASS global search, history, slug reload, unavailable stock and retry at "+width+"px");
+  }finally{await context.close();}
+}
+
 
 async function phaseFiveCheck(browser,url,width){
  const {assetPath}=require('../services/http-policy');
@@ -636,7 +691,10 @@ async function phaseOneCheck(browser,url,width,records){
    assert.ok(await page.locator('#products .product-open').count());
  }
  await page.locator('#aerlonHeaderSearchInput').fill('nomatch777');
- await page.locator('.rack-clear').click();
+ await page.locator('.rack-clear').click().catch(async error=>{
+   console.error('Empty search state',await page.evaluate(()=>[location.hash,document.querySelector('#aerlonHeaderSearchInput').value,document.querySelector('#products').innerText.slice(0,90)]),errors);
+   throw error;
+ });
  assert.equal(await page.locator('#products .product-open').count(),items.length);
  assert.equal(await page.locator('.collection-box[aria-pressed=true]').count(),0);
  assert.equal(new URL(page.url()).hash,'#shop');
@@ -717,6 +775,7 @@ async function productOfferTiming(browser,url,width){
  let browser;
  try{
    browser=await chromium.launch({headless:true,args:["--no-sandbox"],...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
+   for(const width of [390,1366])await auditJourney(browser,url,width);
    for(const width of [320,390,1366])await productOfferTiming(browser,url,width);
    for(const width of [390,1366])await phaseFiveCheck(browser,url,width);
    for(const width of [390,1366])await phaseSixCheck(browser,url,width);
@@ -932,8 +991,11 @@ async function productOfferTiming(browser,url,width){
      Object.defineProperty(navigator,'share',{configurable:true,value:async data=>{window.__sharedProduct=data;}});
    });
    await pp.goto(url);
+   await pp.evaluate(()=>{window.__originalDocument=document;});
    await pp.locator("#products .product-card-clickable").first().click();
-   assert.equal(pp.url(),url,"Opening product details must not navigate to another page");
+   assert.equal(pp.url(),url+"?product=qa-shirt","Opening a product must update the shareable URL");
+   assert.ok(await pp.evaluate(()=>window.__originalDocument===document),"The popup must preserve the storefront document");
+   assert.ok(await pp.locator("#productModal").isVisible());
    await pp.locator('#shareProductBtn').click();
    await pp.waitForFunction(()=>window.__sharedProduct?.url.includes('product=qa-shirt'));
    await pp.locator('#detailWish').click();

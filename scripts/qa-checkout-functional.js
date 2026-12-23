@@ -29,8 +29,10 @@ async function checkoutTest(){
         const a=attempts.get(args[0]);
         return{rowCount:a?1:0,rows:a?[{fingerprint:a.fingerprint,data:orders.get(a.id)||null}]:[]};
       }
-      if(sql.startsWith("SELECT color, size, quantity FROM inventory_variants"))
-        return{rows:[{color:"Black",size:"M",quantity:5}],rowCount:1};
+      if(sql.startsWith("SELECT product_id, color, size, quantity FROM inventory_variants")){
+        assert.deepEqual(args[0], [product.id]);
+        return{rows:[{product_id:product.id,color:"Black",size:"M",quantity:5}],rowCount:1};
+      }
       throw Error("Unexpected global checkout query: "+sql.slice(0,150));
     },
     async connect(){

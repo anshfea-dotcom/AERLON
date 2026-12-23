@@ -174,21 +174,32 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
     const cities = areas.map(area => area.city.toLowerCase()).filter(Boolean);
     // Indian PINs can serve several localities. Flag a different city for fulfilment review.
     const cityNeedsReview = cities.length > 0 && !cities.includes(city.toLowerCase());
-    return { name, email, phone, house, street, landmark, state, addressType, address, city, postalCode, cityNeedsReview };
+    return { name, email, phone, house, street, landmark, state, addressType, address, city, postalCode, cityNeedsReview, pinNeedsReview: !areas.length };
   }
 
   async function priceBag(body) {
     if (
-      !Array.isArray(body.items) ||
+      !Array.isArray(body?.items) ||
       body.items.length < 1 ||
-      body.items.length > 30
+      body.items.length > 30 ||
+      body.items.some(item=>!item || typeof item!=='object' || !['number','string'].includes(typeof item.id) || !String(item.id).trim() || String(item.id).length>120)
     ) {
       const error = new Error("Your cart is empty or invalid.");
       error.status = 400;
       throw error;
     }
 
-    const products = await getProducts();
+    const ids = [...new Set(body.items.map(item => String(item?.id || "")))];
+    const [products, inventory] = await Promise.all([
+      getProducts(ids),
+      pool.query("SELECT product_id, color, size, quantity FROM inventory_variants WHERE product_id=ANY($1::text[]) ORDER BY product_id, color, size", [ids])
+    ]);
+    const byProduct = new Map();
+    for (const row of inventory.rows) {
+      const key = String(row.product_id);
+      if (!byProduct.has(key)) byProduct.set(key, []);
+      byProduct.get(key).push(row);
+    }
     const items = [];
     let total = 0;
 
@@ -221,10 +232,8 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
       // Inventory ledger is the source of truth whenever a product has inventory rows.
       // Do not first reject the selected colour against possibly stale product.colors or
       // sizesByColor metadata: that caused valid inventory colours to fail at checkout.
-      const stock = await pool.query(
-        "SELECT color, size, quantity FROM inventory_variants WHERE product_id = $1 ORDER BY color, size",
-        [product.id]
-      );
+      const rows = byProduct.get(String(product.id)) || [];
+      const stock = { rows, rowCount: rows.length };
       if (stock.rowCount) {
         const variant = stock.rows.find(v =>
           normalizeVariant(v.color) === normalizeVariant(color) &&

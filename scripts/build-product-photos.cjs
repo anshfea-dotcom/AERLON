@@ -40,12 +40,15 @@ async function download(url, type, limit, fetcher, signal) {
   return Buffer.concat(chunks);
 }
 
-async function build({root = process.cwd(), fetcher = fetch, budget = 420000, partial = true} = {}) {
+async function build({root = process.cwd(), fetcher = fetch, budget = 420000, partial = true, supplement = false} = {}) {
   const sharp = require('sharp');
   const signal = AbortSignal.timeout(budget);
+  const previous = supplement ? JSON.parse(await fs.readFile(path.join(root,manifest),'utf8')) : {};
   const index = {};
   const api = await download(site+'/api/products', /^application\/json/i, 4*1024*1024, fetcher, signal);
-  const queue = queueFor(JSON.parse(api.toString()).products);
+  const all = queueFor(JSON.parse(api.toString()).products);
+  // The normal unpack step has already verified every committed asset.
+  const queue = supplement ? all.filter(row=>!Object.hasOwn(previous,row.url)).slice(0,40) : all;
   const out = path.join(root,directory);
   await fs.mkdir(out,{recursive:true});
   const raster = /^image\/(?:png|jpeg|webp)\b/i;
@@ -85,7 +88,7 @@ async function build({root = process.cwd(), fetcher = fetch, budget = 420000, pa
   if (!partial && (!queue.length || Object.keys(ordered).length!==queue.length))
     throw Error('Incomplete catalogue refresh - preserving the current index. Retry before publishing.');
   const file = path.join(root,manifest);
-  await fs.writeFile(file+'.tmp',JSON.stringify(ordered)+'\n');
+  await fs.writeFile(file+'.tmp',JSON.stringify({...previous,...ordered})+'\n');
   await fs.rename(file+'.tmp',file);
   return {ready:Object.keys(ordered).length,total:queue.length};
 }
@@ -93,5 +96,10 @@ async function build({root = process.cwd(), fetcher = fetch, budget = 420000, pa
 if (require.main === module && process.argv.includes('--refresh')) {
   build({partial:false}).then(({ready,total})=>console.log('AERLON photos ready',ready,'of',total))
     .catch(error=>{ console.error(error.message); process.exitCode=1; });
+}
+if (require.main === module && process.argv.includes('--supplement')) {
+  build({supplement:true,budget:25000})
+    .then(({ready,total})=>console.log('Extra AERLON photo sets',ready,'of',total))
+    .catch(()=>console.warn('Photo refresh unavailable. Existing assets and source fallbacks retained.'));
 }
 module.exports = {build, queueFor};

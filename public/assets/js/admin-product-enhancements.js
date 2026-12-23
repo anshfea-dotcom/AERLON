@@ -102,6 +102,40 @@
       }));
       event.formData.set("garmentMeasurements",JSON.stringify(chart));
     });
+    // Link each description to the exact photo so reordering never swaps labels.
+    const urls=form.elements.imagesText, cover=form.elements.image;
+    if(urls&&cover){
+      const names=new Map((product?.photoDescriptions||[]).map(row=>[row.url,row.text]));
+      const details=document.createElement('details');
+      details.className='formfield full';
+      const summary=document.createElement('summary');
+      summary.textContent='Photo descriptions for screen readers';
+      const list=document.createElement('div');
+      details.append(summary,list);
+      urls.closest('.formfield').after(details);
+      function refresh(){
+        list.replaceChildren();
+        const values=[...new Set([cover.value,...urls.value.split(/\r?\n/)].map(s=>s.trim()).filter(Boolean))].slice(0,12);
+        details.hidden=!values.length;
+        values.forEach((url,i)=>{
+          const label=document.createElement('label');
+          label.textContent='Photo '+(i+1)+' · '+url.split('/').pop().slice(-42);
+          label.style.display='grid';label.style.overflowWrap='anywhere';
+          const field=document.createElement('input');
+          field.type='text';field.maxLength=160;field.value=names.get(url)||'';
+          field.placeholder='Describe this view, cut or detail';
+          field.dataset.photoSource=url;
+          field.addEventListener('input',()=>names.set(url,field.value));
+          label.append(field);list.append(label);
+        });
+      }
+      for(const field of [cover,urls])field.addEventListener('input',refresh);
+      refresh();
+      form.addEventListener('formdata',event=>{
+        const entries=[...list.querySelectorAll('input')].filter(f=>f.value.trim()).map(f=>({url:f.dataset.photoSource,text:f.value}));
+        event.formData.set('photoDescriptions',JSON.stringify(entries));
+      });
+    }
     const slugInput = form.querySelector('[name="slug"]');
     const nameInput = form.querySelector('[name="name"]');
     slugInput.addEventListener("input", () => { slugInput.dataset.edited = "true"; });

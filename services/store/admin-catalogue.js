@@ -92,7 +92,7 @@ module.exports = function registerAdminCatalogue(app,{pool,requireAdmin,requireO
       const tables={
         products:"SELECT id,data,updated_at FROM products ORDER BY id",
         orders:"SELECT id,data,created_at,updated_at FROM orders ORDER BY created_at DESC",
-        inventory:"SELECT product_id,color,size,sku,quantity,updated_at FROM inventory_variants",
+        inventory:"SELECT product_id,color,size,COALESCE(NULLIF(trim(sku),''),'AER-'||id) AS sku,quantity,updated_at FROM inventory_variants",
         offers:"SELECT code,data,created_at FROM offers",
         banners:"SELECT id,data,active,sort_order FROM sales_banners",
         storefrontSettings:"SELECT key,data,updated_at FROM store_settings",

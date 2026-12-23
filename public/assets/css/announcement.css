@@ -13,3 +13,9 @@
 #headerSettingsForm #announcementPreview{box-sizing:border-box;background:#171717;color:#f7f2eb;width:100%;max-width:100%;min-width:0;display:block;text-align:center;padding:14px 12px;border-radius:8px;overflow-wrap:anywhere;white-space:normal;text-transform:uppercase;font:500 12px/1.65 Arial,sans-serif;letter-spacing:1.2px}
 #announcementPreview .announcement-copy+.announcement-copy::before{content:'✦';color:#c8a478;padding:0 12px}
 #headerSettingsForm .announcement-actions button:active{transform:translateY(1px);border-color:#c8a478}
+
+#announcementStrip{position:relative}
+#announcementStrip .ticker-pause{position:absolute;inset-inline-end:0;top:50%;transform:translateY(-50%);z-index:1;display:grid;place-items:center;min-width:32px;height:100%;min-height:24px;background:#142339;color:#fff;border:0;padding:0 6px;font-size:12px}
+#announcementStrip .ticker-pause:focus-visible{outline:2px solid #fff;outline-offset:-4px}
+#announcementStrip.single-message .ticker-pause{display:none}
+@media(prefers-reduced-motion:reduce){#announcementStrip .ticker-pause{display:none}}

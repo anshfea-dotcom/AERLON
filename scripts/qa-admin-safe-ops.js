@@ -29,7 +29,9 @@ function response(){
 {
   const res=response();let next=false;
   access.requirePermission("staff.password.reset")({adminSession:{role:"staff",permissions:["staff.password.reset"]}},res,()=>{next=true});
-  assert.equal(next,true);
+  assert.equal(next,false);assert.equal(res.statusCode,403);
+  assert.equal(access.validatePermissions(["staff.password.reset"]),null);
+  assert.equal(access.can({role:"owner"},"staff.password.reset"),true);
 }
 (async()=>{
   const rows=[
@@ -60,7 +62,10 @@ function response(){
   assert.equal(rows[1].passwordHash,"old");
   assert.equal((await execute("m1","manager","StrongEnough11","StrongEnough11","s1")).statusCode,403);
   assert.equal((await execute("s1","staff","StrongEnough11","StrongEnough11","s1")).statusCode,403);
-  assert.equal((await execute("s2","manager","StrongEnough11","StrongEnough11","s1")).statusCode,200);
+  assert.equal((await execute("s2","manager","StrongEnough11","StrongEnough11","s1")).statusCode,403);
+  assert.equal(rows[1].passwordHash,"old");
+  assert.equal(deletes.length,0);
+  assert.equal((await execute("s2","owner","StrongEnough11","StrongEnough11")).statusCode,200);
   assert.equal(rows[1].passwordHash,"hashed:StrongEnough11");
   assert.equal((await execute("m1","owner","OwnerReset987","OwnerReset987")).statusCode,200);
   assert.equal(deletes.length,2);assert.ok(deletes.every(id=>id.startsWith("%")&&id.endsWith("%")));
@@ -68,7 +73,7 @@ function response(){
   const getList=handlers.get.get("/api/admin/staff");
   const staffRes=response();await getList({adminSession:{role:"staff"}},staffRes,err=>{if(err)throw err});
   assert.ok(staffRes.body.staff.every(u=>u.role==="staff"));
-  console.log("PASS: owner/delegated role gates, two-password confirmation and session revocation");
+  console.log("PASS: owner-only password reset, two-password confirmation and session revocation");
   const queries=[];
   const autoHandlers={get:new Map()};
   require("../services/store/advanced-automations")(

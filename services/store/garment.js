@@ -15,6 +15,18 @@ module.exports = function garmentFields(body) {
   }
   if(fields.fabricGsm && !/^[1-9][0-9]{0,3}$/.test(fields.fabricGsm))
     throw publicError("Enter a positive whole number for fabric weight in GSM.");
+  if(Object.hasOwn(body,"photoDescriptions")){
+    let descriptions = body.photoDescriptions;
+    if(typeof descriptions==="string"){
+      try{descriptions=JSON.parse(descriptions);}catch{throw publicError("Check photo descriptions.");}
+    }
+    if(!Array.isArray(descriptions)||descriptions.length>12)throw publicError("Use up to 12 photo descriptions.");
+    fields.photoDescriptions=descriptions.map(row=>{
+      if(typeof row?.url!=="string"||!row.url.trim()||row.url.length>1000||
+         typeof row.text!=="string"||row.text.length>160)throw publicError("Check the photo and its description.");
+      return {url:row.url.trim(),text:row.text.trim().replace(/\s+/g," ")};
+    }).filter(row=>row.text);
+  }
   if(!Object.hasOwn(body,"garmentMeasurements"))return fields;
   let rows=body.garmentMeasurements;
   if(typeof rows==="string"){

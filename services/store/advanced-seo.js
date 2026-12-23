@@ -1,7 +1,7 @@
 "use strict";
 const fs=require("node:fs");
-const brandTitle="AERLON — Indian Clothing Brand | Men’s Shirts";
-const brandDescription="AERLON is an Indian clothing brand based in Gorakhpur, Uttar Pradesh. Shop printed and everyday shirts for men at our official store, aerlon.in.";
+const brandTitle="AERLON™ | Indian Clothing Brand for Shirts, Hoodies & Kurtis";
+const brandDescription="AERLON is an Indian clothing brand based in Gorakhpur, Uttar Pradesh. Explore shirts, hoodies and short kurtis with size guides and delivery across India.";
 const BASE={title:brandTitle,description:brandDescription,ogTitle:brandTitle,ogDescription:brandDescription,ogImage:""};
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function validated(v){
@@ -69,7 +69,10 @@ module.exports=function registerSEO(app,{pool,requireAdmin,requireOwner,audit},t
   const template=source??fs.readFileSync(templatePath,"utf8");
   async function current(){
     const found=await pool.query("SELECT data FROM store_settings WHERE key=$1",["seo_profile"]);
-    return {...BASE,...(found.rows[0]?.data||{})};
+    const saved = found.rows[0]?.data || {};
+    // Retire the generic launch profile without overriding custom campaigns.
+    if (saved.title === "AERLON — Wear Your Identity") return {...BASE, ogImage:saved.ogImage || ""};
+    return {...BASE,...saved};
   }
   app.get("/product-sitemap.xml",async(_req,res)=>{
     try{
@@ -109,6 +112,7 @@ module.exports=function registerSEO(app,{pool,requireAdmin,requireOwner,audit},t
         const product = found.rows[0]?.data;
         if (published(product))return renderProduct(res,found.rows[0]);
       }
+      if (id !== undefined) return res.status(404).type("text").send("Product not found.");
       const profile=await current();res.set("Cache-Control","public, max-age=120").type("html").send(render(template,profile));
     }
     catch(e){if(req.query?.product)return res.status(503).set("Retry-After","60").type("text").send("Please try again later.");console.error("SEO render fallback:");res.type("html").send(render(template,BASE));}

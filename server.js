@@ -11,7 +11,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { createPool } = require("./services/database");
 const { sendSafeError, safeStatus, errorCode, safeErrorBody, isSourceMapPath } = require("./services/store/safe-errors");
-const { cleanText, normalizeProductFamilyValue, getProducts: listProducts, readCatalogue } = require("./services/catalogue/catalogue");
+const { cleanText, normalizeProductFamilyValue, getProducts: listProducts, readCatalogue, catalogueResponse } = require("./services/catalogue/catalogue");
 const { createCatalogueClient } = require("./services/catalogue/client");
 const session = require("express-session");
 const PgSession = require("connect-pg-simple")(session);
@@ -243,7 +243,8 @@ app.get("/api/products", async (_req, res, next) => {
     res.set("Expires", "0");
 
     const [data,collections]=await Promise.all([catalogue.read(),require('./services/store/collections').publicCollectionCards(pool).catch(()=>undefined)]);
-    res.json(collections===undefined?data:{...data,collections});
+    const response=collections===undefined?data:{...data,collections};
+    res.json(catalogueResponse(response,_req.get("X-Aerlon-Catalogue")));
   } catch (error) {
     next(error);
   }

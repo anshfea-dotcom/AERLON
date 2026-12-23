@@ -19,6 +19,11 @@
         currentUser.permissions.includes("orders.view") ? api("/api/admin/orders") : Promise.resolve({orders:[]})
       ]);
       by("v3LowStock").textContent=String(analytics.lowStockVariants ?? 0);
+      if(Number.isInteger(analytics.lowStockThreshold)){
+        const info=String(analytics.soldOutVariants||0)+" sold out · Includes sizes with up to "+analytics.lowStockThreshold+" units";
+        by("v3LowStock").title=info;
+        by("v3LowStock").setAttribute("aria-label",by("v3LowStock").textContent+" low stock. "+info);
+      }
       by("v3PendingOrders").textContent=String((orders.orders||[]).filter(x=>!x.archivedAt && !["delivered","cancelled"].includes(x.orderStatus)).length);
       by("v3UnpaidOrders").textContent=String((orders.orders||[]).filter(x=>!x.archivedAt && x.paymentStatus!=="paid" && x.orderStatus!=="cancelled").length);
     } catch(e) { console.warn("Dashboard insights unavailable."); }
