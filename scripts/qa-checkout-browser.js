@@ -299,6 +299,8 @@ async function openCheckout(page,url){
  assert.equal(coupons.cards,3);
  assert.ok(coupons.square<=2,JSON.stringify(coupons));
  if(page.viewportSize().width<=410)assert.ok(coupons.ratio>=2&&coupons.ratio<3,JSON.stringify(coupons));
+ // The decoded photo replaces its placeholder. Measure the committed node.
+ await page.locator('#productModal .detailhero[data-image-index] #detailImage').waitFor({state:'visible'});
  const popupLayout=await page.evaluate(()=>{
    const modal=document.querySelector('#productModal'),box=modal.querySelector('.productbox');
    const rect=id=>document.getElementById(id).getBoundingClientRect();

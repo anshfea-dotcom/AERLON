@@ -144,4 +144,11 @@ async function readCatalogue(pool) {
   };
 }
 
-module.exports = { cleanText, normalizeProductFamilyValue, getProducts, readCatalogue, storefrontProduct };
+// Version exactly the public payload. No user-specific fields or shared
+// response cache. Stock or catalogue edits invalidate even within one second.
+function catalogueResponse(data, known) {
+  const revision = require("node:crypto").createHash("sha256")
+    .update(JSON.stringify(data)).digest("hex");
+  return known === revision ? {unchanged:true,revision} : {...data,revision};
+}
+module.exports = { catalogueResponse, cleanText, normalizeProductFamilyValue, getProducts, readCatalogue, storefrontProduct };

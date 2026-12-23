@@ -1,6 +1,6 @@
 "use strict";
 const assert=require("node:assert/strict");
-const {readCatalogue, cleanText}=require("../services/catalogue/catalogue");
+const {readCatalogue, cleanText, catalogueResponse}=require("../services/catalogue/catalogue");
 const {adminProducts,variantSku,lowStockThreshold}=require("../services/store/stock-policy");
 
 async function identity() {
@@ -55,6 +55,15 @@ async function stock(){
   offline=false;
   assert.deepEqual(view((await readCatalogue(pool)).products),expected);
   assert.equal(items[0].stock,50);
+  const data=await readCatalogue(pool);
+  const initial=catalogueResponse(data);
+  const repeat=catalogueResponse(data,initial.revision);
+  assert.equal(repeat.unchanged,true);
+  assert.equal(repeat.products,undefined);
+  variants[0].quantity--;
+  const modified=catalogueResponse(await readCatalogue(pool),initial.revision);
+  assert.equal(modified.products[0].stock,43);
+  assert.notEqual(initial.revision,modified.revision);
   assert.equal(variantSku("r1",""),"AER-r1");
   assert.equal(variantSku("r2","custom"),"custom");
   assert.notEqual(variantSku("r1"),variantSku("r2"));

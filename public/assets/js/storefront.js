@@ -55,7 +55,7 @@ function productOfferLabel(p){
   return "";
 }
 function toast(msg){const t=$("#toast");t.textContent=msg;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),4000)}
-async function api(url,body,timeoutMs=25000,methodOverride=null){const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),timeoutMs);try{const hasBody=body!==undefined&&body!==null;const r=await fetch(url,{method:methodOverride||(hasBody?"POST":"GET"),credentials:"same-origin",cache:"no-store",headers:hasBody?{"Content-Type":"application/json"}:{},body:hasBody?JSON.stringify(body):undefined,signal:controller.signal});observeCustomerSession(r);const data=await r.json().catch(()=>({error:"Unexpected server response"}));if(!r.ok)throw Object.assign(new Error(data.error||"Request failed"),{status:r.status});return data}catch(error){if(error&&error.name==="AbortError")throw new Error("The store server is taking too long to respond. Please retry in a moment.");throw error}finally{clearTimeout(timeout)}}
+async function api(url,body,timeoutMs=25000,methodOverride=null,readHeaders={}){const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),timeoutMs);try{const hasBody=body!==undefined&&body!==null;const r=await fetch(url,{method:methodOverride||(hasBody?"POST":"GET"),credentials:"same-origin",cache:"no-store",headers:hasBody?{"Content-Type":"application/json"}:readHeaders,body:hasBody?JSON.stringify(body):undefined,signal:controller.signal});observeCustomerSession(r);const data=await r.json().catch(()=>({error:"Unexpected server response"}));if(!r.ok)throw Object.assign(new Error(data.error||"Request failed"),{status:r.status});return data}catch(error){if(error&&error.name==="AbortError")throw new Error("The store server is taking too long to respond. Please retry in a moment.");throw error}finally{clearTimeout(timeout)}}
 // Panel links are one-time actions. Consume them before the catalogue request starts.
 function takeStorefrontPanel() {
   const url = new URL(location.href);
@@ -76,7 +76,7 @@ function resetTransientPanels() {
   closeModal('settingsModal');
   byId('menuBtn').setAttribute('aria-expanded', 'false');
 }
-let lastInventoryRead=0;
+let lastInventoryRead=0,catalogueRevision='';
 async function loadCatalogue(){
   try {
     return await api("/api/products",undefined,12000);
@@ -124,6 +124,7 @@ async function init(){
     // Normalize database/admin product records before rendering. Older records may
     // use title/productName, string prices, or optional image/category fields.
     products = catalogueProducts(p.products);
+    catalogueRevision=p.revision||'';
     updateCollectionConfig(p.collections);
     lastInventoryRead=Date.now();
     catalogueReady=true;
@@ -2314,13 +2315,17 @@ setCollectionFromHash();
    lastInventoryRead=Date.now();
    inventoryRefreshRunning=true;
    try{
-     const result=await api("/api/products",undefined,12000);
+     const headers=catalogueRevision&&!force?{"X-Aerlon-Catalogue":catalogueRevision}:{};
+     const result=await api("/api/products",undefined,12000,null,headers);
+     if(result.unchanged && result.revision===catalogueRevision)return;
      if(!Array.isArray(result.products))return;
      const latest=catalogueProducts(result.products);
+     const revisionChanged=Boolean(result.revision&&catalogueRevision!==result.revision);
+     catalogueRevision=result.revision||'';
      const threshold=Number.isInteger(result.lowStockThreshold)?result.lowStockThreshold:3;
      const configChanged=Object.hasOwn(result,'collections')&&JSON.stringify(result.collections)!==JSON.stringify(managedCollectionCards);
      if(configChanged)updateCollectionConfig(result.collections);
-     if(threshold===lowStockThreshold&&inventorySignature(latest)===inventorySignature(products)){
+     if(!revisionChanged&&threshold===lowStockThreshold&&inventorySignature(latest)===inventorySignature(products)){
        if(configChanged)syncCollections();
        return;
      }
