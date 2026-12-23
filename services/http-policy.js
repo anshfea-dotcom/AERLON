@@ -23,4 +23,35 @@ function assetPath(path) {
   return null;
 }
 
-module.exports = {applyPolicy,assetPath};
+// Apply at the Worker boundary, before assets, sessions, rate limits or database
+// access. Never rely on a client-provided X-Forwarded-Proto header.
+async function enforceProductionHttps(request, production, handle) {
+  const url = new URL(request.url);
+  if (!production || !["aerlon.in", "www.aerlon.in"].includes(url.hostname)) {
+    return handle();
+  }
+  if (url.protocol !== "https:") {
+    if (["GET", "HEAD"].includes(request.method)) {
+      url.protocol = "https:";
+      url.port = "";
+      return new Response(null, {
+        status: 308,
+        headers: { "Location": url.href, "Cache-Control": "no-store" }
+      });
+    }
+    // A submitted password or order body must never reach application code
+    // over plaintext HTTP or be silently replayed by a redirect.
+    return Response.json({error: "HTTPS is required. Open the secure site and try again."}, {
+      status: 403, headers: {"Cache-Control": "no-store"}
+    });
+  }
+  const response = await handle();
+  const secureHeaders = new Headers(response.headers);
+  // Scope to each verified production hostname; no preload or subdomain lockout.
+  secureHeaders.set("Strict-Transport-Security", "max-age=31536000");
+  return new Response(response.body, {
+    status: response.status, statusText: response.statusText, headers: secureHeaders
+  });
+}
+
+module.exports = {applyPolicy,assetPath,enforceProductionHttps};
