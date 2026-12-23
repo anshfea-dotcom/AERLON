@@ -61,7 +61,10 @@ async function requestAdmin(url, opts) {
     // A slow pre-login session probe must never log out the newly signed-in user.
     if (attempt !== loginAttempt) throw Error('Session changed.');
     if (r.status === 401 && currentUser) lockAdmin();
-    if (!r.ok) throw Object.assign(Error(d?.error || `Request failed (${r.status})`), {status:r.status});
+    if (!r.ok) throw Object.assign(Error(d?.error || `Request failed (${r.status})`), {
+      status:r.status,
+      reason:r.status===403&&d?.reason==='admin_challenge_expired'?'admin_challenge_expired':undefined
+    });
     if (!d && timedRead) throw Error('Could not load store data. Please retry.');
     const remaining = Number(r.headers.get('X-Session-Remaining-Ms') ??
       (url === '/api/admin/me' && d?.authenticated ? d.sessionRemainingMs : 0));
@@ -155,8 +158,21 @@ $('#loginForm').addEventListener('submit', async e => {
   loginButton.textContent = 'Signing in…';
   $('#loginError').textContent = '';
   try {
-    const {token}=await api('/api/admin/login-challenge',{method:'POST',headers:{'X-Admin-Login':'1'}});
-    await api('/api/admin/login',{method:'POST',headers:{'X-Admin-Login-Token':token},body:JSON.stringify({username:$('#username').value,password:$('#password').value})});
+    const credentials=JSON.stringify({username:$('#username').value,password:$('#password').value});
+    // Reissue once only when the server confirms credential verification never
+    // ran. Bad passwords, rate limits, and network failures are not retried.
+    for(let attempt=0;attempt<2;attempt++){
+      try{
+        const {token}=await api('/api/admin/login-challenge',{method:'POST',cache:'no-store',headers:{'X-Admin-Login':'1'}});
+        if(typeof token!=='string'||!/^[a-f0-9]{64}$/.test(token))throw Object.assign(Error('Could not prepare sign-in.'),{reason:'admin_challenge_expired'});
+        await api('/api/admin/login',{method:'POST',cache:'no-store',headers:{'X-Admin-Login-Token':token},body:credentials});
+        break;
+      }catch(err){
+        if(err.reason!=='admin_challenge_expired')throw err;
+        if(attempt===1)throw Error('Could not establish a secure session. Allow cookies for aerlon.in, open the admin page directly, and try again.');
+        loginButton.textContent='Refreshing sign-in…';
+      }
+    }
     $('#password').value = '';
     const me = await api('/api/admin/me');
     await workspaceReady;
