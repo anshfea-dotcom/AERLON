@@ -3,6 +3,12 @@ const assert=require("node:assert/strict");
 const {readCatalogue, cleanText, catalogueResponse}=require("../services/catalogue/catalogue");
 const {adminProducts,variantSku,lowStockThreshold}=require("../services/store/stock-policy");
 
+const garment=require("../services/store/garment");
+const photo={url:"https://example.test/shirt.jpg",text:"Back view"};
+assert.deepEqual(garment({photoDescriptions:JSON.stringify([photo])}).photoDescriptions,[photo]);
+assert.throws(()=>garment({photoDescriptions:[{...photo,text:"x".repeat(161)}]}));
+assert.ok(!Object.hasOwn(garment({}),"photoDescriptions"));
+
 async function identity() {
   const profile={id:"example",name:"Saved name",email:"audit@example.test",phone:"9000000000"};
   const orders=[

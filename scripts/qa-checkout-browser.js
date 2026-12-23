@@ -498,10 +498,12 @@ async function phaseSixCheck(browser,url,width){
    const page=await session.newPage(),errors=[];
    page.setDefaultTimeout(7000);
    page.on('pageerror',e=>errors.push(e.message));
-   await page.setContent('<form id="productForm"><div class="formfield"><input name="name"><textarea name="description"></textarea></div></form>');
+   await page.setContent('<form id="productForm"><div class="formfield"><input name="name"><textarea name="description"></textarea></div><div class="formfield"><input name="image" value="/favicon.png"><textarea name="imagesText">/favicon.ico</textarea></div></form>');
    await page.evaluate(()=>{window.productModal=()=>{}});
    await page.addScriptTag({path:path.join(root,'assets/js/admin-product-enhancements.js')});
    await page.evaluate(()=>window.productModal(null));
+   await page.locator('details:has(input[data-photo-source]) > summary').click();
+   await page.fill('[data-photo-source="/favicon.png"]','Back yoke');
    await page.fill('#styleFabric','Cotton blend');
    await page.fill('#styleFit','Relaxed fit');
    await page.fill('#styleCare','Cold wash');
@@ -515,6 +517,7 @@ async function phaseSixCheck(browser,url,width){
    for(const [key,value] of Object.entries(valid))await page.fill('[data-measure="'+key+'"]',String(value));
    const fields=parse(await page.evaluate(()=>Object.fromEntries(new FormData(document.getElementById('productForm')))));
    assert.deepEqual(fields.garmentMeasurements,[valid]);
+   assert.deepEqual(fields.photoDescriptions,[{url:'/favicon.png',text:'Back yoke'}]);
    assert.equal(fields.fabricGsm,'240');
    assert.equal(fields.neckline,'Band collar');
    assert.throws(()=>parse({fabricGsm:'-30'}),e=>e.status===400);
@@ -524,6 +527,7 @@ async function phaseSixCheck(browser,url,width){
    await page.route('**/api/products',r=>r.fulfill({json:{products:[{...product,...fields}]}}));
    await page.goto(url);
    await page.locator('#products .product-open').first().click();
+   await page.waitForSelector('#detailImage[alt*="Back yoke"]');
    await page.click('#sizeGuideToggle');
    await page.waitForSelector('#styleChart tbody tr');
    assert.equal(await page.isVisible('#generalChart'),false);
@@ -987,8 +991,11 @@ async function productOfferTiming(browser,url,width){
      Object.defineProperty(navigator,'share',{configurable:true,value:async data=>{window.__sharedProduct=data;}});
    });
    await pp.goto(url);
+   await pp.evaluate(()=>{window.__originalDocument=document;});
    await pp.locator("#products .product-card-clickable").first().click();
-   assert.equal(pp.url(),url,"Opening product details must not navigate to another page");
+   assert.equal(pp.url(),url+"?product=qa-shirt","Opening a product must update the shareable URL");
+   assert.ok(await pp.evaluate(()=>window.__originalDocument===document),"The popup must preserve the storefront document");
+   assert.ok(await pp.locator("#productModal").isVisible());
    await pp.locator('#shareProductBtn').click();
    await pp.waitForFunction(()=>window.__sharedProduct?.url.includes('product=qa-shirt'));
    await pp.locator('#detailWish').click();

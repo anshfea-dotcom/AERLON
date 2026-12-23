@@ -42,6 +42,18 @@ const {build,queueFor}=require('./build-product-photos.cjs');
     await fs.unlink(master);
     assert.deepEqual(await build({root,fetcher}),{ready:1,total:2});
     assert.equal(reused,1);
+    const third='https://i.ibb.co/c/new.png';
+    products[0].images.push(third);
+    const added=async (url,options)=>{
+      if(url===third)return new Response(original,{headers:{'content-type':'image/png'}});
+      assert.notEqual(url,image);
+      return fetcher(url,options);
+    };
+    assert.deepEqual(await build({root,fetcher:added,supplement:true}),{ready:1,total:2});
+    const after=JSON.parse(await fs.readFile(path.join(root,'services/catalogue/photo-index.json'),'utf8'));
+    assert.equal(after[image],entries[image]);
+    assert.ok(after[third]&&!after[second]);
+    assert.deepEqual(await fs.readFile(master),saved);
     console.log('PASS catalogue photos: scope, deduplication, resize, partial failures and reuse');
   }finally{
     await fs.rm(root,{recursive:true,force:true});

@@ -1121,6 +1121,7 @@ function attachPhotos(surface,img,product,detail=false,start=0){
   const urls=productImages(product);
   const dots=detail?byId('detailThumbs'):null;
   const counter=detail?byId('detailImageCounter'):null;
+  const caption=n=>Array.isArray(product.photoDescriptions)?product.photoDescriptions.find(row=>row?.url===urls[n])?.text||'':'';
   const wrap=i=>(i%urls.length+urls.length)%urls.length;
   let visible=-1, requested=0, pending=null, warm=null, disposed=false;
   const retry=document.createElement('button');
@@ -1195,7 +1196,8 @@ function attachPhotos(surface,img,product,detail=false,start=0){
     // Commit the decoded node, its label, counter and selection together.
     if(img.id)photo.id=img.id;
     if(!detail){photo.width=800;photo.height=1000}
-    photo.alt=product.name+' image '+(n+1)+' of '+urls.length;
+    photo.alt=product.name+' image '+(n+1)+' of '+urls.length+(caption(n)?' · '+caption(n):'');
+    if(detail)surface.setAttribute('aria-label',photo.alt+'. Enlarge product photo. Swipe or use arrow keys to change photos.');
     img.replaceWith(photo);
     img=photo;
     visible=n;
@@ -1230,7 +1232,7 @@ function attachPhotos(surface,img,product,detail=false,start=0){
     urls.forEach((url,n)=>{
       const dot=document.createElement('button');
       dot.type='button';dot.className='slider-dot';
-      dot.setAttribute('aria-label','Show image '+(n+1)+' of '+urls.length);
+      dot.setAttribute('aria-label','Show image '+(n+1)+' of '+urls.length+(caption(n)?' · '+caption(n):''));
       dot.onclick=()=>show(n);
       // New catalogue photos may not have a 160px build derivative yet.
       // Load the exact photo at low priority and retain the numeric control only

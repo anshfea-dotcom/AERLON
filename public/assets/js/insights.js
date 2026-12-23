@@ -39,7 +39,7 @@
       }
       box.innerHTML=`<p>${range(a)}<br>Previous · ${range(b)}</p>
         <p><b>${rate(a)} reached confirmation</b> · Previous ${rate(b)}</p>
-        <p class="muted">Estimated visits by tab. Each step counts once per visit, in any order. A new visit begins after 30 minutes without a tracked step or at midnight. Blocked or lost events can affect rates. ${a.baseline?"Tracking began "+new Date(a.baseline).toLocaleDateString("en-IN",{timeZone:"UTC"})+". Earlier periods may be incomplete.":"Waiting for the first visit."}</p>
+        <p class="muted">These counters cannot verify sales or a conversion rate. Estimated visits by tab. Each step counts once per visit, in any order. A new visit begins after 30 minutes without a tracked step or at midnight. Blocked or lost events can affect rates. ${a.baseline?"Tracking began "+new Date(a.baseline).toLocaleDateString("en-IN",{timeZone:"UTC"})+". Earlier periods may be incomplete.":"Waiting for the first visit."}</p>
         ${cards(steps)}
         <h3>Order outcomes</h3><p class="muted">Current status of orders placed in each period. Recent orders may still be in transit. Totals include recorded discounts and precede refunds and expenses. Returns count warehouse receipts. Buyers are estimated by phone, with repeats based on earlier delivered orders.</p>
         ${cards(outcomes)}
