@@ -46,7 +46,7 @@ async function checkWorkspaceStartup(browser, base) {
     await route.fulfill({json:{authenticated:true, isOwner:true, role:"owner", username:"qa",
       permissions:["orders.view","products.view","analytics.view"], sessionRemainingMs:1800000}});
   });
-  await page.route("**/api/admin/login-challenge", route => route.fulfill({json:{token:"local-test"}}));
+  await page.route("**/api/admin/login-challenge", route => route.fulfill({json:{token:"a".repeat(64)}}));
   await page.route("**/api/admin/login", route => route.fulfill({json:{ok:true}}));
   await page.route("**/api/admin/analytics", route => { analytics++; return route.fulfill({json:{lowStockVariants:1}}); });
   await page.route("**/api/admin/orders", route => {
@@ -168,6 +168,45 @@ async function checkSessionRefresh(browser, base) {
   }finally{await context.close();}
 }
 
+
+async function checkStaffChallengeRecovery(browser,base){
+  for(const [width,mode] of [[390,'recover'],[1366,'wrong'],[390,'blocked']]){
+    const ctx=await browser.newContext({viewport:{width,height:844},isMobile:width<600,hasTouch:width<600});
+    const page=await ctx.newPage();let authenticated=false,issued=0,attempts=0;
+    const errors=[];page.on('pageerror',e=>errors.push(e.message));
+    await page.route('**/api/admin/me',r=>r.fulfill(authenticated
+      ?{json:{authenticated:true,isOwner:false,role:'manager',username:'qa-manager',displayName:'Manager',permissions:['dashboard.view','orders.view'],sessionRemainingMs:1800000}}
+      :{status:401,json:{error:'Please sign in.'}}));
+    await page.route('**/api/admin/login-challenge',r=>r.fulfill({json:{token:String(++issued).repeat(64)}}));
+    await page.route('**/api/admin/login',r=>{
+      attempts++;assert.equal(r.request().headers()['x-admin-login-token'],String(issued).repeat(64));
+      assert.equal(r.request().postDataJSON().username,'qa-manager');assert.equal(r.request().postDataJSON().password,'synthetic-only');
+      if(mode==='wrong')return r.fulfill({status:401,json:{error:'Incorrect username or password.'}});
+      if(mode==='blocked'||attempts===1)return r.fulfill({status:403,json:{error:'Sign-in request expired. Please try again.',reason:'admin_challenge_expired'}});
+      authenticated=true;return r.fulfill({json:{ok:true}});
+    });
+    try{
+      await page.goto(base,{waitUntil:'domcontentloaded'});
+      await page.locator('#loginScreen').waitFor();
+      await page.fill('#username','qa-manager');await page.fill('#password','synthetic-only');
+      await page.locator('#loginButton').click();
+      if(mode==='recover'){
+        await page.locator('#app:not(.hidden)').waitFor();
+        assert.equal(await page.locator('#sideRole').textContent(),'manager');
+        assert.ok(await page.locator('#staffNav').evaluate(e=>e.classList.contains('hidden')));
+        assert.equal(attempts,2);assert.equal(issued,2);
+      }else{
+        await page.waitForFunction(()=>document.querySelector('#loginError').textContent.length>0&&!document.querySelector('#loginButton').disabled);
+        assert.equal(await page.locator('#app').isVisible(),false);
+        if(mode==='wrong'){assert.equal(attempts,1);assert.equal(issued,1);assert.match(await page.locator('#loginError').innerText(),/Incorrect/);}
+        else{assert.equal(attempts,2);assert.equal(issued,2);assert.match(await page.locator('#loginError').innerText(),/Allow cookies/);}
+      }
+      assert.deepEqual(errors,[]);
+      console.log('PASS staff challenge '+mode+' at '+width+'px');
+    }finally{await ctx.close();}
+  }
+}
+
 (async()=>{
  await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
  const base="http://127.0.0.1:"+server.address().port+"/admin.html";
@@ -176,6 +215,7 @@ async function checkSessionRefresh(browser, base) {
    browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,headless:true,args:["--no-sandbox"]});
    await checkWorkspaceStartup(browser, base);
    await checkSessionRefresh(browser, base);
+   await checkStaffChallengeRecovery(browser, base);
    for(const width of [320,390,768,1366]){
      const mobile=width<=768;
      const context=await browser.newContext({viewport:{width,height:844},isMobile:mobile,hasTouch:mobile,reducedMotion:"reduce"});

@@ -14,12 +14,22 @@ module.exports = function registerStaff(app, { pool, cleanText, safeEqual, getSt
     return crypto.createHash("sha256").update(token).digest("hex");
   }
 
+  function expiredChallenge(res) {
+    // A safe retry hint: rejected before either credential is checked.
+    return res.status(403).set("Cache-Control","no-store").json({
+      error: "Sign-in request expired. Please try again.",
+      reason: "admin_challenge_expired"
+    });
+  }
+
   app.post("/api/admin/login-challenge", adminChallengeLimit, async (req, res, next) => {
     try {
       if (req.get("X-Admin-Login") !== "1") {
         return res.status(403).json({ error: "Please sign in from the admin page." });
       }
-      if (!req.session.adminLoginStarted && !req.session.admin && !req.session.customer) {
+      // Persist the anonymous pre-login session explicitly before issuing a new
+      // token, including a retry after an interrupted prior attempt.
+      if (!req.session.admin && !req.session.customer) {
         req.session.adminLoginStarted = true;
         await new Promise((resolve, reject) => {
           req.session.save(error => error ? reject(error) : resolve());
@@ -32,7 +42,7 @@ module.exports = function registerStaff(app, { pool, cleanText, safeEqual, getSt
          WHERE sid = $1 AND expire > NOW()`,
         [req.sessionID, challengeHash(token)]
       );
-      if (!issued.rowCount) return res.status(403).json({ error: "Session expired. Try signing in again." });
+      if (!issued.rowCount) return expiredChallenge(res);
       res.set("Cache-Control", "no-store").json({ token });
     } catch (error) {
       next(error);
@@ -43,7 +53,7 @@ module.exports = function registerStaff(app, { pool, cleanText, safeEqual, getSt
     try {
       const token = req.get("X-Admin-Login-Token");
       if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token)) {
-        return res.status(403).json({ error: "Sign-in request expired. Please try again." });
+        return expiredChallenge(res);
       }
       const consumed = await pool.query(
         `UPDATE user_sessions SET admin_challenge_hash = NULL, admin_challenge_expires = NULL
@@ -52,7 +62,7 @@ module.exports = function registerStaff(app, { pool, cleanText, safeEqual, getSt
         [req.sessionID, challengeHash(token)]
       );
       if (!consumed.rowCount) {
-        return res.status(403).json({ error: "Sign-in request expired. Please try again." });
+        return expiredChallenge(res);
       }
 
       const username = cleanText(req.body?.username, 100);
