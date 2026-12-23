@@ -26,3 +26,5 @@ jobs:
         run: node scripts/qa-customer-account-browser.js
       - name: Run announcement editor and storefront browser QA
         run: node scripts/qa-announcement.js
+      - name: Run secure admin session and mobile order browser QA
+        run: node scripts/qa-admin-browser.js

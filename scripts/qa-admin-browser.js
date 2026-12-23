@@ -56,6 +56,9 @@ async function checkWorkspaceStartup(browser, base) {
   await page.route("**/api/admin/products", route => route.fulfill({json:{products:[{id:"shirt",name:"Test shirt",price:799}]}}));
   try {
     await page.goto(base);
+    await page.locator("#sessionRestore").waitFor();
+    assert.equal(await page.locator("#loginScreen").isVisible(),false);
+    await page.tap("#sessionSignIn");
     await page.fill("#username","qa");
     await page.fill("#password","local-test");
     await page.tap("#loginButton");
@@ -101,6 +104,70 @@ async function checkWorkspaceStartup(browser, base) {
   }
 }
 
+
+async function checkSessionRefresh(browser, base) {
+  for(const width of [390,1366]){
+    const context=await browser.newContext({viewport:{width,height:844},isMobile:width<600,hasTouch:width<600});
+    const page=await context.newPage();
+    page.setDefaultTimeout(10000);
+    let allowSession,allowOrders,allowPhotos;
+    const pendingSession=new Promise(resolve=>allowSession=resolve);
+    const pendingOrders=new Promise(resolve=>allowOrders=resolve);
+    const pendingPhotos=new Promise(resolve=>allowPhotos=resolve);
+    const errors=[];page.on('pageerror',e=>errors.push(e.message));
+    await page.route('**/api/admin/me',async r=>{
+      await pendingSession;
+      await r.fulfill({json:{authenticated:true,isOwner:true,role:'owner',username:'test',permissions:['orders.view','orders.update','products.view','analytics.view'],sessionRemainingMs:1800000}});
+    });
+    await page.route('**/api/admin/orders',async r=>{
+      await pendingOrders;
+      await r.fulfill({json:{orders:[{id:'QA-RESTORE',customer:{name:'Synthetic customer'},items:[{id:'fixture',name:'Test hoodie',quantity:1}],createdAt:new Date().toISOString(),orderStatus:'received',paymentStatus:'pending',total:700}]}});
+    });
+    await page.route('**/api/admin/orders/QA-RESTORE/photos',async r=>{
+      await pendingPhotos;
+      await r.fulfill({json:{photos:[{id:'fixture',image:'/favicon.png'}]}});
+    });
+    try {
+      await page.goto(base+'?order=QA-RESTORE',{waitUntil:'domcontentloaded'});
+      await page.locator('#sessionRestore').waitFor();
+      assert.equal(await page.locator('#loginScreen').isVisible(),false,'Refresh must not flash a false login screen');
+      assert.equal(await page.locator('#app').isVisible(),false,'No admin data before authentication');
+      allowSession();
+      await page.locator('#section-orders.active').waitFor();
+      await page.locator('#ordersLoadState').waitFor();
+      assert.match(await page.locator('#ordersLoadState').innerText(),/Loading orders/);
+      assert.equal(await page.locator('#ordersTableWrap').isVisible(),false,'No empty desktop table while loading orders');
+      allowOrders();
+      await page.locator('#ordersTableWrap').getByText('QA-RESTORE').waitFor();
+      assert.equal(await page.locator('#ordersLoadState').isVisible(),false);
+      assert.equal(await page.locator('#loginScreen').isVisible(),false);
+      assert.equal(await page.locator('#sessionRestore').isVisible(),false);
+      if(width<600)assert.equal(await page.locator('#ordersTableWrap thead').isVisible(),false);
+      await page.locator('.order-line-thumb').getByText('Loading…',{exact:true}).waitFor();
+      await page.locator('.statusSelect').selectOption('processing');
+      allowPhotos();
+      await page.waitForFunction(()=>document.querySelector('.order-line-thumb img')?.naturalWidth>0);
+      assert.equal(await page.locator('.statusSelect').inputValue(),'processing','Photo response must not reset unsaved order status selection');
+      assert.deepEqual(errors,[]);
+      console.log('PASS admin secure refresh, stable order loading and photo at '+width+'px');
+    }finally{allowSession();allowOrders();allowPhotos();await context.close();}
+  }
+  const context=await browser.newContext({viewport:{width:390,height:844}});
+  const page=await context.newPage();
+  let count=0;
+  await page.route('**/api/admin/me',r=>r.fulfill(++count===1?{status:503,json:{error:'Temporary failure'}}:{status:401,json:{error:'Unauthorized'}}));
+  try{
+    await page.goto(base,{waitUntil:'domcontentloaded'});
+    await page.locator('#sessionRetry').waitFor();
+    assert.equal(await page.locator('#loginScreen').isVisible(),false);
+    assert.match(await page.locator('#sessionRestoreTitle').innerText(),/Unable to verify/);
+    await page.locator('#sessionRetry').click();
+    await page.locator('#loginScreen').waitFor();
+    assert.equal(await page.locator('#app').isVisible(),false);
+    console.log('PASS session network retry and genuine unauthenticated login');
+  }finally{await context.close();}
+}
+
 (async()=>{
  await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
  const base="http://127.0.0.1:"+server.address().port+"/admin.html";
@@ -108,6 +175,7 @@ async function checkWorkspaceStartup(browser, base) {
  try{
    browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,headless:true,args:["--no-sandbox"]});
    await checkWorkspaceStartup(browser, base);
+   await checkSessionRefresh(browser, base);
    for(const width of [320,390,768,1366]){
      const mobile=width<=768;
      const context=await browser.newContext({viewport:{width,height:844},isMobile:mobile,hasTouch:mobile,reducedMotion:"reduce"});
