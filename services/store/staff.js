@@ -3,6 +3,22 @@ const rateLimit = require("express-rate-limit").rateLimit;
 
 module.exports = function registerStaff(app, { pool, cleanText, safeEqual, getStaff, verifyPassword, effectivePermissions, audit, requireAdmin, SESSION_COOKIE, requireOwner, publicStaff, ROLE_PERMISSIONS, validatePermissions, hashPassword, putStaff, removeStaff, requirePermission }) {
   const loginAttempts = new Map();
+  // Credentials, invalidation and the matching audit row must commit together.
+  async function saveStaffChange(actor, action, user, details={}, revoke=false) {
+    const client=await pool.connect();
+    try {
+      await client.query("BEGIN");
+      if(action==="staff.deleted") await removeStaff(user.id,client);
+      else await putStaff(user,client);
+      if(revoke) await client.query(
+        "DELETE FROM user_sessions WHERE sess->'admin'->>'staffId'=$1", [user.id]);
+      await audit(actor,action,{staffId:user.id,...details},client);
+      await client.query("COMMIT");
+    } catch(error) {
+      await client.query("ROLLBACK").catch(()=>{});
+      throw error;
+    } finally { client.release(); }
+  }
 
   const adminChallengeLimit = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -272,11 +288,7 @@ module.exports = function registerStaff(app, { pool, cleanText, safeEqual, getSt
           createdAt: new Date().toISOString()
         };
 
-        await putStaff(user);
-        await audit(req.adminSession, "staff.created", {
-          staffId: user.id,
-          role
-        });
+        await saveStaffChange(req.adminSession,"staff.created",user,{role});
 
         res.status(201).json({
           ok: true,
@@ -342,20 +354,7 @@ module.exports = function registerStaff(app, { pool, cleanText, safeEqual, getSt
           passwordChanged = true;
         }
 
-        await putStaff(user);
-
-        if (!user.active || passwordChanged) {
-          await pool.query(
-            `DELETE FROM user_sessions
-             WHERE sess::text LIKE $1`,
-            [`%${user.id}%`]
-          );
-        }
-
-        await audit(req.adminSession, "staff.updated", {
-          staffId: user.id,
-          passwordChanged
-        });
+        await saveStaffChange(req.adminSession,"staff.updated",user,{passwordChanged},!user.active||passwordChanged);
 
         res.json({ ok: true, staff: publicStaff(user) });
       } catch (error) {
@@ -384,9 +383,7 @@ module.exports = function registerStaff(app, { pool, cleanText, safeEqual, getSt
         const hashed = hashPassword(password);
         user.salt = hashed.salt;
         user.passwordHash = hashed.hash;
-        await putStaff(user);
-        await pool.query("DELETE FROM user_sessions WHERE sess::text LIKE $1", [`%${user.id}%`]);
-        await audit(req.adminSession, "staff.password_reset", { staffId: user.id });
+        await saveStaffChange(req.adminSession,"staff.password_reset",user,{},true);
         res.set("Cache-Control", "no-store").json({ ok: true });
       } catch (error) { next(error); }
     }
@@ -407,17 +404,7 @@ module.exports = function registerStaff(app, { pool, cleanText, safeEqual, getSt
           });
         }
 
-        await removeStaff(user.id);
-
-        await pool.query(
-          `DELETE FROM user_sessions
-           WHERE sess::text LIKE $1`,
-          [`%${user.id}%`]
-        );
-
-        await audit(req.adminSession, "staff.deleted", {
-          staffId: user.id
-        });
+        await saveStaffChange(req.adminSession,"staff.deleted",user,{},true);
 
         res.json({ ok: true });
       } catch (error) {

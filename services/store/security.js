@@ -130,9 +130,9 @@ module.exports = function createAccessControls({ getStaff, pool }) {
     };
   }
 
-  async function audit(actor, action, details = {}) {
+  async function audit(actor, action, details = {}, transaction) {
     try {
-      await pool.query(
+      await (transaction || pool).query(
         `INSERT INTO audit_logs
          (actor, role, action, details, created_at)
          VALUES ($1, $2, $3, $4::jsonb, NOW())`,
@@ -144,7 +144,8 @@ module.exports = function createAccessControls({ getStaff, pool }) {
         ]
       );
     } catch (error) {
-      console.error("Audit logging failed:");
+      console.error("AERLON_AUDIT_WRITE_FAILED");
+      if (transaction) throw error;
     }
   }
 

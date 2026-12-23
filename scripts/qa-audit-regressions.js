@@ -18,9 +18,11 @@ async function identity() {
   ].map((customer,i)=>({data:{id:String(i),customer}}));
   const reads=[];
   const pool={async query(sql){
-    assert.match(sql,/^SELECT /,"A directory read cannot mutate a profile");
+    assert.match(sql,/^(SELECT |WITH page AS )/,"Directory query must be read only");
+    assert.doesNotMatch(sql,/\b(INSERT|UPDATE|DELETE|MERGE)\b/i);
     reads.push(sql);
-    if(sql.includes("FROM orders")) return {rows:orders};
+    if(sql.startsWith("WITH page AS "))return {rows:[{...profile,orderCount:2,totalSpent:0}]};
+    if(sql.includes("FROM customers c JOIN orders o"))return {rows:orders.slice(0,2).map(r=>r.data)};
     assert.match(sql,/FROM customers/);
     return {rows:[profile],rowCount:1};
   }};
@@ -32,7 +34,10 @@ async function identity() {
     let result;
     await handlers["get/api/admin/customers"]({}, {json:value=>{result=value;}},e=>{throw e;});
     assert.equal(result.customers[0].name,"Saved name");
-    assert.deepEqual(result.customers[0].orders.map(order=>order.id),["0","1"]);
+    assert.equal(result.customers[0].orders,undefined);
+    assert.equal(result.customers[0].orderCount,2);
+    await handlers["get/api/admin/customers/:id/orders"]({params:{id:profile.id}}, {json:value=>{result=value;}},e=>{throw e;});
+    assert.deepEqual(result.orders.map(order=>order.id),["0","1"]);
   }
   assert.equal(reads.length,4);
   assert.equal(await repo.ensureCustomerRecord(orders[0].data.customer),"example");

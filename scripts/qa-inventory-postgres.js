@@ -11,6 +11,7 @@ const {stockContext}=require("../services/store/stock-context");
  if(!["localhost","127.0.0.1"].includes(url.hostname)||url.pathname!=="/inventory_test")throw Error("Inventory QA only runs against local inventory_test.");
  const pool=new Pool({connectionString:url.href,max:6});
  try{
+  await require("./qa-admin-postgres")(pool);
   await pool.query(`CREATE TABLE products(id text PRIMARY KEY,data jsonb NOT NULL,updated_at timestamptz DEFAULT NOW());
     CREATE TABLE orders(id text PRIMARY KEY,data jsonb NOT NULL,updated_at timestamptz DEFAULT NOW());
     CREATE TABLE inventory_variants(id text PRIMARY KEY,product_id text NOT NULL REFERENCES products(id),color text NOT NULL,size text NOT NULL,quantity int NOT NULL CHECK(quantity>=0),updated_at timestamptz DEFAULT NOW());

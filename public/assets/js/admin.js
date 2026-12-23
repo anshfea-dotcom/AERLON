@@ -192,7 +192,7 @@ $('#logout').addEventListener('click', async () => {
     toast(error.message, true);
   }
 });
-$('#refresh').addEventListener('click',()=>refreshAll());$('#refreshCustomers').addEventListener('click',()=>loadCustomers());$('#customerSearch').addEventListener('input',renderCustomers);$('#addProductTop').addEventListener('click',()=>productModal());$('#addInventory').addEventListener('click',async()=>{if(!products.length)await loadProducts();inventoryModal()});$('#bulkInventory').addEventListener('click',async()=>{if(!products.length)await loadProducts();bulkInventoryModal()});$('#addBanner').addEventListener('click',()=>bannerModal());$('#inventorySearch').addEventListener('input',renderInventory);$('#inventoryStockFilter').addEventListener('change',renderInventory);$('#addStaff').addEventListener('click',()=>staffModal());$('#addOffer').addEventListener('click',()=>offerModal());$('#orderSearch').addEventListener('input',renderOrders);$('#orderFilter').addEventListener('change',renderOrders);
+$('#refresh').addEventListener('click',()=>refreshAll());$('#refreshCustomers').addEventListener('click',()=>loadCustomers());$('#customerSearch').addEventListener('input',queueCustomerSearch);$('#addProductTop').addEventListener('click',()=>productModal());$('#addInventory').addEventListener('click',async()=>{if(!products.length)await loadProducts();inventoryModal()});$('#bulkInventory').addEventListener('click',async()=>{if(!products.length)await loadProducts();bulkInventoryModal()});$('#addBanner').addEventListener('click',()=>bannerModal());$('#inventorySearch').addEventListener('input',renderInventory);$('#inventoryStockFilter').addEventListener('change',renderInventory);$('#addStaff').addEventListener('click',()=>staffModal());$('#addOffer').addEventListener('click',()=>offerModal());$('#orderSearch').addEventListener('input',renderOrders);$('#orderFilter').addEventListener('change',renderOrders);
 const storedTheme=(()=>{try{return localStorage.getItem('mc-admin-theme')}catch{return null}})()||'dark';document.documentElement.dataset.theme=storedTheme;function themeButton(){const dark=document.documentElement.dataset.theme==='dark';$('#themeToggle').textContent=dark?'☀ Light mode':'☾ Dark mode'}themeButton();$('#themeToggle').addEventListener('click',()=>{const next=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=next;try{localStorage.setItem('mc-admin-theme',next)}catch{}themeButton();if(allOrders.length)renderOverview()});
 let ordersReady = false, productsReady = false;
 let ordersFailed = false, productsFailed = false;
@@ -302,7 +302,90 @@ document.addEventListener('error',e=>{
 },true);
 function renderOrders(){if(!ordersReady)return;const q=($('#orderSearch')?.value||'').toLowerCase().trim(),st=$('#orderFilter')?.value||'all';const rows=allOrders.filter(o=>(showArchivedOrders?!!o.archivedAt:!o.archivedAt)&&(st==='all'||o.orderStatus===st)&&(!q||[o.id,o.customer?.name,o.customer?.phone,o.customer?.email].some(v=>String(v||'').toLowerCase().includes(q))));const exact=rows.find(o=>q&&String(o.id).toLowerCase()===q);$('#section-orders').classList.toggle('order-photo-view',!!exact&&rows.length===1);if(exact&&(orderPhotoRequest!==exact.id||orderPhotoState==='failed'))loadLinkedOrderPhotos(exact.id);$('#orderCount').textContent=`${rows.length} order${rows.length===1?'':'s'}`;setOrdersState(rows.length?'':'No matching orders found.',rows.length?'':'Try another search or status filter.');$('#ordersBody').innerHTML=rows.map(o=>{const linked=!!q&&String(o.id).toLowerCase()===q&&orderPhotoRequest===o.id;const itemText=(Array.isArray(o.items)?o.items:[]).filter(Boolean).map(i=>`${linked?'<div class="order-line-preview">'+orderLinePhoto(i)+'<div class="order-line-info">':''}${esc(i.name)}${i.color||i.size?`<br><span class="muted">${esc([i.color,i.size].filter(Boolean).join(' · '))}</span>`:''} × ${esc(i.quantity)}${i.cancelledQuantity?`<br><span class="muted">${esc(i.cancelledQuantity)} cancelled</span>`:""}${i.returnedQuantity?`<br><span class="muted">${esc(i.returnedQuantity)} returned</span>`:""}${linked?'</div></div>':''}`).join(linked?'':'<br>');let action=`<select class="field statusSelect" data-id="${esc(o.id)}" aria-label="Update order status">${['received','confirmed','processing','shipped','delivered','cancelled','awaiting_payment'].map(s=>`<option value="${s}" ${o.orderStatus===s?'selected':''}>${esc(pretty(s))}</option>`).join('')}</select><button class="btn small saveStatus" data-id="${esc(o.id)}">Save status</button>`;if(!has('orders.update'))action='<span class="muted">View only</span>';const archiveAction=currentUser?.isOwner?`<button class="btn small ${o.archivedAt?'restoreOrder':'danger archiveOrder'}" data-id="${esc(o.id)}">${o.archivedAt?'Restore':'Archive / Delete'}</button>`:'';const canReceive=has('orders.payment.receive')&&String(o.paymentMethod||'').toUpperCase()==='COD'&&o.paymentStatus!=='paid';const paymentAction=canReceive?`<button class="btn small gold markPayment" data-id="${esc(o.id)}">Mark received</button>`:'';const receivedInfo=o.paymentStatus==='paid'&&o.paymentReceivedBy?`<br><span class="muted">Received by ${esc(o.paymentReceivedBy)} · ${esc(date(o.paymentReceivedAt))}</span>`:'';return `<tr><td><strong>${esc(o.id)}</strong><br><span class="muted">${esc(date(o.createdAt))}</span>${o.cancellationReason?`<br><span class="muted">Reason: ${esc(o.cancellationReason)}</span>`:''}</td><td><strong>${esc(o.customer?.name)}</strong>${o.customer?.pinNeedsReview||o.customer?.cityNeedsReview?'<br><span class="pill warn">'+(o.customer.pinNeedsReview?'Verify PIN before dispatch':'Verify city before dispatch')+'</span>':''}${currentUser?.role==='owner'?`<br>${esc(o.customer?.email)}<br><span class="muted">${esc(o.customer?.phone)}</span>`:''}</td><td class="muted">${itemText||'—'}</td><td><strong>${esc(money(o.total))}</strong></td><td>${badge(o.paymentStatus)}${o.paymentStatus==="refund_required"?'<br><span class="pill warn">Payment reconciliation required</span>':""}<br><span class="muted">${esc(o.paymentMethod||'—')}</span>${receivedInfo}<div class="table-actions">${paymentAction}</div></td><td>${badge(o.orderStatus)}</td><td><div class="table-actions">${action}${has('orders.cancel')&&o.stockReservations?.length?`<button class="btn small restoreStock" data-id="${esc(o.id)}">Restore stock</button>`:''}${archiveAction}</div></td></tr>`}).join('')||'<tr><td colspan="7" class="empty">No matching orders found.</td></tr>';if(exact&&rows.length===1){for(const td of $('#ordersBody').querySelectorAll('td')){const inner=document.createElement('div');inner.className='order-photo-cell';while(td.firstChild)inner.append(td.firstChild);td.append(inner);}}}
 $('#toggleArchivedOrders').addEventListener('click',async()=>{showArchivedOrders=!showArchivedOrders;$('#toggleArchivedOrders').textContent=showArchivedOrders?'Back to active orders':'View trash / archived';await loadOrders()});$('#ordersBody').addEventListener('click',async e=>{const archiveButton=e.target.closest('.archiveOrder,.restoreOrder');if(archiveButton){const order=allOrders.find(o=>String(o.id)===archiveButton.dataset.id);if(!order)return;const restore=archiveButton.classList.contains('restoreOrder');if(!confirm(restore?`Restore order ${order.id}?`:`Move order ${order.id} to trash? You can restore it later.`))return;try{await api('/api/admin/orders/'+encodeURIComponent(order.id)+'/archive',{method:'PATCH',body:JSON.stringify({restore})});toast(restore?'Order restored.':'Order moved to trash.');await loadOrders()}catch(err){toast(err.message,true)}return}const paymentButton=e.target.closest('.markPayment');if(paymentButton){const order=allOrders.find(o=>String(o.id)===paymentButton.dataset.id);if(!order)return;if(!confirm(`Confirm that COD payment of ${money(order.total)} for order ${order.id} has actually been received?`))return;paymentButton.disabled=true;try{await api('/api/admin/orders/'+encodeURIComponent(order.id)+'/payment',{method:'PATCH',body:JSON.stringify({note:prompt('Optional note (cash received by, receipt reference, etc.):')||''})});toast('Payment receipt recorded.');await refreshAll()}catch(err){toast(err.message,true)}finally{paymentButton.disabled=false}return}const b=e.target.closest('.saveStatus');if(!b)return;const id=b.dataset.id,select=$(`.statusSelect[data-id="${CSS.escape(id)}"]`);const orderStatus=select.value;let cancellationReason='';if(orderStatus==='cancelled'){if(!has('orders.cancel'))return toast('Your role cannot cancel orders.',true);cancellationReason=prompt('Enter the reason for cancelling this order:')||'';if(!cancellationReason.trim())return toast('Cancellation reason is required.',true);if(!confirm('Cancel order '+id+'?'))return}b.disabled=true;try{await api('/api/admin/orders/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({orderStatus,cancellationReason})});toast('Order updated successfully.');await refreshAll()}catch(err){toast(err.message,true)}finally{b.disabled=false}});
-let customers=[];async function loadCustomers(){if(!has('customers.view'))return;try{const d=await api('/api/admin/customers');customers=d.customers||[];renderCustomers()}catch(e){toast(e.message,true)}}function renderCustomers(){const q=($('#customerSearch')?.value||'').toLowerCase().trim();const rows=customers.filter(c=>[c.name,c.email,c.phone].some(v=>String(v||'').toLowerCase().includes(q)));$('#customerCount').textContent=`${rows.length} customer${rows.length===1?'':'s'}`;$('#customersList').innerHTML=rows.map(c=>`<article class="card"><div class="cardtitle"><div><h3>${esc(c.name)}</h3><p>${esc(c.email)} · ${esc(c.phone)}</p><small class="muted">Joined ${esc(date(c.createdAt))} · ${Number(c.orderCount||0)} order(s)</small></div><strong>${esc(money(c.totalSpent ?? (c.orders||[]).filter(o=>o.paymentStatus==='paid').reduce((sum,o)=>sum+Number(o.total||0),0)))}</strong></div><details><summary>View order history and delivery details</summary>${(c.orders||[]).map(o=>`<div style="border-top:1px solid var(--line);padding:12px 0"><strong>${esc(o.id)}</strong> · ${esc(date(o.createdAt))}<br>${esc(money(o.total))} · ${badge(o.paymentStatus)} · ${badge(o.orderStatus)}<br><span class="muted">${esc(o.paymentMethod)} · ${esc(o.address)} ${esc(o.city)} ${esc(o.postalCode)}</span><br><span class="muted">${(o.items||[]).map(i=>`${esc(i.name)} × ${esc(i.quantity)}`).join(', ')||'No item details'}</span></div>`).join('')||'<p class="muted">No orders linked to this account.</p>'}</details></article>`).join('')||'<div class="card empty">No customers found.</div>'}
+let customerSearchTimer,customerListVersion=0,customerNext=null,customerVisible=0;
+
+async function showCustomerHistory(container,id,after) {
+  if(container.dataset.loading==='true')return;
+  container.dataset.loading='true';
+  const more=container.querySelector('button');
+  more.disabled=true;
+  more.textContent='Loading orders…';
+  try {
+    const suffix=after?'?after='+encodeURIComponent(after):'';
+    const result=await api('/api/admin/customers/'+encodeURIComponent(id)+'/orders'+suffix);
+    if(!container.isConnected)return;
+    const fragment=document.createDocumentFragment();
+    for(const order of result.orders){
+      const row=document.createElement('div');
+      row.style.cssText='border-top:1px solid var(--line);padding:12px 0;overflow-wrap:anywhere';
+      const items=Array.isArray(order.items)?order.items.map(i=>esc(i.name)+' × '+esc(i.quantity)).join(', '):'';
+      row.innerHTML='<strong>'+esc(order.id)+'</strong> · '+esc(date(order.createdAt))+'<br>'+
+        esc(money(order.total))+' · '+badge(order.paymentStatus)+' · '+badge(order.orderStatus)+
+        '<br><span class="muted">'+esc(order.paymentMethod)+' · '+esc([order.address,order.city,order.postalCode].filter(Boolean).join(' '))+
+        '</span><br><span class="muted">'+(items||'No item details')+'</span>';
+      fragment.append(row);
+    }
+    container.insertBefore(fragment,more);
+    if(!result.orders.length&&!after)more.before('No orders linked to this account.');
+    more.hidden=!result.next;
+    more.textContent='Load older orders';
+    more.onclick=()=>showCustomerHistory(container,id,result.next);
+  } catch {
+    more.textContent='Retry history';
+    more.onclick=()=>showCustomerHistory(container,id,after);
+  } finally {more.disabled=false;container.dataset.loading='false';}
+}
+
+async function loadCustomers(append=false){
+  if(!has('customers.view'))return;
+  clearTimeout(customerSearchTimer);
+  const version=++customerListVersion;
+  const list=$('#customersList'),count=$('#customerCount'),more=$('#moreCustomers');
+  const search=$('#customerSearch').value.trim();
+  const after=append?customerNext:null;
+  more.disabled=true;
+  if(!append){
+    list.replaceChildren();more.hidden=true;count.textContent='Loading…';customerVisible=0;
+  }
+  try{
+    const result=search||after ? await api('/api/admin/customers/search',{method:'POST',body:JSON.stringify({search,after})})
+      :await api('/api/admin/customers');
+    if(version!==customerListVersion)return;
+    const fragment=document.createDocumentFragment();
+    for(const c of result.customers){
+      const card=document.createElement('article');
+      card.className='card';
+      card.style.cssText='min-width:0;overflow-wrap:anywhere';
+      card.innerHTML='<div class="cardtitle"><div><h3>'+esc(c.name)+'</h3><p>'+esc(c.email)+' · '+esc(c.phone)+
+        '</p><small class="muted">Joined '+esc(date(c.createdAt))+' · '+Number(c.orderCount||0)+' order(s)</small></div><strong>'+
+        esc(money(c.totalSpent||0))+'</strong></div><details><summary>View order history and delivery details</summary>'+
+        '<button type="button" class="btn small">Load history</button></details>';
+      const details=card.querySelector('details');
+      details.ontoggle=()=>{
+        if(!details.open||details.dataset.loaded)return;
+        details.dataset.loaded='true';
+        showCustomerHistory(details,c.id);
+      };
+      fragment.append(card);
+    }
+    list.append(fragment);
+    customerVisible+=result.customers.length;
+    customerNext=result.next;
+    more.hidden=!customerNext;
+    count.textContent=customerVisible+' customer'+(customerVisible===1?'':'s')+(customerNext?' shown':'');
+    if(!customerVisible)list.textContent='No customers found.';
+  }catch(e){
+    if(version===customerListVersion){count.textContent='Unable to load customers. Retry with Refresh.';toast(e.message,true);}
+  }finally{if(version===customerListVersion)more.disabled=false;}
+}
+function queueCustomerSearch(){
+  customerListVersion++;
+  clearTimeout(customerSearchTimer);
+  $('#moreCustomers').hidden=true;
+  customerSearchTimer=setTimeout(()=>loadCustomers(),250);
+}
+$('#moreCustomers').addEventListener('click',()=>loadCustomers(true));
+
 let productCategories=null;
 async function loadProducts() {
   if (!has('products.view')) return;

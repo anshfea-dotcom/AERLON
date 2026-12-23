@@ -91,8 +91,8 @@ module.exports = function createRepository({ listProducts, pool, cleanText }) {
     return result.rows.map(row => row.data);
   }
 
-  async function putStaff(user) {
-    await pool.query(
+  async function putStaff(user, db=pool) {
+    await db.query(
       `INSERT INTO staff (id, username, data, updated_at)
        VALUES ($1, $2, $3::jsonb, NOW())
        ON CONFLICT (id)
@@ -104,8 +104,8 @@ module.exports = function createRepository({ listProducts, pool, cleanText }) {
     );
   }
 
-  async function removeStaff(id) {
-    await pool.query(
+  async function removeStaff(id, db=pool) {
+    await db.query(
       "DELETE FROM staff WHERE id = $1",
       [id]
     );
