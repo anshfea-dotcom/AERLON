@@ -174,6 +174,7 @@ export default {
   },
   async fetch(request, bindings, ctx) {
     const url = new URL(request.url);
+    return policyHelpers.enforceProductionHttps(request, live(), async () => {
     // Production data is never exposed on the workers.dev or preview hostname.
     // Only an anonymous, fixed health response is allowed prior to DNS cutover.
     if (live() && !liveHost(url.hostname) && !(url.pathname === "/health" && ["GET","HEAD"].includes(request.method))) {
@@ -240,5 +241,6 @@ export default {
     } finally {
       if (state.pool) ctx.waitUntil((state.finished || Promise.resolve()).then(() => Promise.allSettled(state.tasks)).then(() => state.pool.end()).catch(() => {}));
     }
+    });
   }
 };
