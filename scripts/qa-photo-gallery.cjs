@@ -15,6 +15,9 @@ const hoodie={...shirt,id:'hoodie',name:'Midnight Hoodie',category:'Hoodies',ima
   colors:['Navy'],inventoryVariants:[{size:'L',color:'Navy',quantity:5}]};
 const fallback={...shirt,id:'empty',name:'No Photo',image:'',images:[],photoAssets:{},stock:0,inventoryVariants:[]};
 const products=[shirt,hoodie,fallback];
+// New uploads are visible in the catalogue before the next derivative refresh.
+const freshPhotos=[...photos.slice(0,4),'/product-media/'+('1'.repeat(64))+'.webp'];
+const fresh={...shirt,id:'new-upload',name:'Newly Uploaded Hoodie',category:'Hoodies',image:freshPhotos[0],images:freshPhotos,photoAssets:{}};
 const asset=(n,width=1280)=>'/assets/images/catalogue/'+keys[n]+'-'+width+'.webp';
 const mocks={'/api/products':{products},'/api/auth/me':{authenticated:false},'/api/coupons/public':{offers:[]},
   '/api/storefront/weekly-pick':{productIds:[]},'/api/coupons/validate':{ok:true,code:'AER10',subtotal:3196,discount:319.6},
@@ -42,7 +45,8 @@ async function test(browser,width,bytes){
     if(name==='/missing-original.png')return send({status:404,body:''});
     if(name===asset(1))await waiting;
     if(fail && (name===asset(3)||url.href===photos[3]))return send({status:404,body:''});
-    if(name===asset(5))return send({status:404,body:''});
+    if(name===asset(5) || name===asset(2,160))return send({status:404,body:''});
+    if(name===freshPhotos[4])return send({body:bytes[4],contentType:'image/webp'});
     const n=keys.findIndex(k=>name.includes(k));
     if(n>=0||name.startsWith('/storefront-images/'))return send({body:bytes[Math.max(n,0)],contentType:'image/webp'});
     if(url.origin!==origin)return route.abort();
@@ -143,6 +147,25 @@ async function test(browser,width,bytes){
       assert.equal(src,late);
       console.log('PASS delayed WebP survives unavailable original');
     }
+    // A missing 160px derivative also falls back to its own exact original.
+    await page.goto(origin+'/?product='+shirt.id,{waitUntil:'domcontentloaded',timeout:15000});
+    await page.waitForFunction(src=>{
+      const im=document.querySelector('#detailThumbs button:nth-child(3) img');
+      return im?.complete && im.naturalWidth>0 && im.getAttribute('src')===src;
+    },photos[2]);
+    products.push(fresh);
+    try {
+      await page.goto(origin+'/?product='+fresh.id,{waitUntil:'domcontentloaded',timeout:15000});
+      await page.waitForFunction(sources=>{
+        const thumbs=[...document.querySelectorAll('#detailThumbs button img')];
+        return thumbs.length===sources.length && thumbs.every((im,i)=>im.complete && im.naturalWidth>0 && im.getAttribute('src')===sources[i]);
+      },freshPhotos);
+      assert.equal(await page.locator('#detailThumbs button').count(),5);
+      await dot(2);
+      await page.waitForFunction(()=>document.querySelector('#detailImageCounter')?.textContent==='2 / 5');
+      assert.equal(await page.locator('#detailImage').getAttribute('src'),freshPhotos[1]);
+      console.log('PASS',width,'new upload previews without derivative map, old derivative fallback, second photo selection');
+    } finally {products.pop();}
     assert.deepEqual(exceptions,[]);
     console.log('PASS',width,'filters, search, decode, rapid switch, retry, zoom, swipe, wrap, thumbnail, coupon, deep link');
   }catch(error){

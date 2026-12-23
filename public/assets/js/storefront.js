@@ -1192,17 +1192,21 @@ function attachPhotos(surface,img,product,detail=false,start=0){
       dot.type='button';dot.className='slider-dot';
       dot.setAttribute('aria-label','Show image '+(n+1)+' of '+urls.length);
       dot.onclick=()=>show(n);
-      // Never download a full-size external original just to draw a thumbnail.
-      const [preview,original]=photoCandidates(product,url,160);
-      dot.textContent=String(n+1);
-      if(original){
-        const thumb=new Image(42,50);
-        thumb.alt='';thumb.decoding='async';thumb.fetchPriority='low';thumb.loading='lazy';
-        thumb.onerror=()=>dot.replaceChildren(String(n+1));
-        dot.replaceChildren(thumb);
-        thumb.src=preview;
-      }
+      // New catalogue photos may not have a 160px build derivative yet.
+      // Load the exact photo at low priority and retain the numeric control only
+      // when every available source fails. Existing products keep their WebPs.
+      const candidates=photoCandidates(product,url,160);
+      const thumb=new Image(42,50);
+      thumb.alt='';thumb.decoding='async';thumb.fetchPriority='low';thumb.loading='lazy';
+      let candidate=0;
+      thumb.onerror=()=>{
+        if(disposed || !thumb.isConnected)return;
+        if(++candidate<candidates.length){thumb.src=candidates[candidate];return;}
+        dot.replaceChildren(String(n+1));
+      };
+      dot.append(thumb);
       dots.append(dot);
+      thumb.src=candidates[candidate];
     });
     surface.tabIndex=0;
     surface.setAttribute('role','button');
