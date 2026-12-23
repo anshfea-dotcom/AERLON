@@ -9,7 +9,7 @@ module.exports = function registerProductManagement(app, { requireAdmin, require
     requirePermission("products.view"),
     async (_req, res, next) => {
       try {
-        res.json({ products: await getProducts(), categories: (await pool.query("SELECT name FROM product_categories ORDER BY name")).rows.map(row => row.name) });
+        res.json({ products: await require("./stock-policy").adminProducts(pool, await getProducts()), categories: (await pool.query("SELECT name FROM product_categories ORDER BY name")).rows.map(row => row.name) });
       } catch (error) {
         next(error);
       }
@@ -220,7 +220,7 @@ module.exports = function registerProductManagement(app, { requireAdmin, require
           const id = "inv_" + crypto.randomBytes(12).toString("hex");
           await client.query(
             "INSERT INTO inventory_variants(id,product_id,color,size,sku,quantity) VALUES ($1,$2,$3,$4,$5,$6)",
-            [id, product.id, change.row.color, change.row.size, "", change.row.quantity]
+            [id, product.id, change.row.color, change.row.size, require("./stock-policy").variantSku(id), change.row.quantity]
           );
         }
       }

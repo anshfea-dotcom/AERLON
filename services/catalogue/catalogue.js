@@ -16,10 +16,10 @@ function normalizeProductFamilyValue(value) {
   return cleanText(value, 100).replace(/\s+/g, " ").toLocaleLowerCase("en-US");
 }
 
-async function getProducts(pool) {
-  const result = await pool.query(
-    "SELECT data FROM products ORDER BY updated_at DESC"
-  );
+async function getProducts(pool, ids) {
+  const result = Array.isArray(ids)
+    ? await pool.query("SELECT data FROM products WHERE id=ANY($1::text[])", [ids])
+    : await pool.query("SELECT data FROM products ORDER BY updated_at DESC");
 
   return result.rows.map(row => row.data).sort((a, b) => Number(a.sortOrder ?? 999999) - Number(b.sortOrder ?? 999999));
 }
@@ -44,10 +44,9 @@ function storefrontProduct(product) {
     if(name)result.name=name.replace(/^aerlon™?\s+(?:[—–]\s*)?/i,'AERLON™ ');
     if(description)result.description=description;
   }
-  // Only this specific legacy photo has been visually verified. Remove the notice
-  // automatically when that image leaves the gallery.
+  // Avoid a fixed image count. Gallery order and the number of earlier images can change.
   if (!result.labelNote && Array.isArray(result.images) && result.images.includes('https://i.ibb.co/6RRXtRBB/file-00000000d15c8211822a238bacef593e.png')) {
-    result.labelNote='Earlier photography • One image shows our previous ModeCraft branding.';
+    result.labelNote='Earlier photography • Gallery photos show our previous ModeCraft branding. Please confirm the label with us if it matters to you.';
   }
   return result;
 }
@@ -63,6 +62,7 @@ async function readCatalogue(pool) {
   );
 
   const inventoryByProduct = new Map();
+  let inventoryAvailable = true;
   try {
     if (!inventoryResult) throw new Error("Inventory unavailable");
     const variants = inventoryResult;
@@ -76,6 +76,8 @@ async function readCatalogue(pool) {
       });
     }
   } catch (inventoryError) {
+    inventoryAvailable = false;
+    inventoryByProduct.clear();
     // Keep products visible even if the optional inventory query has a
     // temporary/schema problem. Log it so the underlying issue is traceable.
     console.error("Storefront inventory lookup failed; serving products without inventory data:");
@@ -120,8 +122,14 @@ async function readCatalogue(pool) {
     safeLinksByParent.set(parentId, safeLinks);
   }
 
-  const rawThreshold=Number(process.env.INVENTORY_LOW_STOCK_THRESHOLD??3);
-  const lowStockThreshold=Number.isInteger(rawThreshold)&&rawThreshold>=1&&rawThreshold<=100?rawThreshold:3;
+  const lowStockThreshold=require("../store/stock-policy").lowStockThreshold();
+  function inventoryFor(product) {
+    const rows = inventoryByProduct.get(String(product.id)) || [];
+    // A zero fallback protects older clients during an outage without any stock writes.
+    if (!inventoryAvailable) return {inventoryState:"unavailable", inventoryVariants:[], stock:0};
+    if (!rows.length) return {inventoryState:"pooled", inventoryVariants:[]};
+    return {inventoryState:"tracked", inventoryVariants:rows, stock:rows.reduce((sum,v)=>sum+v.quantity,0)};
+  }
   const categories = categoryResult.rows.map(row => row.name);
   return {
     categories,
@@ -131,7 +139,7 @@ async function readCatalogue(pool) {
       photoAssets: catalogueAssets(product),
       colorVariants: safeLinksByParent.get(String(product.id)) || {},
       isColorVariantChild: claimedChildren.has(String(product.id)),
-      inventoryVariants: inventoryByProduct.get(String(product.id)) || []
+      ...inventoryFor(product)
     }))
   };
 }

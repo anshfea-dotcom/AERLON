@@ -76,7 +76,7 @@ module.exports = function registerInventory(app, { pool, requireAdmin, requireOw
 
   app.get("/api/admin/inventory/alerts", requireAdmin, requirePermission("products.view"), async (req, res, next) => {
     try {
-      const raw = Number(req.query.threshold ?? process.env.INVENTORY_LOW_STOCK_THRESHOLD ?? 3);
+      const raw = Number(req.query.threshold ?? require("./stock-policy").lowStockThreshold());
       const threshold = Number.isInteger(raw) ? Math.max(0, Math.min(100, raw)) : 3;
       const result = await pool.query(
         `SELECT v.id, v.product_id, p.data->>'name' AS product_name, v.color, v.size, v.sku, v.quantity
@@ -84,7 +84,7 @@ module.exports = function registerInventory(app, { pool, requireAdmin, requireOw
          WHERE v.quantity <= $1 ORDER BY v.quantity ASC, p.data->>'name' ASC, v.color, v.size`,
         [threshold]
       );
-      res.json({ threshold, count: result.rowCount, alerts: result.rows.map(row => ({ id: row.id, productId: row.product_id, productName: row.product_name || "Unknown product", color: row.color, size: row.size, sku: row.sku, quantity: row.quantity })) });
+      res.json({ threshold, count: result.rowCount, alerts: result.rows.map(row => ({ id: row.id, productId: row.product_id, productName: row.product_name || "Unknown product", color: row.color, size: row.size, sku: require("./stock-policy").variantSku(row.id, row.sku), quantity: row.quantity })) });
     } catch (error) { next(error); }
   });
 
@@ -97,10 +97,10 @@ module.exports = function registerInventory(app, { pool, requireAdmin, requireOw
         JOIN products p ON p.id = v.product_id
         ORDER BY p.data->>'name', v.color, v.size
       `);
-      const raw=Number(process.env.INVENTORY_LOW_STOCK_THRESHOLD??3);const threshold=Number.isInteger(raw)&&raw>=1&&raw<=100?raw:3;
+      const threshold=require("./stock-policy").lowStockThreshold();
       res.json({ threshold, inventory: result.rows.map(row => ({
         id: row.id, productId: row.product_id, productName: row.product_name || "Unknown product",
-        color: row.color, size: row.size, sku: row.sku, quantity: row.quantity,
+        color: row.color, size: row.size, sku: require("./stock-policy").variantSku(row.id, row.sku), quantity: row.quantity,
         createdAt: row.created_at, updatedAt: row.updated_at
       })) });
     } catch (error) { next(error); }
@@ -150,12 +150,12 @@ module.exports = function registerInventory(app, { pool, requireAdmin, requireOw
         `INSERT INTO inventory_variants (id, product_id, color, size, sku, quantity)
          VALUES ($1,$2,$3,$4,$5,$6)
          RETURNING id, product_id, color, size, sku, quantity, created_at, updated_at`,
-        [id, productId, canonicalColor, configuredSizes.find(v=>String(v).toLowerCase()===size.toLowerCase()), sku, quantity]
+        [id, productId, canonicalColor, configuredSizes.find(v=>String(v).toLowerCase()===size.toLowerCase()), require("./stock-policy").variantSku(id, sku), quantity]
       ));
       await audit(req.adminSession, "inventory.variant.saved", { productId, color, size, quantity });
       if (quantity > 0) await notifyRestockedVariant(productId, color, size);
       const row = result.rows[0];
-      res.status(201).json({ ok: true, variant: { id: row.id, productId: row.product_id, productName: product.name, color: row.color, size: row.size, sku: row.sku, quantity: row.quantity, createdAt: row.created_at, updatedAt: row.updated_at } });
+      res.status(201).json({ ok: true, variant: { id: row.id, productId: row.product_id, productName: product.name, color: row.color, size: row.size, sku: require("./stock-policy").variantSku(row.id, row.sku), quantity: row.quantity, createdAt: row.created_at, updatedAt: row.updated_at } });
     } catch (error) {
       if (error.code === "23503") return res.status(404).json({ error: "Product not found." });
       if (error.code === "23505") return res.status(409).json({ error: "This product already has that colour and size combination. Edit the existing variant instead." });
@@ -204,7 +204,7 @@ module.exports = function registerInventory(app, { pool, requireAdmin, requireOw
         if (existingVariant.rowCount) {
           if(item.expected===null||item.expected!==Number(existingVariant.rows[0].quantity))throw Object.assign(new Error("Stock changed. Reopen the stock editor."),{status:409});
           result = await client.query(
-            `UPDATE inventory_variants SET sku=$1, quantity=$2, updated_at=NOW()
+            `UPDATE inventory_variants SET sku=COALESCE(NULLIF($1,''),NULLIF(sku,''),'AER-'||id), quantity=$2, updated_at=NOW()
              WHERE id=$3 RETURNING id, product_id, color, size, sku, quantity, created_at, updated_at`,
             [item.sku, item.quantity, existingVariant.rows[0].id]
           );
@@ -215,7 +215,7 @@ module.exports = function registerInventory(app, { pool, requireAdmin, requireOw
             `INSERT INTO inventory_variants (id, product_id, color, size, sku, quantity)
              VALUES ($1,$2,$3,$4,$5,$6)
              RETURNING id, product_id, color, size, sku, quantity, created_at, updated_at`,
-            [id, productId, canonicalColor, item.size, item.sku, item.quantity]
+            [id, productId, canonicalColor, item.size, require("./stock-policy").variantSku(id, item.sku), item.quantity]
           );
         }
         saved.push(result.rows[0]);
@@ -223,7 +223,7 @@ module.exports = function registerInventory(app, { pool, requireAdmin, requireOw
       await client.query("COMMIT");
       await audit(req.adminSession, "inventory.bulk.updated", { productId, color, sizes: normalized.map(v => v.size) });
       for (const item of normalized) if (item.quantity > 0) await notifyRestockedVariant(productId, color, item.size);
-      res.json({ ok: true, saved: saved.length, variants: saved.map(row => ({ id: row.id, productId: row.product_id, productName: product.name, color: row.color, size: row.size, sku: row.sku, quantity: row.quantity, createdAt: row.created_at, updatedAt: row.updated_at })) });
+      res.json({ ok: true, saved: saved.length, variants: saved.map(row => ({ id: row.id, productId: row.product_id, productName: product.name, color: row.color, size: row.size, sku: require("./stock-policy").variantSku(row.id, row.sku), quantity: row.quantity, createdAt: row.created_at, updatedAt: row.updated_at })) });
     } catch (error) {
       if (client) { try { await client.query("ROLLBACK"); } catch {} }
       sendSafeError(req, res, error);
@@ -251,7 +251,7 @@ module.exports = function registerInventory(app, { pool, requireAdmin, requireOw
       const expected=req.body?.expectedQuantity;
       if(!Number.isSafeInteger(expected)||expected<0)return res.status(409).json({error:"Reopen the editor to load current stock."});
       const result = await withStockActor(req,"variant_stock_edit",db=>db.query(
-        `UPDATE inventory_variants SET sku=$4, quantity=$5, updated_at=NOW()
+        `UPDATE inventory_variants SET sku=COALESCE(NULLIF($4,''),NULLIF(sku,''),'AER-'||id), quantity=$5, updated_at=NOW()
          WHERE product_id=$1 AND lower(color)=lower($2) AND lower(size)=lower($3) AND id=$6 AND quantity=$7 RETURNING id, product_id, color, size, sku, quantity, created_at, updated_at`,
         [productId, color, size, sku, quantity, req.params.id,expected]
       ));
@@ -259,7 +259,7 @@ module.exports = function registerInventory(app, { pool, requireAdmin, requireOw
       const row = result.rows[0];
       await audit(req.adminSession, "inventory.variant.updated", { variantId: row.id, productId, color, size, quantity });
       if (quantity > 0) await notifyRestockedVariant(productId, color, size);
-      res.json({ ok: true, variant: { id: row.id, productId: row.product_id, productName: product.name, color: row.color, size: row.size, sku: row.sku, quantity: row.quantity, createdAt: row.created_at, updatedAt: row.updated_at } });
+      res.json({ ok: true, variant: { id: row.id, productId: row.product_id, productName: product.name, color: row.color, size: row.size, sku: require("./stock-policy").variantSku(row.id, row.sku), quantity: row.quantity, createdAt: row.created_at, updatedAt: row.updated_at } });
     } catch (error) {
       if (error.code === "23505") return res.status(409).json({ error: "This product already has that colour and size combination." });
       next(error);

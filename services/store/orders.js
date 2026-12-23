@@ -9,7 +9,7 @@ const VALID_ORDER_STATUSES = new Set([
   "awaiting_payment"
 ]);
 
-module.exports = function registerOrderManagement(app, { requireAdmin, requirePermission, getOrders, pool, ensureCustomerRecord, requireOwner, getOrder, putOrder, audit, cleanText, can, defer }) {
+module.exports = function registerOrderManagement(app, { requireAdmin, requirePermission, getOrders, pool, requireOwner, getOrder, putOrder, audit, cleanText, can, defer }) {
   app.get(
     "/api/admin/orders",
     requireAdmin,
@@ -21,7 +21,7 @@ module.exports = function registerOrderManagement(app, { requireAdmin, requirePe
         const visibleOrders = (includeArchived ? orders : orders.filter(order => !order.archivedAt))
           .map(order => req.adminSession?.role === "owner" ? order : ({
               ...order,
-              customer: order.customer ? { name: order.customer.name || "Customer", email: "", phone: "", address: "", city: "", postalCode: "" } : order.customer
+              customer: order.customer ? { name: order.customer.name || "Customer", pinNeedsReview:!!order.customer.pinNeedsReview, cityNeedsReview:!!order.customer.cityNeedsReview, email: "", phone: "", address: "", city: "", postalCode: "" } : order.customer
             }));
         res.json({ orders: visibleOrders });
       } catch (error) {
@@ -53,16 +53,22 @@ module.exports = function registerOrderManagement(app, { requireAdmin, requirePe
           "SELECT id, name, email, phone, created_at FROM customers ORDER BY created_at DESC LIMIT 1000"
         );
         const orders = await getOrders();
-        // Backfill older guest checkouts into the persistent directory when the owner opens it.
+        // Directory reads never change identity. Shared or blank contact
+        // fields must not pull a different person's order into this history.
+        const key = ({email,phone}) => {
+          const a=String(email || "").trim().toLowerCase();
+          const b=String(phone || "").trim();
+          return a && b ? JSON.stringify([a,b]) : null;
+        };
+        const histories = new Map();
         for (const order of orders) {
-          if (!order.archivedAt && order.customer?.email && order.customer?.phone) await ensureCustomerRecord(order.customer);
+          const k=key(order.customer || {});
+          if (!k) continue;
+          if (!histories.has(k)) histories.set(k, []);
+          histories.get(k).push(order);
         }
-        const refreshed = await pool.query("SELECT id, name, email, phone, created_at FROM customers ORDER BY created_at DESC LIMIT 1000");
-        const customers = refreshed.rows.map(row => {
-          const history = orders.filter(order =>
-            String(order.customer?.email || "").toLowerCase() === String(row.email || "").toLowerCase() ||
-            String(order.customer?.phone || "") === String(row.phone || "")
-          ).map(order => ({
+        const customers = result.rows.map(row => {
+          const history = (histories.get(key(row)) || []).map(order => ({
             id: order.id,
             createdAt: order.createdAt,
             total: Number(order.total || 0),
@@ -304,8 +310,12 @@ module.exports = function registerOrderManagement(app, { requireAdmin, requirePe
           });
         }
 
-        const lowStockResult = await pool.query("SELECT COUNT(*)::int AS count FROM inventory_variants WHERE quantity <= 5");
+        const threshold = require("./stock-policy").lowStockThreshold();
+        const lowStockResult = await pool.query(
+          "SELECT COUNT(*)::int AS count, COUNT(*) FILTER (WHERE quantity=0)::int AS empty FROM inventory_variants WHERE quantity <= $1", [threshold]);
         res.json({
+          lowStockThreshold: threshold,
+          soldOutVariants: lowStockResult.rows[0]?.empty || 0,
           lowStockVariants: lowStockResult.rows[0]?.count || 0,
           totalOrders: orders.length,
           pendingOrders: active.length,

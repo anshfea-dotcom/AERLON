@@ -1,0 +1,64 @@
+"use strict";
+const assert=require("node:assert/strict");
+const {readCatalogue, cleanText}=require("../services/catalogue/catalogue");
+const {adminProducts,variantSku,lowStockThreshold}=require("../services/store/stock-policy");
+
+async function identity() {
+  const profile={id:"example",name:"Saved name",email:"audit@example.test",phone:"9000000000"};
+  const orders=[
+    {...profile,name:"New recipient"}, {...profile,name:"Old recipient"},
+    {...profile,phone:"9999999999"}, {...profile,email:"someoneelse@example.test"},
+    {email:"",phone:""}
+  ].map((customer,i)=>({data:{id:String(i),customer}}));
+  const reads=[];
+  const pool={async query(sql){
+    assert.match(sql,/^SELECT /,"A directory read cannot mutate a profile");
+    reads.push(sql);
+    if(sql.includes("FROM orders")) return {rows:orders};
+    assert.match(sql,/FROM customers/);
+    return {rows:[profile],rowCount:1};
+  }};
+  const handlers={};
+  const app=Object.fromEntries(["get","put","post","delete","patch"].map(k=>[k,(path,...fns)=>handlers[k+path]=fns.at(-1)]));
+  const repo=require("../services/store/repository")({pool,cleanText});
+  require("../services/store/orders")(app,{...repo,pool,requireAdmin:()=>{},requireOwner:()=>{},requirePermission:()=>()=>{}});
+  for(let n=0;n<2;n++){
+    let result;
+    await handlers["get/api/admin/customers"]({}, {json:value=>{result=value;}},e=>{throw e;});
+    assert.equal(result.customers[0].name,"Saved name");
+    assert.deepEqual(result.customers[0].orders.map(order=>order.id),["0","1"]);
+  }
+  assert.equal(reads.length,4);
+  assert.equal(await repo.ensureCustomerRecord(orders[0].data.customer),"example");
+  assert.equal(await repo.ensureCustomerRecord(orders[2].data.customer),null);
+  assert.equal(await repo.ensureCustomerRecord(orders[3].data.customer),null);
+  assert.equal(profile.name,"Saved name");
+}
+async function stock(){
+  const items=[{id:"p1",stock:50},{id:"p2",stock:6},{id:"p3",stock:10}];
+  const variants=[{product_id:"p1",size:"L",quantity:22},{product_id:"p1",size:"M",quantity:22},{product_id:"p3",size:"L",quantity:0}];
+  let offline=false;
+  const pool={async query(sql){
+    if(sql.includes("SUM(quantity)"))return {rows:[{product_id:"p1",units:"44"},{product_id:"p3",units:"0"}]};
+    if(sql.includes("FROM inventory_variants")){if(offline)throw Error("fixture outage");return {rows:variants};}
+    if(sql.includes("FROM product_categories"))return {rows:[]};
+    assert.match(sql,/FROM products/);return {rows:items.map(data=>({data}))};
+  }};
+  const view=products=>products.map(p=>[p.inventoryState,p.stock]);
+  const expected=[["tracked",44],["pooled",6],["tracked",0]];
+  assert.deepEqual(view((await readCatalogue(pool)).products),expected);
+  assert.deepEqual(view(await adminProducts(pool,items)),expected);
+  offline=true;
+  const failed=await readCatalogue(pool);
+  assert.equal(failed.products.length,3);
+  assert.ok(failed.products.every(p=>p.stock===0&&p.inventoryState==="unavailable"));
+  offline=false;
+  assert.deepEqual(view((await readCatalogue(pool)).products),expected);
+  assert.equal(items[0].stock,50);
+  assert.equal(variantSku("r1",""),"AER-r1");
+  assert.equal(variantSku("r2","custom"),"custom");
+  assert.notEqual(variantSku("r1"),variantSku("r2"));
+  assert.ok(lowStockThreshold()>=1);
+}
+Promise.all([identity(),stock()]).then(()=>console.log("PASS read-only directory, conflicting identities, tracked and pooled stock, failed lookup and recovery")).catch(e=>{console.error(e);process.exitCode=1;});
+

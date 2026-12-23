@@ -12,18 +12,17 @@ module.exports = function createAccessControls({ getStaff, pool }) {
     { id: "orders.payment.receive", label: "Record COD payment received" },
     { id: "products.view", label: "View products" },
     { id: "products.manage", label: "Create, edit, disable and delete products" },
-    { id: "staff.password.reset", label: "Reset staff passwords (staff accounts only; owner can reset managers)" },
     { id: "customers.view", label: "View customer profiles and order history" },
     { id: "analytics.view", label: "View analytics" },
     { id: "audit.view", label: "View activity log" }
   ];
   const GRANTABLE_PERMISSIONS = new Set(PERMISSION_CATALOG.map(item => item.id));
   const ROLE_PERMISSIONS = {
-    owner: [...PERMISSION_CATALOG.map(item => item.id), "staff.manage"],
+    owner: [...PERMISSION_CATALOG.map(item => item.id), "staff.manage", "staff.password.reset"],
     manager: ["dashboard.view", "orders.view", "orders.update", "orders.cancel", "orders.payment.receive", "products.view", "products.manage", "analytics.view", "audit.view"],
     staff: ["dashboard.view", "orders.view", "orders.update", "orders.payment.receive", "products.view"]
   };
-  const OWNER_ONLY_ROUTES = new Set(["offers.manage", "coupons.manage", "staff.manage"]);
+  const OWNER_ONLY_ROUTES = new Set(["offers.manage", "coupons.manage", "staff.manage", "staff.password.reset"]);
   function effectivePermissions(user) {
     if (!user) return [];
     if (user.role === "owner") return ROLE_PERMISSIONS.owner;

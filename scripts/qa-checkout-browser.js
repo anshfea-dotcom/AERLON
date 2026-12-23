@@ -556,6 +556,55 @@ async function phaseSixCheck(browser,url,width){
  }finally{await session.close()}
 }
 
+async function auditJourney(browser,url,width){
+  const context=await browser.newContext({viewport:{width,height:820},reducedMotion:"no-preference",isMobile:width<600,hasTouch:width<600});
+  try{
+    const page=await context.newPage(), errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.setDefaultTimeout(7500);
+    const first={...product,id:"a1",name:"Verdant Noir",category:"Hoodies",slug:"verdant-noir"};
+    const second={...product,id:"a2",name:"Crimson Canopy",category:"New Arrivals",slug:"crimson-canopy"};
+    const shirts=Array.from({length:4},(_,i)=>({...product,id:"s"+i,name:"Sage Green "+i}));
+    let outage=false;
+    await page.route("**/api/products",r=>r.fulfill({json:{products:[first,second,...shirts].map(p=>outage?{...p,inventoryState:"unavailable",stock:0,inventoryVariants:[]}:p)}}));
+    await page.goto(url+"index.html#new-arrivals");
+    await page.waitForSelector("#products .product-open");
+    const field=page.locator("#aerlonHeaderSearchInput");
+    await field.fill("sage green");
+    await field.press("Enter");
+    await page.waitForFunction(()=>document.querySelectorAll("#products .product-open").length===4);
+    assert.equal(new URL(page.url()).hash,"#shop");
+    await page.goBack();
+    await page.waitForFunction(()=>document.querySelector("#products").innerText.includes("Crimson Canopy"));
+    assert.equal(await field.inputValue(),"");
+    await page.route("**/product/*",r=>r.fulfill({contentType:"text/html",body:fs.readFileSync(path.join(root,"index.html"))}));
+    await page.goto(url+"product/verdant-noir");
+    await page.waitForSelector("#productModal.show");
+    assert.equal(await page.locator("#detailTitle").textContent(),first.name);
+    await page.keyboard.press("Escape");
+    await page.locator("#products .product-open").filter({hasText:second.name}).first().click();
+    assert.equal(new URL(page.url()).pathname,"/product/crimson-canopy");
+    await page.goBack();
+    await page.waitForSelector("#productModal.show",{state:"hidden"});
+    await page.goForward();
+    await page.waitForSelector("#productModal.show");
+    await page.reload();
+    await page.waitForSelector("#productModal.show");
+    assert.equal(await page.locator("#detailTitle").textContent(),second.name);
+    outage=true;
+    await page.reload();
+    await page.waitForSelector("#detailRestock button");
+    assert.equal(await page.locator("#detailAdd").isDisabled(),true);
+    assert.equal(await page.locator("#detailSizeOptions .size-option").count(),0);
+    outage=false;
+    await page.locator("#detailRestock button").click();
+    await page.waitForSelector("#detailSizeOptions .size-option:not(:disabled)");
+    assert.deepEqual(errors,[]);
+    console.log("PASS global search, history, slug reload, unavailable stock and retry at "+width+"px");
+  }finally{await context.close();}
+}
+
+
 async function phaseFiveCheck(browser,url,width){
  const {assetPath}=require('../services/http-policy');
  for(const path of ['/api/products','/admin.html','/api/admin/export.js','/assets/js/storefront.js.map','/assets/css/../private.js']){
@@ -717,6 +766,7 @@ async function productOfferTiming(browser,url,width){
  let browser;
  try{
    browser=await chromium.launch({headless:true,args:["--no-sandbox"],...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
+   for(const width of [390,1366])await auditJourney(browser,url,width);
    for(const width of [320,390,1366])await productOfferTiming(browser,url,width);
    for(const width of [390,1366])await phaseFiveCheck(browser,url,width);
    for(const width of [390,1366])await phaseSixCheck(browser,url,width);

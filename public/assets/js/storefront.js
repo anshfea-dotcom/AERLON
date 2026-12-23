@@ -1,10 +1,10 @@
 const $=s=>document.querySelector(s);
 let products=[],cart=[],weeklyBestsellers=[];
 let lowStockThreshold=3;
-function variantQuantity(p,color,size){const rows=p?.inventoryVariants||[];if(rows.length){const v=rows.find(v=>String(v.color).toLowerCase()===String(color).toLowerCase()&&String(v.size).toLowerCase()===String(size).toLowerCase());return Math.max(0,Number(v?.quantity)||0)}return p?.stock!==null&&p?.stock!==undefined&&p.stock!==''&&Number.isFinite(Number(p.stock))?Math.max(0,Number(p.stock)):null;}
+function variantQuantity(p,color,size){if(p?.inventoryState==='unavailable')return 0;const rows=p?.inventoryVariants||[];if(rows.length){const v=rows.find(v=>String(v.color).toLowerCase()===String(color).toLowerCase()&&String(v.size).toLowerCase()===String(size).toLowerCase());return Math.max(0,Number(v?.quantity)||0)}return p?.stock!==null&&p?.stock!==undefined&&p.stock!==''&&Number.isFinite(Number(p.stock))?Math.max(0,Number(p.stock)):null;}
 function ownSoldOut(p){const rows=p?.inventoryVariants||[];return rows.length?rows.every(v=>Number(v.quantity)<=0):p?.stock!==null&&p?.stock!==undefined&&p.stock!==''&&Number.isFinite(Number(p.stock))&&Number(p.stock)<=0;}
 function soldOut(p){return ownSoldOut(p)&&!Object.values(p?.colorVariants||{}).some(id=>{const child=products.find(x=>String(x.id)===String(id));return child&&!ownSoldOut(child)});}
-function markSoldOut(p,card,pic){if(!soldOut(p))return;card.classList.add("stock-sold-out");const tag=document.createElement("span");tag.className="stock-sold-out-tag";tag.textContent="Sold out";pic.append(tag);}
+function markSoldOut(p,card,pic){if(p.inventoryState==="unavailable")return;if(!soldOut(p))return;card.classList.add("stock-sold-out");const tag=document.createElement("span");tag.className="stock-sold-out-tag";tag.textContent="Sold out";pic.append(tag);}
 
 let checkoutScriptPromise;
 function loadOnlineCheckout() {
@@ -159,7 +159,7 @@ async function init(){
       history.replaceState(history.state,"",clean);
     }
     if (matchedProduct) {
-      openProduct(matchedProduct.id);
+      openProduct(matchedProduct.id,0,false);
       if(intent==="review"){
         selectSignatureTab("apeReviews");
         byId("apeWriteReview").open=true;
@@ -524,7 +524,8 @@ function syncCollections(){
     const card=cards[index],choices=visible.filter(p=>collectionMatches(p,card.id));
     const hero=choices.find(p=>!soldOut(p)&&!p.labelNote)||choices.find(p=>!soldOut(p))||choices[0];
     const img=button.querySelector('img');
-    if(/^\/product-media\/[a-f0-9]{64}\.webp$/.test(card.photo||'')){
+    const singleArrival=choices.length===1 && /new[ -]arrivals/i.test(card.label);
+    if(!singleArrival && /^\/product-media\/[a-f0-9]{64}\.webp$/.test(card.photo||'')){
       img.onerror=()=>{img.onerror=null;catalogueThumbnail(img,hero);};img.src=card.photo;
     }else catalogueThumbnail(img,hero);
   }
@@ -564,18 +565,21 @@ function setCollectionFromHash(){
   document.querySelector('#shop .heading .muted').textContent=activeCollection==='all'?'FIND YOUR FIT.':'CURATED FOR YOU.';
   renderProducts();
 }
-function resetCollectionControls(){
+function resetCollectionControls(clearQuery=true){
   resetRefine();hideRefine();
   $('#category').value='All categories';$('#sort').value='featured';$('#aerlonHeaderSearchInput').value='';
   const url=new URL(location.href);
-  if(url.searchParams.has('q')){url.searchParams.delete('q');history.replaceState(history.state,'',url);}
+  if(clearQuery&&url.searchParams.has('q')){url.searchParams.delete('q');history.replaceState(history.state,'',url);}
 }
 document.querySelector('.collection-boxes').addEventListener('click',event=>{
   const button=event.target.closest('button[data-collection]');if(!button)return;
   const key=button.dataset.collection;
+  resetCollectionControls();
   location.hash=activeCollection===key?'shop':key;
 });
 window.addEventListener('hashchange',()=>{
+  if(restoredHashURL===location.href){restoredHashURL='';return;}
+  if(productSlug()||new URLSearchParams(location.search).has('product'))return;
   if(collectionKeys.includes(location.hash.slice(1))||location.hash==='#shop'||!location.hash)resetCollectionControls();
   setCollectionFromHash();
 });
@@ -916,8 +920,28 @@ function renderCheckoutItems(){
 }
 function payload(){return{customer:{name:$("#name").value.trim(),email:$("#email").value.trim(),phone:$("#phone").value.trim(),address:$("#address").value.trim(),house:$("#house").value.trim(),state:$("#state").value.trim(),landmark:$("#landmark").value.trim(),addressType:$("#addressType").value,city:$("#city").value.trim(),postalCode:$("#pin").value.trim()},items:cart.map(i=>({id:i.id,quantity:i.quantity,color:i.color||'',size:i.size||''})),couponCode:appliedCoupon?.code||""}}
 $("#bagBtn").onclick=()=>showBag(true);$("#closeBag").onclick=()=>showBag(false);$("#shade").onclick=()=>showBag(false);$("#checkoutBtn").onclick=()=>{if(!cart.length)return toast("Your bag is empty");updateCheckoutSummary();showBag(false);showCheckout(true);$("#closeCheckout").focus({preventScroll:true})};$("#closeCheckout").onclick=()=>showCheckout(false);
+function searchAllCollections(push){
+  const input=byId('aerlonHeaderSearchInput');
+  const url=new URL(location.href);
+  const query=input.value.trim();
+  if(query)url.searchParams.set('q',query);
+  else url.searchParams.delete('q');
+  url.hash='shop';
+  if(url.href!==location.href)history[push?'pushState':'replaceState']({storeSearch:true},'',url);
+  resetRefine();hideRefine();
+  byId('category').value='All categories';
+  setCollectionFromHash();
+}
 $("#aerlonHeaderSearchInput").oninput=()=>{
-  renderProducts();
+  if(!byId('productModal').classList.contains('show') && byId('aerlonHeaderSearchInput').value.trim() && activeCollection!=='all')searchAllCollections(true);
+  else {
+    if(history.state?.storeSearch && !byId('productModal').classList.contains('show')){
+      const url=new URL(location.href),q=byId('aerlonHeaderSearchInput').value.trim();
+      if(q)url.searchParams.set('q',q);else url.searchParams.delete('q');
+      history.replaceState(history.state,'',url);
+    }
+    renderProducts();
+  }
   if($("#aerlonHeaderSearchInput").value.trim() && document.activeElement===$("#aerlonHeaderSearchInput"))scrollToResults();
 };
 $("#category").onchange=renderProducts;$("#sort").onchange=renderProducts;$("#year").textContent=new Date().getFullYear();
@@ -987,10 +1011,11 @@ function openModal(id){
   modal.classList.add('show');
   if(id==='productModal')modal.querySelector('[data-close="productModal"]').focus({preventScroll:true});
 }
-function closeModal(id){
+function closeModal(id,fromHistory=false){
   const modal=byId(id);
   modal.classList.remove('show');
   if(id==='productModal'){
+    if(!fromHistory)leaveProductAddress();
     byId('detailImage').closest('.detailhero')._cancelPhotos?.();
     restoreShopMetadata?.();
     restoreShopMetadata=null;
@@ -1257,7 +1282,58 @@ function productHeart(product) {
   return button;
 }
 window.addEventListener('pagehide', resetTransientPanels);
-window.addEventListener('popstate', resetTransientPanels);
+// Keep the list URL (including its collection or submitted search) on Back.
+let returningToList='';
+let restoredHashURL='';
+function listAddress(){
+  const url=new URL(location.href);
+  url.pathname='/';
+  for(const key of ['product','panel','intent'])url.searchParams.delete(key);
+  return url.pathname+url.search+url.hash;
+}
+function syncProductAddress(product){
+  if(location.protocol==='file:')return;
+  const path = window.AerlonSEO?.canonical(product) || '/?product='+encodeURIComponent(product.id);
+  const destination = new URL(path,location.origin);
+  const next=destination.pathname+destination.search;
+  if(location.pathname+location.search===next)return;
+  const replacing=Boolean(productSlug()||new URLSearchParams(location.search).has('product'));
+  const state=replacing?history.state:{aerlonList:listAddress()};
+  history[replacing?'replaceState':'pushState'](state,'',next);
+}
+function leaveProductAddress(){
+  if(!productSlug()&&!new URLSearchParams(location.search).has('product'))return;
+  const previous=history.state?.aerlonList;
+  if(typeof previous==='string' && previous.startsWith('/') && !previous.startsWith('//')){
+    returningToList=new URL(previous,location.origin).href;
+    history.back();
+  }else{
+    history.replaceState(null,'',listAddress());
+  }
+}
+window.addEventListener('popstate',()=>{
+  const hashChange=restoredHashURL=location.href;
+  setTimeout(()=>{if(restoredHashURL===hashChange)restoredHashURL='';},0);
+  if(returningToList===location.href){returningToList='';return;}
+  returningToList='';
+  resetTransientPanels();
+  if(!catalogueReady)return;
+  const params=new URLSearchParams(location.search);
+  const target=productSlug()||params.get('product');
+  if(target){
+    const product=products.find(p=>String(p.id)===target||p.slug===target);
+    if(product)openProduct(product.id,0,false);
+    return;
+  }
+  if(byId('productModal').classList.contains('show')){
+    closeModal('productModal',true);
+    return;
+  }
+  // Hash-only collection links also deliver popstate in Chromium.
+  resetCollectionControls(false);
+  byId('aerlonHeaderSearchInput').value=params.get('q')||'';
+  setCollectionFromHash();
+});
 window.addEventListener('pageshow', event => {
   if (event.persisted) {
     resetTransientPanels();
@@ -1401,7 +1477,7 @@ async function loadProductReviews(productId){
   try{const result=await api('/api/products/'+encodeURIComponent(productId)+'/reviews');if(request!==reviewRequest||!selectedProduct||String(selectedProduct.id)!==String(productId))return;activeProductReviews=Array.isArray(result.reviews)?result.reviews:[];activeProductReviewSummary=result.summary||{};
     const schema=byId('aerlonProductSchema');
     if(window.AerlonSEO&&schema&&byId('productModal').classList.contains('show')){
-      schema.textContent=JSON.stringify(window.AerlonSEO.product(selectedProduct,!soldOut(selectedProduct),activeProductReviewSummary));
+      schema.textContent=JSON.stringify(window.AerlonSEO.product(selectedProduct,selectedProduct.inventoryState==="unavailable"?undefined:!soldOut(selectedProduct),activeProductReviewSummary));
     }
     renderProductReviews()}
   catch(err){
@@ -1459,7 +1535,18 @@ function captureShopMetadata(){
     document.title=title;
     nodes.forEach((node,i)=>node.replaceWith(originals[i]));
     const active=byId('aerlonProductSchema');
-    if(schema){if(active)active.replaceWith(schema);else document.head.append(schema);}
+    if(schema){
+      active?.remove();
+      document.title='AERLON™ | Indian Clothing Brand for Shirts, Hoodies & Kurtis';
+      const homeDescription='Explore shirts, hoodies and short kurtis from AERLON, an Indian clothing brand based in Gorakhpur.';
+      const canonical=document.querySelector('link[rel="canonical"]');
+      if(canonical)canonical.href='https://aerlon.in/';
+      for(const node of document.querySelectorAll('meta[name="description"],meta[property="og:description"],meta[name="twitter:description"]'))node.content=homeDescription;
+      for(const node of document.querySelectorAll('meta[property="og:title"],meta[name="twitter:title"]'))node.content=document.title;
+      for(const node of document.querySelectorAll('meta[property="og:image"],meta[name="twitter:image"]'))node.remove();
+      const og=document.querySelector('meta[property="og:url"]');if(og)og.content='https://aerlon.in/';
+      const type=document.querySelector('meta[property="og:type"]');if(type)type.content='website';
+    }
     else active?.remove();
   };
 }
@@ -1478,7 +1565,7 @@ function updateProductSEO(product){
   const canonical=document.querySelector('link[rel="canonical"]');if(canonical)canonical.href=productUrl;
   let schema=byId('aerlonProductSchema');
   if(!schema){schema=document.createElement('script');schema.type='application/ld+json';schema.id='aerlonProductSchema';document.head.append(schema)}
-  const entry=window.AerlonSEO.product(product,!soldOut(product));
+  const entry=window.AerlonSEO.product(product,product.inventoryState==="unavailable"?undefined:!soldOut(product));
   try{
     const existing=JSON.parse(schema.textContent||'{}');
     if(existing.url===entry.url&&existing.aggregateRating)entry.aggregateRating=existing.aggregateRating;
@@ -1486,10 +1573,27 @@ function updateProductSEO(product){
   schema.textContent=JSON.stringify(entry);
 }
 // Sort display labels without changing the original variant keys used for stock and checkout.
-function openProduct(id,photoIndex=0){const p=products.find(x=>String(x.id)===String(id));if(!p||isPreviewOnlyProduct(p))return;window.aerlonStep?.("product");resetInteractiveRating();selectedProduct=p;selectedColorProduct=p;rememberProduct(id);updateProductSEO(p);const palette=[['Black','#171717'],['White','#ffffff'],['Grey','#858585'],['Charcoal','#454545'],['Navy Blue','#172c50'],['Blue','#355c91'],['Sky Blue','#83b9df'],['Red','#c63737'],['Maroon','#711d32'],['Pink','#e6a4b4'],['Purple','#7751a8'],['Lavender','#c5b2e2'],['Green','#35734a'],['Olive','#777744'],['Mint Green','#a8d5bd'],['Yellow','#f0d34f'],['Mustard','#c69b25'],['Orange','#e57b36'],['Beige','#d8c2a4'],['Cream','#f1e6ce'],['Brown','#795548'],['Tan','#bd9168'],['Khaki','#b8aa79'],['Teal','#208c8c'],['Turquoise','#43c6c6'],['Coral','#f08080'],['Wine','#722f37'],['Multicolour','#a58b69'],['Other','#b8b0a5']];const colorRaw=Array.isArray(p.colors)&&p.colors.length?p.colors:(Array.isArray(p.colours)&&p.colours.length?p.colours:[]);const allInventory=Array.isArray(p.inventoryVariants)?p.inventoryVariants:[];const configuredColorNames=colorRaw.map(c=>typeof c==='string'?c:(c.name||c.color||c.colour||'' )).filter(Boolean);const inventory=allInventory.filter(v=>Number(v.quantity)>0&&(!configuredColorNames.length||configuredColorNames.some(c=>String(c).toLowerCase()===String(v.color).toLowerCase())));const inventoryManaged=allInventory.length>0;let colors=colorRaw.length?colorRaw.map(c=>typeof c==='string'?c:(c.name||c.color||c.colour||'Other')):allInventory.length?[...new Set(allInventory.map(v=>v.color))]:palette.slice(0,5).map(x=>x[0]);const sizeOptions=byId('detailSizeOptions'),swatches=byId('detailColourSwatches');byId('detailSize').value='';byId('detailColour').value='';byId('detailSizeWarning').hidden=true;byId('detailSizeOptions').classList.remove('needs-size-selection');function sizesFor(color){const activeInventory=Array.isArray(activeColorProduct.inventoryVariants)?activeColorProduct.inventoryVariants:[];if(activeInventory.length)return [...new Set(activeInventory.filter(v=>Number(v.quantity)>0&&String(v.color).toLowerCase()===String(color).toLowerCase()).map(v=>v.size))];const sizeMap=activeColorProduct.sizesByColor||{};const sizeKey=Object.keys(sizeMap).find(k=>String(k).toLowerCase()===String(color).toLowerCase());const configured=Array.isArray(sizeMap[sizeKey])?sizeMap[sizeKey]:null;if(configured)return configured;return ['XS','S','M','L','XL','XXL','XXXL','Free Size','One Size'];}function renderSizes(color){
+function openProduct(id,photoIndex=0,writeAddress=true){const p=products.find(x=>String(x.id)===String(id));if(!p||isPreviewOnlyProduct(p))return;if(writeAddress)syncProductAddress(p);window.aerlonStep?.("product");resetInteractiveRating();selectedProduct=p;selectedColorProduct=p;rememberProduct(id);updateProductSEO(p);const palette=[['Black','#171717'],['White','#ffffff'],['Grey','#858585'],['Charcoal','#454545'],['Navy Blue','#172c50'],['Blue','#355c91'],['Sky Blue','#83b9df'],['Red','#c63737'],['Maroon','#711d32'],['Pink','#e6a4b4'],['Purple','#7751a8'],['Lavender','#c5b2e2'],['Green','#35734a'],['Olive','#777744'],['Mint Green','#a8d5bd'],['Yellow','#f0d34f'],['Mustard','#c69b25'],['Orange','#e57b36'],['Beige','#d8c2a4'],['Cream','#f1e6ce'],['Brown','#795548'],['Tan','#bd9168'],['Khaki','#b8aa79'],['Teal','#208c8c'],['Turquoise','#43c6c6'],['Coral','#f08080'],['Wine','#722f37'],['Multicolour','#a58b69'],['Other','#b8b0a5']];const colorRaw=Array.isArray(p.colors)&&p.colors.length?p.colors:(Array.isArray(p.colours)&&p.colours.length?p.colours:[]);const allInventory=Array.isArray(p.inventoryVariants)?p.inventoryVariants:[];const configuredColorNames=colorRaw.map(c=>typeof c==='string'?c:(c.name||c.color||c.colour||'' )).filter(Boolean);const inventory=allInventory.filter(v=>Number(v.quantity)>0&&(!configuredColorNames.length||configuredColorNames.some(c=>String(c).toLowerCase()===String(v.color).toLowerCase())));const inventoryManaged=allInventory.length>0;let colors=colorRaw.length?colorRaw.map(c=>typeof c==='string'?c:(c.name||c.color||c.colour||'Other')):allInventory.length?[...new Set(allInventory.map(v=>v.color))]:palette.slice(0,5).map(x=>x[0]);const sizeOptions=byId('detailSizeOptions'),swatches=byId('detailColourSwatches');byId('detailSize').value='';byId('detailColour').value='';byId('detailSizeWarning').hidden=true;byId('detailSizeOptions').classList.remove('needs-size-selection');function sizesFor(color){const activeInventory=Array.isArray(activeColorProduct.inventoryVariants)?activeColorProduct.inventoryVariants:[];if(activeInventory.length)return [...new Set(activeInventory.filter(v=>Number(v.quantity)>0&&String(v.color).toLowerCase()===String(color).toLowerCase()).map(v=>v.size))];const sizeMap=activeColorProduct.sizesByColor||{};const sizeKey=Object.keys(sizeMap).find(k=>String(k).toLowerCase()===String(color).toLowerCase());const configured=Array.isArray(sizeMap[sizeKey])?sizeMap[sizeKey]:null;if(configured)return configured;return ['XS','S','M','L','XL','XXL','XXXL','Free Size','One Size'];}function renderSizes(color){
   sizeOptions.replaceChildren();byId('detailRestock').replaceChildren();byId('detailSize').value='';byId('detailSizeWarning').hidden=true;sizeOptions.classList.remove('needs-size-selection');
   const addButton=byId('detailAdd'),buyButton=byId('detailBuyNow');
   function purchaseState(available){addButton.disabled=!available;buyButton.disabled=!available;addButton.setAttribute('aria-disabled',String(!available));buyButton.setAttribute('aria-disabled',String(!available));addButton.textContent=available?'Add to bag':'Currently unavailable';buyButton.hidden=!available;}
+  if(activeColorProduct.inventoryState==="unavailable"){
+    purchaseState(false);
+    addButton.textContent="Checking stock";
+    const note=document.createElement('p');
+    note.className='muted';note.setAttribute('role','status');
+    note.textContent="We couldn’t confirm availability. ";
+    const retry=document.createElement('button');
+    retry.type="button";retry.className="rack-clear";retry.textContent="Retry";
+    retry.onclick=async()=>{
+      retry.disabled=true;
+      await refreshInventoryAvailability(true);
+      retry.disabled=false;
+      if(retry.isConnected)toast("Stock is still unavailable. Please try again shortly.");
+    };
+    byId('detailRestock').append(note,retry);
+    return;
+  }
   const activeInventory=Array.isArray(activeColorProduct.inventoryVariants)?activeColorProduct.inventoryVariants:[];
   const configuredVariants=activeInventory.filter(v=>String(v.color).toLowerCase()===String(color).toLowerCase());
   const sizeMap=activeColorProduct.sizesByColor||{},key=Object.keys(sizeMap).find(k=>k.toLowerCase()===String(color).toLowerCase());
@@ -1724,7 +1828,7 @@ function showGarmentGuide(product){
   const chosen=byId('detailSize').value;
   byId('styleMeasureHelp').textContent=hasRows
     ?(chosen&&!entries.has(chosen.toLowerCase())?'Measurements for '+chosen+' are not listed. Ask us before ordering.':'Compare with a similar garment laid flat. Measure across the chest between underarms and from shoulder to hem.')
-    :'Exact measurements for this style are unavailable. Ask us about the fit before ordering.';
+    :'Body measurements only. For the exact chest width and length of this garment, ask us before ordering.';
   return hasRows;
 }
 function updateSignatureProduct(product,colour){
@@ -1738,22 +1842,23 @@ function updateSignatureProduct(product,colour){
   const actions=byId('detailAdd').parentElement;
   actions.dataset.selection=chosen?[colour,chosen].filter(Boolean).join(' · '):'';
   const unavailable=byId('detailAdd').disabled;
-  stock.textContent=unavailable?'Unavailable':chosen?'In stock · '+chosen:'In stock';
+  stock.textContent=product.inventoryState==='unavailable'?'Checking stock':unavailable?'Unavailable':chosen?'In stock · '+chosen:'In stock';
   stock.classList.toggle('vl-out',unavailable);
   set('detailSizeLabel',chosen?'Size · '+chosen:'Choose your size');
   const note=byId('productLabelNote');
   note.hidden=!product.labelNote;note.textContent=product.labelNote||'';
-  const fit=value(product.fit,product.fitType,product.fitStyle,spec.fit);
+  const structuredFit=value(product.fit,product.fitType,product.fitStyle);
+  const fit=structuredFit||spec.fit||'';
   if(!chosen)renderLens(product,material,fit,spec);
   const measured=showGarmentGuide(product);
-  set('apeFitName',fit||'Fit information');
+  set('apeFitName',fit&&!structuredFit?fit+' · From description':fit||'Fit information');
   set('apeFitCopy',value(product.sizeNotes,product.fitDescription)||(measured?'Compare the size chart with a garment you own.':'The general size guide shows approximate body measurements. Ask us about this style before choosing a size.'));
   const scale=byId('apeFitScale'),normalized=fit.toLowerCase().replace(/[-_]/g,' ').trim();
   const levels=[/^(slim|skinny)( fit)?$/,/^(tailored|fitted)( fit)?$/,/^(regular|classic|standard)( fit)?$/,/^(relaxed|loose)( fit)?$/,/^(oversize|oversized)( fit)?$/];
-  const position=levels.findIndex(rule=>rule.test(normalized));scale.hidden=position<0;
+  const position=levels.findIndex(rule=>rule.test(normalized));scale.hidden=position<0||!structuredFit;
   scale.querySelectorAll('i').forEach((dot,index)=>dot.classList.toggle('active',index===position));
   const sizes=[...byId('detailSizeOptions').querySelectorAll('.size-option:not(:disabled)')].map(button=>button.textContent.trim()).filter(Boolean);
-  set('apeAvailableSizes',sizes.length?'Available sizes: '+sizes.join(' · '):'No sizes available for the selected colour.');
+  set('apeAvailableSizes',product.inventoryState==='unavailable'?'Retry to check available sizes.':sizes.length?'Available sizes: '+sizes.join(' · '):'No sizes available for the selected colour.');
   const question=byId('garmentQuestion');
   if(question){
     const size=byId('detailSize')?.value;
@@ -2140,12 +2245,25 @@ byId('successTrackBtn').addEventListener('click',()=>{const id=byId('successOrde
 byId('loginSuccessContinue').addEventListener('click',()=>closeModal('loginSuccessModal'));
 
 // Luxury puzzle entry: show once per tab; skip for reduced-motion users.
+function enableAnnouncementPause(){
+  const strip=byId('announcementStrip'),track=strip?.querySelector('.announce-track');
+  if(!track || strip.querySelector('.ticker-pause'))return;
+  const pause=document.createElement('button');
+  pause.type='button';pause.className='ticker-pause';
+  let paused=false;
+  function update(){
+    pause.setAttribute('aria-label',paused?'Play store announcements':'Pause store announcements');
+    pause.textContent=paused?'▶':'Ⅱ';
+    track.style.animationPlayState=paused?'paused':'';
+  }
+  pause.onclick=()=>{paused=!paused;update();};
+  update();strip.append(pause);
+}
+enableAnnouncementPause();
 const intro=byId('mcIntro');
 let introDismissed=false;
 function dismissIntro(){if(introDismissed||!intro)return;introDismissed=true;intro.classList.add('is-leaving');document.body.style.overflow='';setTimeout(()=>intro.remove(),560)}
-let introSeen=false;try{introSeen=sessionStorage.getItem('aerlon-puzzle-entry-v1')==='1'}catch(_e){}
-const reduceIntroMotion=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-if(intro){if(introSeen||reduceIntroMotion){dismissIntro()}else{document.body.style.overflow='hidden';intro.querySelector('.intro-skip')?.addEventListener('click',dismissIntro);try{sessionStorage.setItem('aerlon-puzzle-entry-v1','1')}catch(_e){}setTimeout(dismissIntro,2800)}}
+dismissIntro();
 
 // Keep the existing payment value used by the checkout/API logic, while presenting premium selection cards.
 function syncPaymentButtons(){document.querySelectorAll('[data-payment]').forEach(button=>{const active=button.dataset.payment===byId('payment').value;button.classList.toggle('active',active);button.querySelector('input').checked=active})}
@@ -2184,10 +2302,10 @@ setCollectionFromHash();
 
  // Re-read stock while the tab is visible; the checkout server remains final.
  let inventoryRefreshRunning=false;
- const inventorySignature=records=>JSON.stringify(records.map(p=>[p.id,p.stock,p.price,p.salePrice,p.inventoryVariants,p.colorVariants]));
- async function refreshInventoryAvailability(){
+ const inventorySignature=records=>JSON.stringify(records.map(p=>[p.id,p.inventoryState,p.stock,p.price,p.salePrice,p.inventoryVariants,p.colorVariants]));
+ async function refreshInventoryAvailability(force=false){
    if(document.hidden||inventoryRefreshRunning||!catalogueReady||!navigator.onLine)return;
-   if(Date.now()-lastInventoryRead<15000)return;
+   if(!force&&Date.now()-lastInventoryRead<15000)return;
    lastInventoryRead=Date.now();
    inventoryRefreshRunning=true;
    try{
@@ -2216,7 +2334,7 @@ setCollectionFromHash();
      }
      renderCart();
      syncCollections();renderRecent();renderWish();
-     if(open&&currentId){const p=products.find(x=>x.id===String(currentId));if(!p){closeModal("productModal");toast("This product is no longer available.");return;}openProduct(p.id);const swatch=[...byId("detailColourSwatches").querySelectorAll("button")].find(b=>b.title===color&&!b.disabled);swatch?.click();byId('detailThumbs').children[currentPhoto]?.click();const option=[...byId("detailSizeOptions").querySelectorAll(".size-option")].find(b=>b.textContent===size&&!b.disabled);option?.click();}
+     if(open&&currentId){const p=products.find(x=>x.id===String(currentId));if(!p){closeModal("productModal");toast("This product is no longer available.");return;}openProduct(p.id,0,false);const swatch=[...byId("detailColourSwatches").querySelectorAll("button")].find(b=>b.title===color&&!b.disabled);swatch?.click();byId('detailThumbs').children[currentPhoto]?.click();const option=[...byId("detailSizeOptions").querySelectorAll(".size-option")].find(b=>b.textContent===size&&!b.disabled);option?.click();}
    }catch{ /* checkout remains authoritative if stock refresh fails */ }
    finally{inventoryRefreshRunning=false;}
  }
@@ -2234,11 +2352,10 @@ document.getElementById('aerlonHeaderSearch').addEventListener('submit', event =
   event.preventDefault();
   const input=byId('aerlonHeaderSearchInput');
   input.blur();
-  const url=new URL(location.href);
-  if(input.value.trim())url.searchParams.set('q',input.value.trim());
-  else url.searchParams.delete('q');
-  history.replaceState(history.state,'',url);
-  hideRefine();
-  renderProducts();
+  if(byId('productModal').classList.contains('show')){
+    closeModal('productModal',true);
+    history.replaceState(null,'',listAddress());
+  }
+  searchAllCollections(!history.state?.storeSearch);
   scrollToResults();
 });

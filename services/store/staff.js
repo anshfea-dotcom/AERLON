@@ -202,7 +202,7 @@ module.exports = function registerStaff(app, { pool, cleanText, safeEqual, getSt
   app.get(
     "/api/admin/staff",
     requireAdmin,
-    requirePermission("staff.password.reset"),
+    requireOwner,
     async (req, res, next) => {
       try {
         const users = await getStaff();
@@ -368,14 +368,13 @@ module.exports = function registerStaff(app, { pool, cleanText, safeEqual, getSt
   app.post(
     "/api/admin/staff/:id/reset-password",
     requireAdmin,
-    requirePermission("staff.password.reset"),
+    requireOwner,
     async (req, res, next) => {
       try {
         const user = (await getStaff()).find(item => item.id === req.params.id);
         if (!user) return res.status(404).json({ error: "Staff account not found." });
-        if (req.adminSession.role !== "owner" &&
-            (user.role !== "staff" || req.adminSession.staffId === user.id)) {
-          return res.status(403).json({ error: "Only the owner can reset managers or your own account." });
+        if (req.adminSession.role !== "owner") {
+          return res.status(403).json({ error: "Only the store owner can reset a staff password." });
         }
         const password = req.body?.password, confirmPassword = req.body?.confirmPassword;
         if (typeof password !== "string" || password.length < 10 || password.length > 128 ||

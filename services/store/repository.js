@@ -1,8 +1,8 @@
 const crypto = require("node:crypto");
 
 module.exports = function createRepository({ listProducts, pool, cleanText }) {
-  function getProducts() {
-    return listProducts(pool);
+  function getProducts(ids) {
+    return listProducts(pool, ids);
   }
 
   async function getProduct(id) {
@@ -46,16 +46,15 @@ module.exports = function createRepository({ listProducts, pool, cleanText }) {
     const email = cleanText(customer?.email, 254).toLowerCase();
     const phone = cleanText(customer?.phone, 30);
     if (!name || !email || !phone) return null;
+    // A recipient name is not proof of account identity. Only profile edits
+    // may rename an existing customer, even if both contact fields match.
     const existing = await db.query(
-      "SELECT id FROM customers WHERE lower(email) = $1 OR phone = $2 LIMIT 1",
+      "SELECT id, lower(email) AS email, phone FROM customers WHERE lower(email) = $1 OR phone = $2 LIMIT 2",
       [email, phone]
     );
     if (existing.rowCount) {
-      await db.query(
-        "UPDATE customers SET name = $1, updated_at = NOW() WHERE id = $2",
-        [name, existing.rows[0].id]
-      );
-      return existing.rows[0].id;
+      const [row] = existing.rows;
+      return existing.rowCount === 1 && row.email === email && row.phone === phone ? row.id : null;
     }
     const id = "mc-customer-" + crypto.randomBytes(10).toString("hex");
     const salt = crypto.randomBytes(16).toString("hex");
@@ -66,7 +65,7 @@ module.exports = function createRepository({ listProducts, pool, cleanText }) {
          VALUES ($1, $2, $3, $4, $5, $6, FALSE) ON CONFLICT DO NOTHING`,
         [id, name, email, phone, salt, hash]
       );
-      const saved = await db.query("SELECT id FROM customers WHERE lower(email)=$1 OR phone=$2 LIMIT 1", [email, phone]);
+      const saved = await db.query("SELECT id FROM customers WHERE lower(email)=$1 AND phone=$2 LIMIT 1", [email, phone]);
       return saved.rows[0]?.id || null;
     } catch (error) {
       console.error("Customer directory sync failed:");
