@@ -700,6 +700,9 @@ async function productOfferTiming(browser,url,width){
   await page.locator('#products .product-card-clickable').filter({hasText:soldOutProduct.name}).locator('.product-open').press('Enter');
   assert.equal(await box.locator('button.mn-ticket').count(),1);
   assert.equal(await box.locator('button.mn-ticket b').textContent(),'OTHER');
+  // The existing offer layout synchronizes overflow controls in a rendering frame.
+  await next.waitFor({state:'hidden',timeout:3000});
+  await page.waitForFunction(()=>document.querySelector('#mnOfferTrack').scrollLeft===0,undefined,{timeout:3000});
   assert.equal(await next.isVisible(),false);
   assert.equal(await rail.evaluate(el=>el.scrollLeft),0);
   assert.equal(requests,1,'Reuse the prefetched list across product opens');
