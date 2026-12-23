@@ -68,3 +68,14 @@
  #section-orders.order-photo-view .table-actions { min-width:0; flex-wrap:wrap; }
  #section-orders.order-photo-view .statusSelect { max-width:100%; }
 }
+
+.admin-session-card .brand{padding:0 0 18px}
+.admin-session-card #sessionRestoreMessage{color:var(--muted);min-height:22px}
+.admin-session-progress{height:3px;border-radius:99px;background:var(--surface2);overflow:hidden;margin:20px 0}
+.admin-session-progress span{display:block;width:35%;height:100%;background:var(--accent);border-radius:99px;animation:admin-session-slide 1.4s ease-in-out infinite alternate}
+@keyframes admin-session-slide{from{transform:translateX(0)}to{transform:translateX(180%)}}
+.admin-session-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.orders-load-state{min-height:118px;display:flex;flex-direction:column;justify-content:center;padding:16px;text-align:center;border:1px dashed var(--line);border-radius:10px;color:var(--text)}
+.orders-load-state p{margin:4px 0;color:var(--muted);font-size:12px}
+.orders-load-state p:empty{display:none}
+@media(prefers-reduced-motion:reduce){.admin-session-progress span{animation:none}}

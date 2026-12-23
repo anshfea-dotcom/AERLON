@@ -5,7 +5,7 @@ const register=require('../services/store/orders');
 const html=fs.readFileSync('public/admin.html','utf8');
 const css=fs.readFileSync('public/assets/css/admin-order-alerts.css','utf8');
 const js=fs.readFileSync('public/assets/js/admin-order-alerts.js','utf8');
-assert(html.includes('admin-order-alerts.css?v=2'));
+assert(html.includes('admin-order-alerts.css?v=3'));
 assert(html.includes('id="alertsDialog"'));
 assert(css.includes('@container (max-width:600px)'));
 assert(js.includes('type="checkbox"'));
