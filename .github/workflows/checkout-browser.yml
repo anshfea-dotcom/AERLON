@@ -28,3 +28,5 @@ jobs:
         run: node scripts/qa-announcement.js
       - name: Run secure admin session and mobile order browser QA
         run: node scripts/qa-admin-browser.js
+      - name: Run editable collection cards admin and storefront browser QA
+        run: node scripts/qa-collections-browser.js
