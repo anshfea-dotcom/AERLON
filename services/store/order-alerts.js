@@ -1,5 +1,6 @@
 "use strict";
 const crypto = require("node:crypto");
+const {ownerDetails, escape} = require("./owner-order-email");
 const BASE = "/api/admin/order-alerts";
 const hash = x => crypto.createHash("sha256").update(x).digest("hex");
 const emailValid = x => typeof x === "string" && x.length <= 254 && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(x);
@@ -20,23 +21,27 @@ CREATE INDEX IF NOT EXISTS order_alert_pending_idx ON order_alert_deliveries(nex
 `;
 async function init(pool) { await pool.query(schema); }
 function permitted(staff, can) { return !!staff && staff.active !== false && can(staff,"orders.view"); }
-function message(orderId,event) {
- const escape = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function message(orderId,event,details=null) {
  const link = "https://aerlon.in/admin.html?order=" + encodeURIComponent(orderId);
  const title = event === "new_order" ? "New order received" : "Order status: "+event.replace(/^status_/,'').replaceAll('_',' ');
  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
  <body style="margin:0;background:#f4f1eb;font-family:Arial,sans-serif;color:#171717">
  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#f4f1eb"><tr><td align="center" style="padding:24px 12px">
  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;border:1px solid #d8cbb7" bgcolor="#ffffff">
- <tr><td align="center" bgcolor="#191919" style="padding:28px 20px;color:#ffffff;border-bottom:4px solid #c5a880"><div style="font-size:26px;font-weight:bold;letter-spacing:5px;color:#ffffff">AERLON&#8482;</div><div style="font-size:10px;letter-spacing:2px;color:#dac4a1;margin-top:8px">COMMERCE / OPERATIONS</div></td></tr>
- <tr><td style="padding:28px 24px"><div style="font-size:11px;font-weight:bold;letter-spacing:2px;color:#806644">ORDER NOTIFICATION</div><h1 style="font-size:25px;line-height:1.3;margin:12px 0;color:#171717">${escape(title)}</h1>
- <p style="font-size:15px;line-height:1.6;color:#454545;margin:0 0 20px">An order requires your attention. Review the details in your secure AERLON workspace.</p>
- <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#f4f1eb"><tr><td style="padding:16px;color:#171717"><div style="font-size:11px;letter-spacing:1px;color:#665742">ORDER REFERENCE</div><div style="font-size:18px;font-weight:bold;word-break:break-word;margin-top:6px">${escape(orderId)}</div></td></tr></table>
- <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:22px"><tr><td align="center" bgcolor="#191919" style="border-radius:4px"><a href="${escape(link)}" style="display:block;padding:15px 12px;color:#ffffff;text-decoration:none;font-size:14px;font-weight:bold;letter-spacing:1px">VIEW ORDER &rarr;</a></td></tr></table>
+ <tr><td align="center" bgcolor="${details ? "#12283e" : "#191919"}" style="padding:28px 20px;color:#ffffff;border-bottom:4px solid #c5a880"><div style="font-size:26px;font-weight:bold;letter-spacing:5px;color:#ffffff">AERLON&#8482;</div><div style="font-size:10px;letter-spacing:2px;color:#dac4a1;margin-top:8px">${details ? "ORDER DESK" : "COMMERCE / OPERATIONS"}</div></td></tr>
+ <tr><td style="padding:${details ? "20px" : "28px 24px"}">${details ? "" : `<div style="font-size:11px;font-weight:bold;letter-spacing:2px;color:#806644">ORDER NOTIFICATION</div>`}<h1 style="font-size:25px;line-height:1.3;margin:${details ? "0 0 16px" : "12px 0"};color:#171717">${escape(title)}</h1>
+ ${details ? details.html : `<p style="font-size:15px;line-height:1.6;color:#454545;margin:0 0 20px">An order requires your attention. Review the details in your secure AERLON workspace.</p>
+ <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#f4f1eb"><tr><td style="padding:16px;color:#171717"><div style="font-size:11px;letter-spacing:1px;color:#665742">ORDER REFERENCE</div><div style="font-size:18px;font-weight:bold;word-break:break-word;margin-top:6px">${escape(orderId)}</div></td></tr></table>`}
+ <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:22px"><tr><td align="center" bgcolor="${details ? "#12283e" : "#191919"}" style="border-radius:4px"><a href="${escape(link)}" style="display:block;padding:15px 12px;color:#ffffff;text-decoration:none;font-size:14px;font-weight:bold;letter-spacing:1px">VIEW ORDER &rarr;</a></td></tr></table>
  <p style="font-size:12px;line-height:1.6;color:#666666;margin:18px 0 0">Admin sign-in and order access permission are required.</p></td></tr>
  <tr><td align="center" bgcolor="#f4f1eb" style="padding:18px;font-size:11px;line-height:1.6;color:#665742">AERLON&#8482; &middot; Internal order notification<br>Wear your identity.</td></tr>
  </table></td></tr></table></body></html>`;
- return {subject:"AERLON | "+title, text:title+" — "+orderId+"\nView order securely: "+link, html};
+ return {
+   subject:"AERLON | "+title+(details ? " | "+orderId : ""),
+   text:details ? [title, "Order no. "+orderId, details.text, "View order securely: "+link].join("\n\n")
+                : title+" — "+orderId+"\nView order securely: "+link,
+   html
+ };
 }
 async function send(to, body, key) {
  if (!enabled() || !process.env.RESEND_API_KEY) throw new Error("Delivery disabled");
@@ -70,7 +75,9 @@ async function drain(pool,can,orderId=null) {
    await pool.query("UPDATE order_alert_deliveries SET status='cancelled' WHERE id=$1",[row.id]);continue;
   }
   try{
-   const provider=await send(r.email,message(row.order_id,row.event),"order-alert-"+row.id);
+   // Only a verified Owner address (NULL staff_id) receives customer details.
+   const details = r.staff_id === null ? await ownerDetails(pool, row.order_id) : null;
+   const provider=await send(r.email,message(row.order_id,row.event,details),"order-alert-"+row.id);
    await pool.query("UPDATE order_alert_deliveries SET status='sent',provider_id=$2 WHERE id=$1",[row.id,provider]);
   }catch{
    await pool.query("UPDATE order_alert_deliveries SET status=CASE WHEN attempts>=5 THEN 'failed' ELSE 'retry' END,next_at=now()+interval '15 minutes' WHERE id=$1",[row.id]);
