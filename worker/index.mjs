@@ -1,9 +1,7 @@
 import { env } from "cloudflare:workers";
 import { httpServerHandler } from "cloudflare:node";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { createHmac } from "node:crypto";
-import { isIP } from "node:net";
-import { ipKeyGenerator } from "express-rate-limit";
+import ratePolicy from "../services/store/rate-policy.js";
 import policyHelpers from "../services/http-policy.js";
 import { createApp } from "../server.js";
 import { createPool } from "../services/database.js";
@@ -59,43 +57,6 @@ const pool = {
   query: (...args) => localPool().query(...args),
   connect: (...args) => localPool().connect(...args)
 };
-
-// Shared PostgreSQL counters enforce the same window in every Worker isolate.
-// Never store raw IPs.
-function ratePolicy(method, pathname) {
-  const path = pathname.toLowerCase().replace(/\/+$/, "");
-  const under = prefix => path === prefix || path.startsWith(prefix + "/");
-  if (["/api/orders/cod", "/api/payments/razorpay", "/api/coupons/validate"].some(under)) return ["checkout", 24, 60];
-  if (under("/api/checkout/address")) return ["address", 15, 60];
-  if (["GET", "HEAD"].includes(method) && /^\/r\/[^/]+$/.test(path)) return ["affiliate", 90, 60];
-  if (method !== "POST") return null;
-  return ({
-    "/api/admin/login": ["admin-login", 10, 900],
-    "/api/admin/login-challenge": ["admin-challenge", 60, 900],
-    "/api/auth/signup": ["signup", 10, 900],
-    "/api/auth/forgot-password": ["forgot", 5, 900],
-    "/api/auth/reset-password": ["reset", 10, 900],
-    "/api/storefront/insights": ["journey", 60, 60],
-    "/api/orders/track": ["track", 25, 900],
-    "/api/orders/gift": ["gift-payment", 10, 60],
-    "/api/gift-cards/check": ["gift-check", 12, 60],
-    "/api/admin/product-media": ["upload", 24, 60]
-  })[path] || null;
-}
-
-async function reserveWorkerRequest(db, ip, policy, secret) {
-  const [group, limit, seconds] = policy;
-  const digest = createHmac("sha256", secret).update(ipKeyGenerator(ip)).digest("hex");
-  const result = await db.query(
-    `INSERT INTO customer_login_limits AS l (key, attempts, expires)
-       VALUES ($1, 1, NOW() + $3::integer * interval '1 second')
-       ON CONFLICT (key) DO UPDATE SET
-         attempts = CASE WHEN l.expires <= NOW() THEN 1 ELSE l.attempts + 1 END,
-         expires = CASE WHEN l.expires <= NOW() THEN EXCLUDED.expires ELSE l.expires END
-       WHERE l.expires <= NOW() OR l.attempts < $2
-       RETURNING expires`, ["worker:" + group + ":" + digest, limit, seconds]);
-  return result.rows.length > 0;
-}
 
 function stagingRobots(request) {
   if (!["GET", "HEAD"].includes(request.method)) return null;
@@ -154,16 +115,18 @@ function getHandler() {
 
 export default {
   async scheduled(_controller, _bindings, ctx) {
-    if (!live() || env.AERLON_AUTOMATIONS_ENABLED !== "true" || configurationIssue()) return;
+    if (!live() || configurationIssue()) return;
     const state = {pool:null};
     ctx.waitUntil(scope.run(state, async () => {
       try {
         const db = localPool();
-        await automationJobs.evaluate(db);
-        if(env.AERLON_ORDER_ALERTS_ENABLED === "true") await orderAlerts.drain(db,createAccessControls({pool:db,getStaff:async()=>[]}).can);
-        // Bounded cleanup of expired records only, with existing table indexes.
+        // Prune even when optional analytics/alert automations are disabled.
         await db.query("DELETE FROM user_sessions WHERE sid IN (SELECT sid FROM user_sessions WHERE expire < NOW() LIMIT 500)");
-        await db.query("DELETE FROM customer_login_limits WHERE key IN (SELECT key FROM customer_login_limits WHERE expires < NOW() LIMIT 500)");
+        await db.query("DELETE FROM customer_login_limits WHERE key IN (SELECT key FROM customer_login_limits WHERE expires < NOW() ORDER BY expires LIMIT 2000)");
+        if(env.AERLON_AUTOMATIONS_ENABLED === "true"){
+          await automationJobs.evaluate(db);
+          if(env.AERLON_ORDER_ALERTS_ENABLED === "true") await orderAlerts.drain(db,createAccessControls({pool:db,getStaff:async()=>[]}).can);
+        }
         console.log("AERLON scheduled maintenance completed");
       } catch {
         console.warn("AERLON scheduled maintenance deferred");
@@ -209,6 +172,9 @@ export default {
       // Fall through to the normal guarded application on asset binding failure.
     }
     const state = { pool: null, finished: null, tasks: [], url: request.url };
+    const blocked = seconds => Response.json({ error: "Too many requests. Please try again later.", code:"RATE_LIMITED" }, {
+      status: 429, headers: { "Retry-After": String(seconds), "Cache-Control": "no-store" }
+    });
     try {
       const headers = new Headers(request.headers);
       headers.delete("x-forwarded-for");
@@ -217,13 +183,21 @@ export default {
       if (ip) headers.set("x-forwarded-for", ip);
       headers.set("x-forwarded-proto", new URL(request.url).protocol.slice(0,-1));
       const normalized = new Request(request, { headers });
+      const network = ratePolicy.networkIdentity(ip);
+      const edge = ratePolicy.edgeGroup(url.pathname);
+      const policy = ratePolicy.strictPolicy(request.method,url.pathname);
+      if ((edge || policy) && !network) return failure();
+      // Coarse Cloudflare prefilter avoids hitting PostgreSQL under a burst.
+      // Critical operations also use the exact database counter below.
+      if (edge && bindings.AERLON_API_BURST) {
+        const result = await bindings.AERLON_API_BURST.limit({key:ratePolicy.rateKey("aerlon:"+env.AERLON_STAGE+":"+edge, network, env.SESSION_SECRET)});
+        if (!result.success) return blocked(60);
+      }
       const response = await scope.run(state, async () => {
-        const policy = ratePolicy(request.method, new URL(request.url).pathname);
+        if (edge && !bindings.AERLON_API_BURST && !await ratePolicy.reserveCounter(pool,ratePolicy.rateKey("worker:edge:"+edge,network,env.SESSION_SECRET),300,60)) return blocked(60);
         if (policy) {
-          if (!ip || !isIP(ip)) return failure();
-          if (!await reserveWorkerRequest(pool, ip, policy, env.SESSION_SECRET)) {
-            return Response.json({ error: "Too many requests. Please try again later." }, { status: 429, headers: { "Retry-After": String(policy[2]) } });
-          }
+          const [group,limit,seconds]=policy;
+          if (!await ratePolicy.reserveCounter(pool,ratePolicy.rateKey("worker:"+group,network,env.SESSION_SECRET),limit,seconds)) return blocked(seconds);
         }
         return getHandler().fetch(normalized, bindings, ctx);
       });

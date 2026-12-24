@@ -8,6 +8,9 @@
     "nodejs_compat"
   ],
   "workers_dev": true,
+  "ratelimits": [
+    {"name":"AERLON_API_BURST","namespace_id":"9242103","simple":{"limit":300,"period":60}}
+  ],
   "keep_vars": true,
   "routes": [
     {"pattern":"aerlon.in","custom_domain":true},

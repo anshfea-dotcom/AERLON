@@ -2,12 +2,20 @@
 // Real local Express session and staff authentication; synthetic accounts only.
 const assert=require('node:assert/strict'),express=require('express'),session=require('express-session');
 const createAccess=require('../services/store/security'),register=require('../services/store/staff');
+process.env.SESSION_SECRET="local-staff-fixture-only";
+const buckets=new Map();
 const app=express(),store=new session.MemoryStore(),challenges=new Map();
 app.use(express.json());
 app.use(session({name:'qa_admin',secret:'local-qa-not-production',store,resave:false,saveUninitialized:false,cookie:{httpOnly:true,sameSite:'lax',maxAge:3600000}}));
 let passwordChecks=0,loginAudits=0;
 const pool={query:async(sql,args)=>{
   const sid=args[0];
+  if(sql.startsWith('INSERT INTO customer_login_limits')){
+    const n=buckets.get(sid)||0;
+    if(n>=args[1])return{rows:[]};
+    buckets.set(sid,n+1);return{rows:[{window_end:"fixture-window"}]};
+  }
+  if(sql.startsWith('UPDATE customer_login_limits')){buckets.set(sid,Math.max(0,(buckets.get(sid)||0)-1));return{rowCount:1};}
   if(sql.includes('SET admin_challenge_hash = $2')){
     if(!store.sessions[sid])return {rowCount:0};
     challenges.set(sid,{hash:args[1],expires:Date.now()+300000});return {rowCount:1};
@@ -52,6 +60,10 @@ const server=app.listen(0,'127.0.0.1',async()=>{
   const wrong=browser(),w=await wrong.challenge(),bad=await wrong.login(w.data.token,'not-the-password');assert.equal(bad.status,401);assert.equal(bad.data.reason,undefined);
   const replay=await wrong.login(w.data.token);assert.equal(replay.status,403);assert.equal(replay.data.reason,'admin_challenge_expired');
   const cookiesBlocked=browser(),cb=await cookiesBlocked.challenge();cookiesBlocked.forget();assert.equal((await cookiesBlocked.login(cb.data.token)).status,403);
+  // Wrong passwords count before expensive authentication; fresh challenges do not bypass shared counters.
+  for(let i=0;i<9;i++){const f=browser(),token=await f.challenge();assert.equal((await f.login(token.data.token,"wrong")).status,401);}
+  const blocked=browser(),bc=await blocked.challenge();const checks=passwordChecks;
+  assert.equal((await blocked.login(bc.data.token)).status,429);assert.equal(passwordChecks,checks);
   assert.equal(loginAudits,2);console.log('PASS real local manager sign-in, role restrictions, expired challenge recovery, bad password, one-time use and required session cookie');
  }catch(e){console.error(e);process.exitCode=1}finally{server.close()}
 });

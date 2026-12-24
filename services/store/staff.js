@@ -1,8 +1,8 @@
 const crypto = require("node:crypto");
 const rateLimit = require("express-rate-limit").rateLimit;
+const {rateKey,networkIdentity,reserveCounter,releaseCounter}=require("./rate-policy");
 
 module.exports = function registerStaff(app, { pool, cleanText, safeEqual, getStaff, verifyPassword, effectivePermissions, audit, requireAdmin, SESSION_COOKIE, requireOwner, publicStaff, ROLE_PERMISSIONS, validatePermissions, hashPassword, putStaff, removeStaff, requirePermission }) {
-  const loginAttempts = new Map();
   // Credentials, invalidation and the matching audit row must commit together.
   async function saveStaffChange(actor, action, user, details={}, revoke=false) {
     const client=await pool.connect();
@@ -86,30 +86,16 @@ module.exports = function registerStaff(app, { pool, cleanText, safeEqual, getSt
         ? req.body.password
         : "";
 
-      if (!username || !password) {
-        return res.status(400).json({
-          error: "Enter username and password."
-        });
+      if (!username || !password || password.length>200) {
+        return res.status(400).json({error:"Enter username and password."});
       }
-
-      const ip = req.ip || req.socket?.remoteAddress || "unknown";
-      const now = Date.now();
-      let attempt = loginAttempts.get(ip);
-
-      if (
-        attempt &&
-        now - attempt.startedAt < 15 * 60 * 1000 &&
-        attempt.count >= 10
-      ) {
-        return res.status(429).json({
-          error: "Too many login attempts. Please wait 15 minutes."
-        });
-      }
-
-      if (!attempt || now - attempt.startedAt >= 15 * 60 * 1000) {
-        attempt = { startedAt: now, count: 0 };
-        loginAttempts.set(ip, attempt);
-      }
+      const network=networkIdentity(req.ip || req.socket?.remoteAddress);
+      if(!network) return res.status(503).json({error:"Sign-in unavailable."});
+      const ipKey=rateKey("staff-login-ip",network);
+      const accountKey=rateKey("staff-login-account",username.toLowerCase());
+      const ipWindow=await reserveCounter(pool,ipKey,10,900);
+      const accountWindow=ipWindow && await reserveCounter(pool,accountKey,15,900);
+      if(!accountWindow)return res.status(429).set("Retry-After","900").json({error:"Too many login attempts. Please wait 15 minutes."});
 
       let account = null;
 
@@ -146,14 +132,13 @@ module.exports = function registerStaff(app, { pool, cleanText, safeEqual, getSt
       }
 
       if (!account) {
-        attempt.count += 1;
-
         return res.status(401).json({
           error: "Incorrect username or password, or account disabled."
         });
       }
 
-      loginAttempts.delete(ip);
+      await releaseCounter(pool,ipKey,ipWindow);
+      await releaseCounter(pool,accountKey,accountWindow);
 
       req.session.regenerate(error => {
         if (error) return next(error);

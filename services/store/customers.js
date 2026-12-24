@@ -1,5 +1,6 @@
 const { remainingSession } = require("./session-policy");
 const crypto = require("node:crypto");
+const {rateKey,networkIdentity,reserveCounter,releaseCounter}=require("./rate-policy");
 const nodemailer = require("nodemailer");
 const { emailTemplate, welcome } = require("./email-branding");
 
@@ -26,18 +27,6 @@ module.exports = function registerCustomers(app, { cleanText, pool, hashPassword
     }).catch(next);
   }
 
-  async function reserveLogin(key, limit) {
-    const result = await pool.query(
-      `INSERT INTO customer_login_limits AS l (key, attempts, expires)
-       VALUES ($1, 1, NOW() + interval '15 minutes')
-       ON CONFLICT (key) DO UPDATE SET
-         attempts = CASE WHEN l.expires <= NOW() THEN 1 ELSE l.attempts + 1 END,
-         expires = CASE WHEN l.expires <= NOW() THEN EXCLUDED.expires ELSE l.expires END
-       WHERE l.expires <= NOW() OR l.attempts < $2
-       RETURNING expires::text AS window_end`, [key, limit]);
-    return result.rows[0]?.window_end;
-  }
-
   app.post("/api/auth/signup", async (req, res, next) => {
     try {
       const name = cleanText(req.body?.name, 100);
@@ -48,17 +37,16 @@ module.exports = function registerCustomers(app, { cleanText, pool, hashPassword
         return res.status(400).json({ error: "Enter your name, valid email, 10-digit phone number and a password of at least 8 characters." });
       }
       const existing = await pool.query("SELECT id, email, phone, password_enabled FROM customers WHERE lower(email) = $1 OR phone = $2 LIMIT 1", [email, phone]);
-      const { salt, hash } = hashPassword(password);
       let result;
       if (existing.rowCount) {
-        const guest = existing.rows[0];
-        if (guest.password_enabled !== false || String(guest.email).toLowerCase() !== email || String(guest.phone) !== phone) return res.status(409).json({ error: "An account already exists with this email or phone number." });
-        result = await pool.query(
-          `UPDATE customers SET name=$1, password_salt=$2, password_hash=$3, password_enabled=TRUE, updated_at=NOW()
-           WHERE id=$4 RETURNING id, name, email, phone, created_at`,
-          [name, salt, hash, guest.id]
-        );
+        const guest=existing.rows[0];
+        // A matching email and mobile number are not proof of mailbox ownership.
+        // Guest accounts must be activated through their emailed reset link.
+        if(guest.password_enabled===false && String(guest.email).toLowerCase()===email && String(guest.phone)===phone)
+          return res.status(409).json({error:"Use Forgot password and the email from your guest checkout to securely activate this account."});
+        return res.status(409).json({error:"An account already exists with this email or phone number."});
       } else {
+        const {salt,hash}=hashPassword(password);
         const id = "cus_" + crypto.randomBytes(12).toString("hex");
         result = await pool.query(
           `INSERT INTO customers (id, name, email, phone, password_salt, password_hash, password_enabled)
@@ -85,13 +73,13 @@ module.exports = function registerCustomers(app, { cleanText, pool, hashPassword
     try {
       const email = cleanText(req.body?.email, 180).toLowerCase();
       const password = typeof req.body?.password === "string" ? req.body.password : "";
-      const ip = req.ip || req.socket?.remoteAddress || "unknown";
+      const network=networkIdentity(req.ip || req.socket?.remoteAddress);
       if (!email || !password || password.length > 200) return res.status(400).json({ error: "Enter your email and password." });
-      const ipKey = "ip:" + ip;
-      const accountKey = "account:" + crypto.createHash("sha256").update(email).digest("hex");
-      await pool.query("DELETE FROM customer_login_limits WHERE expires <= NOW()");
-      const ipWindow = await reserveLogin(ipKey, 30);
-      const accountWindow = ipWindow && await reserveLogin(accountKey, 5);
+      if(!network)return res.status(503).json({error:"Sign-in unavailable."});
+      const ipKey=rateKey("customer-login-ip",network);
+      const accountKey=rateKey("customer-login-account",email);
+      const ipWindow=await reserveCounter(pool,ipKey,30,900);
+      const accountWindow=ipWindow && await reserveCounter(pool,accountKey,5,900);
       if (!accountWindow) {
         return res.set("Retry-After", "900").status(429).json({ error: "Too many sign-in attempts. Try again in 15 minutes." });
       }
@@ -100,10 +88,8 @@ module.exports = function registerCustomers(app, { cleanText, pool, hashPassword
       if (!user || user.password_enabled === false || !verifyPassword(password, user.password_salt, user.password_hash)) {
         return res.status(401).json({ error: "Incorrect email or password." });
       }
-      await pool.query(
-        `UPDATE customer_login_limits SET attempts = GREATEST(0, attempts - 1)
-         WHERE (key = $1 AND expires = $2) OR (key = $3 AND expires = $4)`,
-        [ipKey, ipWindow, accountKey, accountWindow]);
+      await releaseCounter(pool,ipKey,ipWindow);
+      await releaseCounter(pool,accountKey,accountWindow);
       req.session.regenerate(error => {
         if (error) return next(error);
         req.session.customer = { issuedAt: Date.now(), id: user.id };
@@ -147,6 +133,8 @@ module.exports = function registerCustomers(app, { cleanText, pool, hashPassword
       const resetResponse = { ok: true, message: "If an account exists for that email, a password reset link will be sent if delivery is available." };
       const staging = stagingReset();
       if (staging && (!stagingResetEmail() || email !== stagingResetEmail())) return res.json(resetResponse);
+      // Per-recipient cooldown limits mail flooding across different networks.
+      if(!await reserveCounter(pool,rateKey("password-reset-recipient",email),3,900))return res.json(resetResponse);
       const found = await pool.query(staging
         ? "SELECT id FROM customers WHERE email = $1 AND name = $2 AND password_enabled = TRUE"
         : "SELECT id FROM customers WHERE email = $1", staging ? [email, QA_NAME] : [email]);
@@ -270,7 +258,7 @@ module.exports = function registerCustomers(app, { cleanText, pool, hashPassword
         }
       }
       const updated = await client.query(
-        "UPDATE customers SET password_salt = $1, password_hash = $2, updated_at = NOW() WHERE id = $3",
+        "UPDATE customers SET password_salt = $1, password_hash = $2, password_enabled = TRUE, updated_at = NOW() WHERE id = $3",
         [salt, hash, customerId]
       );
       if (!updated.rowCount) throw new Error("The customer account for this reset link no longer exists.");
@@ -291,7 +279,9 @@ module.exports = function registerCustomers(app, { cleanText, pool, hashPassword
     try {
       const result = await pool.query(
         `SELECT data FROM orders
-         WHERE lower(data->'customer'->>'email') = (SELECT lower(email) FROM customers WHERE id = $1)
+         WHERE EXISTS (SELECT 1 FROM customers c WHERE c.id=$1
+           AND lower(orders.data->'customer'->>'email')=lower(c.email)
+           AND orders.data->'customer'->>'phone'=c.phone)
          ORDER BY created_at DESC LIMIT 100`, [req.session.customer.id]
       );
       res.json({ orders: result.rows.map(row => row.data) });
