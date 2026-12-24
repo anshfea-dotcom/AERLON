@@ -1,0 +1,54 @@
+"use strict";
+const assert=require("node:assert/strict");
+const crypto=require("node:crypto");
+const {reserveCounter,releaseCounter,rateKey}=require("../services/store/rate-policy");
+module.exports=async function testRateAndCheckout(pool) {
+ process.env.SESSION_SECRET="synthetic-postgres-checkout-fixture";
+ process.env.AERLON_EMAIL_MODE="password-reset-only";
+ process.env.AERLON_ORDER_ALERTS_ENABLED="false";
+ await pool.query(`CREATE TABLE customer_login_limits(key text PRIMARY KEY,attempts integer NOT NULL,expires timestamptz NOT NULL);
+  CREATE TABLE checkout_attempts(id uuid PRIMARY KEY,fingerprint text NOT NULL,order_id text NOT NULL);
+  CREATE TABLE offers(id text PRIMARY KEY,code text UNIQUE,data jsonb,updated_at timestamptz DEFAULT NOW())`);
+ const key=rateKey("qa","test-account");
+ const wins=await Promise.all(Array.from({length:20},()=>reserveCounter(pool,key,5,900)));
+ assert.equal(wins.filter(Boolean).length,5,"distributed parallel counter may not exceed limit");
+ assert.equal(await reserveCounter(pool,key,5,900),null);
+ await releaseCounter(pool,key,wins.find(Boolean));
+ assert.ok(await reserveCounter(pool,key,5,900));
+ assert.equal(await reserveCounter(pool,key,5,900),null);
+ await pool.query("UPDATE customer_login_limits SET expires=NOW()-interval '1 second' WHERE key=$1",[key]);
+ const newWindow=await reserveCounter(pool,key,5,900);
+ assert.ok(newWindow);
+ await releaseCounter(pool,key,wins.find(Boolean));
+ assert.equal((await pool.query("SELECT attempts FROM customer_login_limits WHERE key=$1",[key])).rows[0].attempts,1);
+ const tx=await pool.connect();
+ try{await tx.query("BEGIN");await reserveCounter(tx,"rollback-test",5,900);await tx.query("ROLLBACK");}finally{tx.release();}
+ assert.equal((await pool.query("SELECT key FROM customer_login_limits WHERE key='rollback-test'")).rowCount,0);
+ const product={id:"checkout-fixture",name:"QA product",category:"Shirts",price:1250,salePrice:999.95,active:true,stock:2,colors:["Black"],sizesByColor:{Black:["M"]}};
+ await pool.query("INSERT INTO products(id,data) VALUES($1,$2)",[product.id,product]);
+ await pool.query("INSERT INTO inventory_variants(id,product_id,color,size,quantity) VALUES($1,$2,'Black','M',2)",["checkout-inventory",product.id]);
+ const routes=new Map(),register=method=>(path,...handlers)=>routes.set(method+" "+path,handlers.at(-1));
+ const app={get:register("GET"),post:register("POST"),put:register("PUT"),patch:register("PATCH"),delete:register("DELETE"),use(){}};
+ require("../services/store/checkout")(app,{pool,cleanText:(x,max)=>typeof x==="string"?x.trim().slice(0,max):"",requireAdmin(){},requireOwner(){},audit:async()=>{},getProducts:async(ids)=>(await pool.query("SELECT data FROM products WHERE id=ANY($1::text[])",[ids])).rows.map(r=>r.data),ensureCustomerRecord:async()=>{},safeEqual:(a,b)=>a===b});
+ const customer={name:"QA Customer",email:"qa@example.invalid",phone:"9876543210",address:"Main Road",house:"24",state:"Uttar Pradesh",landmark:"",addressType:"Home",city:"Varanasi",postalCode:"221001"};
+ const stock=async()=>Number((await pool.query("SELECT quantity FROM inventory_variants WHERE id='checkout-inventory'")).rows[0].quantity);
+ const attempt=crypto.randomUUID();
+ const base={attemptId:attempt,customer,items:[{id:product.id,color:"black",size:"m",quantity:1,price:1,unitPrice:1}],expectedTotal:1078.95,total:1,discount:9999,shipping:0,paymentStatus:"paid"};
+ async function send(body){
+   const res={statusCode:200,set(){return this},status(n){this.statusCode=n;return this},json(data){this.body=data;return this}};
+   await routes.get("POST /api/orders/cod")({body,headers:{}},res);
+   return res;
+ }
+ const tampered=await send({...base,expectedTotal:1});assert.equal(tampered.statusCode,409);assert.equal(await stock(),2);
+ assert.equal((await pool.query("SELECT id FROM checkout_attempts")).rowCount,0);
+ const saved=await send(base);assert.equal(saved.statusCode,201,JSON.stringify(saved.body));
+ assert.equal(saved.body.receipt.total,1078.95);assert.equal(saved.body.receipt.paymentStatus,"pending");
+ assert.equal((await send(base)).body.orderId,saved.body.orderId);assert.equal(await stock(),1);
+ const order=(await pool.query("SELECT data FROM orders WHERE id=$1",[saved.body.orderId])).rows[0].data;
+ assert.equal(order.items[0].unitPrice,999.95);assert.equal(order.stockReservations[0].id,"checkout-inventory");
+ const concurrent=await Promise.all([send({...base,attemptId:crypto.randomUUID()}),send({...base,attemptId:crypto.randomUUID()})]);
+ assert.equal(concurrent.filter(x=>x.statusCode===201).length,1);assert.equal(await stock(),0);
+ assert.equal((await pool.query("SELECT id FROM checkout_attempts")).rowCount,2);
+ assert.equal((await pool.query("SELECT attempts FROM customer_login_limits WHERE key=$1",[rateKey("checkout-contact",customer.phone)])).rows[0].attempts,2);
+ console.log("PASS PostgreSQL concurrent rate limit, expiry/release, transactional rollback, price tamper, exact stock reservation, replay and last-unit race");
+};

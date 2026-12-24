@@ -15,6 +15,7 @@ const {confirmCapturedPayment} = require("../services/store/payment");
     delete process.env.AERLON_STAGE;
     delete process.env.AERLON_EMAIL_MODE;
     process.env.RESEND_API_KEY = "mock-only";
+    process.env.SESSION_SECRET="local-email-fixture-only";
     process.env.PASSWORD_RESET_FROM = "AERLON <qa@example.test>";
     process.env.PASSWORD_RESET_BASE_URL = "https://aerlon.in";
     global.fetch = async (url,opts) => {
@@ -30,8 +31,10 @@ const {confirmCapturedPayment} = require("../services/store/payment");
     const routes = {};
     const app = {post:(path,...handlers)=>routes[path]=handlers.at(-1),get:()=>{},delete:()=>{},patch:()=>{},put:()=>{}};
     const customer = {id:"cus_test",name:"QA <User>",email:"qa@example.test",phone:"9876543210"};
+    let guest=false;
     const pool = {query:async sql => {
-      if (sql.includes("SELECT id, email, phone")) return {rowCount:0,rows:[]};
+      if(sql.startsWith("INSERT INTO customer_login_limits"))return{rows:[{window_end:"fixture-window"}]};
+      if (sql.includes("SELECT id, email, phone")) return guest?{rowCount:1,rows:[{...customer,password_enabled:false}]}:{rowCount:0,rows:[]};
       if (sql.includes("INSERT INTO customers")) return {rowCount:1,rows:[customer]};
       if (sql.includes("SELECT id FROM customers")) return {rowCount:1,rows:[customer]};
       if (sql.includes("password_reset_tokens")) return {rowCount:1,rows:[]};
@@ -47,6 +50,10 @@ const {confirmCapturedPayment} = require("../services/store/payment");
     assert.equal(sent.length,1);
     assert.ok(sent[0].payload.html.includes("QA &lt;User&gt;"));
     assert.equal(sent[0].headers["Idempotency-Key"],"welcome/cus_test");
+    guest=true;
+    await routes["/api/auth/signup"]({body,session:{regenerate:()=>{throw Error("Guest must not be signed in")}}},res,next);
+    assert.equal(res.code,409);assert.match(res.body.error,/Forgot password/);assert.equal(sent.length,1);
+    guest=false;
     await routes["/api/auth/forgot-password"]({body},res,next);
     assert.equal(sent.length,2);
     assert.match(sent[1].payload.html,/reset-password\.html\?token=[a-f0-9]{64}/);
@@ -83,6 +90,7 @@ const {confirmCapturedPayment} = require("../services/store/payment");
     const stagePool = {
       query:async(sql,params)=>{
         calls.push({sql,params});
+        if(sql.startsWith("INSERT INTO customer_login_limits"))return{rows:[{window_end:"fixture-window"}]};
         if(sql.startsWith("SELECT id FROM customers")) {
           assert.deepEqual(params,["qa@example.test","AERLON QA"]);
           return {rowCount:qaAccount?1:0,rows:qaAccount?[{id:"cus_test"}]:[]};

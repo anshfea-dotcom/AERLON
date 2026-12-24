@@ -68,6 +68,7 @@ const {stockContext}=require("../services/store/stock-context");
   assert.equal(await qty(),1);
   assert.equal((await pool.query("SELECT data FROM orders WHERE id='online1'")).rows[0].data.paymentStatus,"refund_required");
   console.log("PASS expired unpaid hold, authorization protection, repeated expiry and late capture reconciliation.");
+  await require("./qa-rate-postgres")(pool);
   // Exercise the owner routes with real PostgreSQL and isolated data only.
   const db=await pool.connect();
   try{
