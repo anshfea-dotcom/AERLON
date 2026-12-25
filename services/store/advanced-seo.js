@@ -42,6 +42,8 @@ function structured(id,value){
   return '<script type="application/ld+json" id="'+id+'">'+JSON.stringify(value).replace(/</g,"\\u003c")+'</script>\n';
 }
 function render(template,profile,options={}){
+  const fallback="https://aerlon.in/assets/aerlon-label-v1.jpg";
+  if(!profile.ogImage)profile={...profile,ogImage:fallback};
   const canonical=options.canonical||"https://aerlon.in/";
   const ogType=options.type||"website";
   const boundary=template.indexOf("</head>");
@@ -55,7 +57,7 @@ function render(template,profile,options={}){
    +'<meta name="twitter:card" content="'+(profile.ogImage?"summary_large_image":"summary")+'">\n'
    +'<meta name="twitter:title" content="'+esc(profile.ogTitle)+'">\n'
    +'<meta name="twitter:description" content="'+esc(profile.ogDescription)+'">\n'
-   +(profile.ogImage?'<meta property="og:image" content="'+esc(profile.ogImage)+'"><meta name="twitter:image" content="'+esc(profile.ogImage)+'">\n':"");
+   +(profile.ogImage?'<meta property="og:image" content="'+esc(profile.ogImage)+'">'+(profile.ogImage===fallback?'<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:type" content="image/jpeg"><meta property="og:image:alt" content="AERLON™ — Wear Your Identity">':'')+'<meta name="twitter:image" content="'+esc(profile.ogImage)+'">\n':"");
   const head=template.slice(0,boundary).replace(/<title>[\s\S]*?<\/title>/i,"")
     .replace(/<meta\s+name="description"[^>]*>/gi,"")
     .replace(/<meta\s+property="og:[^>]*>/gi,"")
