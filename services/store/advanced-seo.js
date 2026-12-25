@@ -42,7 +42,7 @@ function structured(id,value){
   return '<script type="application/ld+json" id="'+id+'">'+JSON.stringify(value).replace(/</g,"\\u003c")+'</script>\n';
 }
 function render(template,profile,options={}){
-  const fallback="https://aerlon.in/assets/aerlon-label-v1.jpg";
+  const fallback="https://aerlon.in/assets/images/aerlon-label-v1.jpg";
   if(!profile.ogImage)profile={...profile,ogImage:fallback};
   const canonical=options.canonical||"https://aerlon.in/";
   const ogType=options.type||"website";
