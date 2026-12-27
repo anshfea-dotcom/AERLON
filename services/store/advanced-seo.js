@@ -41,6 +41,32 @@ const loadProduct=`SELECT p.id,p.data,
 function structured(id,value){
   return '<script type="application/ld+json" id="'+id+'">'+JSON.stringify(value).replace(/</g,"\\u003c")+'</script>\n';
 }
+const questions=[
+  ["How do I choose my size?","Lay a top that fits you flat. Measure across the chest just below the sleeves and compare it with the garment chart in Size & fit, where available. The general guide uses body measurements instead.","size","See measuring tips"],
+  ["When is shipping free?","Shipping is free on a bag subtotal of ₹2,000 or more before coupons. Below ₹2,000, shipping costs ₹79. Enter your six-digit PIN on the product page for a delivery estimate.","shipping","Delivery details"],
+  ["Can I pay on delivery?","Yes. Choose cash on delivery at checkout and pay the final order amount when your order arrives.","payment","Payment options"],
+  ["How do I request a return?","Contact AERLON within 3 days of delivery. Check the return conditions before sending anything back.","returns","Return conditions"]
+];
+function shoppingGuide(){
+  return '<section class="wrap" id="shopping-guide" aria-label="Shopping guide" style="padding-block:24px;max-width:920px;margin-inline:auto">'+
+    '<h2 style="font-size:1.25rem;margin:0 0 12px">Shopping guide</h2>'+
+    questions.map(([q,a,key,label])=>'<details style="border-top:1px solid #8494ab44">'+
+      '<summary style="padding:15px 0;cursor:pointer;font-weight:600">'+esc(q)+'</summary>'+
+      '<p style="margin:0 0 16px;line-height:1.6;max-width:68ch">'+esc(a)+' <a style="text-decoration:underline" href="/customer-care.html#'+key+'">'+label+'</a></p></details>').join("")+
+    '</section>';
+}
+// The interactive catalogue replaces this initial card when its own data arrives.
+function initialProduct(item){
+  const offer=item.offers;
+  return '<article style="grid-column:1/-1;overflow-wrap:anywhere;padding:16px">'+
+    '<nav aria-label="Breadcrumb"><a href="/#shop">Shop</a> / '+esc(item.name)+'</nav>'+
+    '<h2>'+esc(item.name)+'</h2>'+
+    (item.image?.[0]?'<img loading="lazy" width="160" height="200" style="object-fit:contain;max-width:100%" src="'+esc(item.image[0])+'" alt="'+esc(item.name)+'">':'')+
+    (offer?'<p><strong>₹'+esc(offer.price)+'</strong></p>':'')+
+    '<p>'+esc(item.description)+'</p>'+
+    (item.material?'<p>Fabric: '+esc(item.material)+'</p>':'')+
+    '<a href="/customer-care.html#size">Size guide</a> · <a href="/customer-care.html#shipping">Shipping</a></article>';
+}
 function render(template,profile,options={}){
   const fallback="https://aerlon.in/assets/images/aerlon-label-v1.jpg";
   if(!profile.ogImage)profile={...profile,ogImage:fallback};
@@ -65,7 +91,24 @@ function render(template,profile,options={}){
     .replace(/<link\s+rel="canonical"[^>]*>/gi,"");
   const extra=options.schema?structured("aerlonProductSchema",options.schema):
     ogType==="website"?structured("aerlonWebsiteSchema",{"@context":"https://schema.org","@type":"WebSite","@id":STOREFRONT_ORIGIN+"/#website",name:"AERLON",url:STOREFRONT_ORIGIN+"/",publisher:{"@id":STOREFRONT_ORIGIN+"/#organization"}}):"";
-  return head+meta+extra+template.slice(boundary);
+  let body=template.slice(boundary);
+  let hints='<meta name="robots" content="max-image-preview:large">\n<meta property="og:locale" content="en_IN">\n';
+  if(options.schema){
+    const item=options.schema;
+    body=body.replace('<p class="muted">Loading the collection…</p>',()=>initialProduct(item));
+    hints+=structured("aerlonBreadcrumbs",{"@context":"https://schema.org","@type":"BreadcrumbList",itemListElement:[
+      {"@type":"ListItem",position:1,name:"Shop",item:STOREFRONT_ORIGIN+"/"},
+      {"@type":"ListItem",position:2,name:item.name,item:canonical}
+    ]});
+    if(item.image?.length)hints+='<meta property="og:image:alt" content="'+esc(item.name)+'"><meta name="twitter:image:alt" content="'+esc(item.name)+'">';
+    if(item.offers)hints+='<meta property="product:price:amount" content="'+esc(item.offers.price)+'"><meta property="product:price:currency" content="INR">';
+  }else if(ogType==="website"&&body.includes("</main>")){
+    body=body.replace("</main>",()=>shoppingGuide()+"</main>");
+    hints+=structured("aerlonShoppingGuide",{"@context":"https://schema.org","@type":"FAQPage",
+      "@id":STOREFRONT_ORIGIN+"/#shopping-guide",inLanguage:"en-IN",
+      mainEntity:questions.map(([name,answer])=>({"@type":"Question",name,acceptedAnswer:{"@type":"Answer",text:answer}}))});
+  }
+  return head+meta+extra+hints+body;
 }
 module.exports=function registerSEO(app,{pool,requireAdmin,requireOwner,audit},templatePath,source){
   const template=source??fs.readFileSync(templatePath,"utf8");
@@ -90,6 +133,8 @@ module.exports=function registerSEO(app,{pool,requireAdmin,requireOwner,audit},t
     let available=row.available??(stock!=null&&stock!==""&&Number.isFinite(Number(stock))?Number(stock)>0:undefined);
     if(!available&&Object.keys(product.colorVariants||{}).length)available=undefined;
     const schema=search.product(product,available,row.summary);
+    schema["@id"]=schema.url+"#product";
+    if(schema.offers)schema.offers.seller={"@id":STOREFRONT_ORIGIN+"/#organization"};
     const title=String(product.seoTitle||schema.name+" | AERLON").slice(0,75);
     const profile={title,description:schema.description,ogTitle:title,ogDescription:schema.description,ogImage:schema.image?.[0]||""};
     const html=render(template,profile,{canonical:schema.url,type:"product",schema});
