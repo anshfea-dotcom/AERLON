@@ -268,8 +268,10 @@ function rackProductCard(p,index,feature=false){
   const img=document.createElement("img");
   img.loading=index<2?"eager":"lazy";img.decoding="async";
   const loadPhoto=()=>attachPhotos(pic,img,p,false,0,feature);
-  if(!rackObserver)loadPhoto();
+  // Bind the featured swipe surface before the first scroll or tap.
+  if(feature||!rackObserver)loadPhoto();
   else{
+    img.style.visibility='hidden';
     pic._loadPhoto=loadPhoto;
     rackObserver.observe(pic);
   }
