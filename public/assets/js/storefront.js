@@ -194,6 +194,11 @@ async function init(){
     }
   } catch (e) {
     console.error("AERLON products API/render error.");
+    const waiting=document.querySelector('.collection-boxes[aria-busy=true]');
+    if(waiting){
+      waiting.hidden=true;
+      document.querySelector('.mobile-category-heading').hidden=true;
+    }
 
 
     // Build the error state from DOM nodes instead of querying an element
@@ -555,6 +560,8 @@ function syncCollections(){
     }else catalogueThumbnail(img,hero);
   }
   group.hidden=!cards.length;
+  group.removeAttribute('inert');
+  group.removeAttribute('aria-busy');
   document.querySelector('.mobile-category-heading').hidden=!cards.length;
   if(cards.length)group.style.gridTemplateColumns='repeat('+Math.min(cards.length,4)+',minmax(0,1fr))';
   syncCollectionLinks();

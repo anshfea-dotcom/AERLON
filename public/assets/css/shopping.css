@@ -304,3 +304,5 @@ body.dark #home .hero-actions .studio-link {background:transparent;color:white;b
  #shop .heading .muted {display:none}
  #productModal #veilProduct {--vl-pad:var(--space-3)}
 }
+/* Reserve the first collection row while the catalogue request is pending. */
+#shop .collection-boxes[aria-busy=true] {visibility:hidden}
