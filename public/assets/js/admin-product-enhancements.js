@@ -33,6 +33,109 @@
           value="${escapeAttr(product?.slug)}">
         <small class="muted">Lowercase letters, numbers and hyphens only. A saved slug creates a shareable /product/slug URL.</small>
       </div>`);
+    field.insertAdjacentHTML("afterend", `
+      <fieldset class="formfield full garment-editor">
+        <legend>Fabric &amp; garment details</legend>
+        <small class="muted">Use the label or supplier specifications. Leave unknown details blank. The store may also show details explicitly listed in the product description.</small>
+        <div class="garment-inputs">
+          ${[
+            ["fabric","Fabric / composition",160,"e.g. 95% cotton, 5% elastane"],
+            ["fabricGsm","Fabric weight (GSM)",4,"e.g. 320"],
+            ["weave","Weave / texture",80,"e.g. Twill"],
+            ["fit","Fit",80,"e.g. Relaxed fit"],
+            ["neckline","Collar / neckline",80,"e.g. Spread collar"],
+            ["sleeve","Sleeves",80,"e.g. Full sleeves"],
+            ["closure","Closure",80,"e.g. Metal zip"],
+            ["construction","Construction details",200,"Pockets, cuffs, lining or trims"],
+            ["washCare","Care instructions",240,"As printed on the care label"],
+            ["sizeNotes","Fit and sizing notes",240,"How this style fits"]
+          ].map(([key,title,limit,hint])=>{
+            const id=({fabric:"styleFabric",fit:"styleFit",washCare:"styleCare",sizeNotes:"styleNotes"})[key]||"style-"+key;
+            const weight=key==="fabricGsm"?'inputmode="numeric" pattern="[1-9][0-9]{0,3}" title="Enter a positive whole number without units"':"";
+            return `<div class="formfield"><label for="${id}">${title}</label>
+              <input id="${id}" name="${key}" maxlength="${limit}" placeholder="${hint}" ${weight} value="${escapeAttr(product?.[key])}"></div>`;
+          }).join("")}
+        </div>
+        <small id="garmentStatus" role="status"></small>
+      </fieldset>
+      <div class="formfield full"><strong>Garment measurements · inches</strong>
+        <small class="muted">Lay the garment flat. Measure chest width from underarm to underarm, and length from shoulder to hem. Use the same size names as inventory. These measurements apply to all colours of this product.</small>
+        <div id="styleRows"></div>
+        <button id="styleAdd" type="button" class="btn small">+ Add size measurements</button></div>`);
+    const editor=form.querySelector(".garment-editor");
+    const fields=Array.from(editor.querySelectorAll("input"));
+    function garmentStatus(){
+      const count=fields.filter(input=>input.value.trim()).length;
+      editor.querySelector("#garmentStatus").textContent=count
+        ? count+" of "+fields.length+" details entered · Save the product to publish changes."
+        : "All fields are optional.";
+    }
+    editor.addEventListener("input",garmentStatus);
+    garmentStatus();
+    const rows=form.querySelector("#styleRows"),add=form.querySelector("#styleAdd");
+    function appendSize(item={}){
+      if(rows.children.length>=30)return;
+      const row=document.createElement("div");
+      row.style.cssText="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:end;margin:10px 0";
+      for(const [key,title] of [["size","Size"],["width","Chest width"],["length","Length"]]){
+        const label=document.createElement("label"),input=document.createElement("input");
+        label.textContent=title;
+        input.required=true;input.dataset.measure=key;input.style.minWidth="0";input.style.width="100%";
+        if(key==="size")input.maxLength=30;
+        else Object.assign(input,{type:"number",step:"0.01",min:"0.01",max:"120",inputMode:"decimal"});
+        input.value=item[key]??"";
+        label.append(input);row.append(label);
+      }
+      const remove=document.createElement("button");
+      remove.type="button";remove.className="btn small";remove.textContent="Remove size";
+      remove.style.gridColumn="1 / -1";
+      remove.onclick=()=>{row.remove();add.disabled=false};
+      row.append(remove);rows.append(row);add.disabled=rows.children.length>=30;
+    }
+    if(Array.isArray(product?.garmentMeasurements))product.garmentMeasurements.forEach(appendSize);
+    add.onclick=()=>{appendSize();rows.lastElementChild?.querySelector("input")?.focus()};
+    form.addEventListener("formdata",event=>{
+      const chart=Array.from(rows.children,row=>({
+        size:row.querySelector('[data-measure="size"]').value,
+        width:row.querySelector('[data-measure="width"]').valueAsNumber,
+        length:row.querySelector('[data-measure="length"]').valueAsNumber
+      }));
+      event.formData.set("garmentMeasurements",JSON.stringify(chart));
+    });
+    // Link each description to the exact photo so reordering never swaps labels.
+    const urls=form.elements.imagesText, cover=form.elements.image;
+    if(urls&&cover){
+      const names=new Map((product?.photoDescriptions||[]).map(row=>[row.url,row.text]));
+      const details=document.createElement('details');
+      details.className='formfield full';
+      const summary=document.createElement('summary');
+      summary.textContent='Photo descriptions for screen readers';
+      const list=document.createElement('div');
+      details.append(summary,list);
+      urls.closest('.formfield').after(details);
+      function refresh(){
+        list.replaceChildren();
+        const values=[...new Set([cover.value,...urls.value.split(/\r?\n/)].map(s=>s.trim()).filter(Boolean))].slice(0,12);
+        details.hidden=!values.length;
+        values.forEach((url,i)=>{
+          const label=document.createElement('label');
+          label.textContent='Photo '+(i+1)+' · '+url.split('/').pop().slice(-42);
+          label.style.display='grid';label.style.overflowWrap='anywhere';
+          const field=document.createElement('input');
+          field.type='text';field.maxLength=160;field.value=names.get(url)||'';
+          field.placeholder='Describe this view, cut or detail';
+          field.dataset.photoSource=url;
+          field.addEventListener('input',()=>names.set(url,field.value));
+          label.append(field);list.append(label);
+        });
+      }
+      for(const field of [cover,urls])field.addEventListener('input',refresh);
+      refresh();
+      form.addEventListener('formdata',event=>{
+        const entries=[...list.querySelectorAll('input')].filter(f=>f.value.trim()).map(f=>({url:f.dataset.photoSource,text:f.value}));
+        event.formData.set('photoDescriptions',JSON.stringify(entries));
+      });
+    }
     const slugInput = form.querySelector('[name="slug"]');
     const nameInput = form.querySelector('[name="name"]');
     slugInput.addEventListener("input", () => { slugInput.dataset.edited = "true"; });

@@ -14,3 +14,4 @@ Disallow: /signup
 Disallow: /reset-password
 
 Sitemap: https://aerlon.in/sitemap.xml
+Sitemap: https://aerlon.in/product-sitemap.xml

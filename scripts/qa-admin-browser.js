@@ -31,12 +31,229 @@ const server=http.createServer((req,res)=>{
  res.writeHead(200,{"Content-Type":types[path.extname(file)]||"application/octet-stream"});
  fs.createReadStream(file).pipe(res);
 });
+
+async function checkWorkspaceStartup(browser, base) {
+  const context = await browser.newContext({viewport:{width:390,height:760},isMobile:true,hasTouch:true});
+  const page = await context.newPage();
+  page.setDefaultTimeout(7000);
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  let probe, sessions = 0, orders = 0, analytics = 0, documents = 0;
+  page.on("framenavigated", frame => { if (frame === page.mainFrame()) documents++; });
+  await page.route("**/api/admin/me", async route => {
+    if (++sessions === 1) { probe = route; return; }
+    // The server also includes the verified time in JSON if a proxy drops the header.
+    await route.fulfill({json:{authenticated:true, isOwner:true, role:"owner", username:"qa",
+      permissions:["orders.view","products.view","analytics.view"], sessionRemainingMs:1800000}});
+  });
+  await page.route("**/api/admin/login-challenge", route => route.fulfill({json:{token:"a".repeat(64)}}));
+  await page.route("**/api/admin/login", route => route.fulfill({json:{ok:true}}));
+  await page.route("**/api/admin/analytics", route => { analytics++; return route.fulfill({json:{lowStockVariants:1}}); });
+  await page.route("**/api/admin/orders", route => {
+    if (++orders === 1) return route.fulfill({status:503,json:{error:"Temporarily unavailable"}});
+    return route.fulfill({json:{orders:[{id:"QA-001",items:[],createdAt:new Date().toISOString()}]}});
+  });
+  await page.route("**/api/admin/products", route => route.fulfill({json:{products:[{id:"shirt",name:"Test shirt",price:799}]}}));
+  try {
+    await page.goto(base);
+    await page.locator("#sessionRestore").waitFor();
+    assert.equal(await page.locator("#loginScreen").isVisible(),false);
+    await page.tap("#sessionSignIn");
+    await page.fill("#username","qa");
+    await page.fill("#password","local-test");
+    await page.tap("#loginButton");
+    await page.locator("#adminRetry").waitFor();
+    await page.waitForFunction(() => document.getElementById("statProducts").textContent === "1");
+    assert.equal(await page.locator("#statOrders").innerText(),"—");
+    assert.equal(orders,1);
+    assert.equal(analytics,1);
+    assert.ok(probe);
+    await probe.fulfill({status:401,json:{error:"No previous session"}});
+    await page.tap("#adminRetry");
+    await page.waitForFunction(() => document.getElementById("statOrders").textContent === "1");
+    assert.equal(await page.locator("#adminLoadNotice").isVisible(),false);
+    assert.equal(orders,2);
+    assert.equal(documents,1,"Late pre-login 401 reloaded the new session");
+    await page.tap("#workspaceMenu");
+    await page.tap('#nav [data-section="orders"]');
+    await page.locator("#section-orders.active #ordersBody").getByText("QA-001").waitFor();
+    await page.tap("#workspaceMenu");
+    await page.tap("#adminNavBack");
+    await page.locator("#section-overview.active").waitFor();
+
+    // A linked order must not steal navigation once the user has moved on.
+    let release;
+    const blocked = new Promise(resolve => { release = resolve; });
+    await page.route("**/api/admin/orders", async route => {
+      await blocked;
+      await route.fulfill({json:{orders:[]}});
+    });
+    await page.goto(base + "?order=QA-001");
+    await page.locator("#section-orders.active").waitFor();
+    assert.equal(await page.inputValue("#orderSearch"),"QA-001");
+    await page.tap("#workspaceMenu");
+    await page.tap('#nav [data-section="products"]');
+    await page.locator("#section-products.active .productcard").waitFor();
+    release();
+    await page.waitForFunction(() => document.getElementById("statOrders").textContent === "0");
+    assert.ok(await page.locator("#section-products.active").isVisible());
+    assert.deepEqual(errors,[]);
+    console.log("PASS admin sign-in, delayed session check, shared reads, retry and linked-order navigation");
+  } finally {
+    await context.close();
+  }
+}
+
+
+async function checkSessionRefresh(browser, base) {
+  for(const width of [390,1366]){
+    const context=await browser.newContext({viewport:{width,height:844},isMobile:width<600,hasTouch:width<600});
+    const page=await context.newPage();
+    page.setDefaultTimeout(10000);
+    let allowSession,allowOrders,allowPhotos;
+    const pendingSession=new Promise(resolve=>allowSession=resolve);
+    const pendingOrders=new Promise(resolve=>allowOrders=resolve);
+    const pendingPhotos=new Promise(resolve=>allowPhotos=resolve);
+    const errors=[];page.on('pageerror',e=>errors.push(e.message));
+    await page.route('**/api/admin/me',async r=>{
+      await pendingSession;
+      await r.fulfill({json:{authenticated:true,isOwner:true,role:'owner',username:'test',permissions:['orders.view','orders.update','products.view','analytics.view'],sessionRemainingMs:1800000}});
+    });
+    await page.route('**/api/admin/orders',async r=>{
+      await pendingOrders;
+      await r.fulfill({json:{orders:[{id:'QA-RESTORE',customer:{name:'Synthetic customer'},items:[{id:'fixture',name:'Test hoodie',quantity:1}],createdAt:new Date().toISOString(),orderStatus:'received',paymentStatus:'pending',total:700}]}});
+    });
+    await page.route('**/api/admin/orders/QA-RESTORE/photos',async r=>{
+      await pendingPhotos;
+      await r.fulfill({json:{photos:[{id:'fixture',image:'/favicon.png'}]}});
+    });
+    try {
+      await page.goto(base+'?order=QA-RESTORE',{waitUntil:'domcontentloaded'});
+      await page.locator('#sessionRestore').waitFor();
+      assert.equal(await page.locator('#loginScreen').isVisible(),false,'Refresh must not flash a false login screen');
+      assert.equal(await page.locator('#app').isVisible(),false,'No admin data before authentication');
+      allowSession();
+      await page.locator('#section-orders.active').waitFor();
+      await page.locator('#ordersLoadState').waitFor();
+      assert.match(await page.locator('#ordersLoadState').innerText(),/Loading orders/);
+      assert.equal(await page.locator('#ordersTableWrap').isVisible(),false,'No empty desktop table while loading orders');
+      allowOrders();
+      await page.locator('#ordersTableWrap').getByText('QA-RESTORE').waitFor();
+      assert.equal(await page.locator('#ordersLoadState').isVisible(),false);
+      assert.equal(await page.locator('#loginScreen').isVisible(),false);
+      assert.equal(await page.locator('#sessionRestore').isVisible(),false);
+      if(width<600)assert.equal(await page.locator('#ordersTableWrap thead').isVisible(),false);
+      await page.locator('.order-line-thumb').getByText('Loading…',{exact:true}).waitFor();
+      await page.locator('.statusSelect').selectOption('processing');
+      allowPhotos();
+      await page.waitForFunction(()=>document.querySelector('.order-line-thumb img')?.naturalWidth>0);
+      assert.equal(await page.locator('.statusSelect').inputValue(),'processing','Photo response must not reset unsaved order status selection');
+      assert.deepEqual(errors,[]);
+      console.log('PASS admin secure refresh, stable order loading and photo at '+width+'px');
+    }finally{allowSession();allowOrders();allowPhotos();await context.close();}
+  }
+  const context=await browser.newContext({viewport:{width:390,height:844}});
+  const page=await context.newPage();
+  let count=0;
+  await page.route('**/api/admin/me',r=>r.fulfill(++count===1?{status:503,json:{error:'Temporary failure'}}:{status:401,json:{error:'Unauthorized'}}));
+  try{
+    await page.goto(base,{waitUntil:'domcontentloaded'});
+    await page.locator('#sessionRetry').waitFor();
+    assert.equal(await page.locator('#loginScreen').isVisible(),false);
+    assert.match(await page.locator('#sessionRestoreTitle').innerText(),/Unable to verify/);
+    await page.locator('#sessionRetry').click();
+    await page.locator('#loginScreen').waitFor();
+    assert.equal(await page.locator('#app').isVisible(),false);
+    console.log('PASS session network retry and genuine unauthenticated login');
+  }finally{await context.close();}
+}
+
+
+async function checkDirectory(browser,base){
+  const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:"reduce"});
+  page.setDefaultTimeout(10000);
+  try{
+    let details=0;
+    const fixture={id:"fixture",name:"QA Example",phone:"9000000001",email:"qa@example.test",createdAt:"2026-01-01T00:00:00Z",orderCount:1,totalSpent:0};
+    await page.route("**/api/admin/customers",r=>r.fulfill({json:{customers:[fixture],next:"fixture"}}));
+    await page.route("**/api/admin/customers/search",r=>{
+      const {search,after}=r.request().postDataJSON();
+      const customers=after==="fixture"||search==="Second"?[{...fixture,id:"next",name:"Second Example"}]:[];
+      return r.fulfill({json:{customers,next:null}});
+    });
+    await page.route("**/api/admin/customers/fixture/orders",r=>{
+      details++;
+      return r.fulfill({json:{orders:[{id:"ORDER-1",createdAt:fixture.createdAt,orderStatus:"received",total:1,items:[]}],next:null}});
+    });
+    await page.goto(base,{waitUntil:"domcontentloaded"});
+    await page.locator("#app:not(.hidden)").waitFor();
+    await page.locator("#workspaceMenu").click();
+    await page.locator('#nav button[data-section="customers"]').click();
+    const list=page.locator("#customersList");
+    await list.locator("summary").waitFor();
+    assert.equal(details,0);
+    await list.locator("summary").click();
+    await list.getByText("ORDER-1",{exact:true}).waitFor();
+    await page.locator("#moreCustomers").click();
+    await list.getByText("Second Example",{exact:true}).waitFor();
+    assert.equal(await list.locator("article").count(),2);
+    await page.locator("#customerSearch").fill("Second");
+    await page.locator("#customerCount").filter({hasText:/^1 customer$/}).waitFor();
+    assert.equal(await list.locator("article").count(),1);
+    assert.equal(await list.locator("h3").innerText(),"Second Example");
+    assert.equal(details,1);
+    console.log("PASS: mobile admin loads history on demand and supports pagination and search");
+  }finally{await page.close();}
+}
+
+async function checkStaffChallengeRecovery(browser,base){
+  for(const [width,mode] of [[390,'recover'],[1366,'wrong'],[390,'blocked']]){
+    const ctx=await browser.newContext({viewport:{width,height:844},isMobile:width<600,hasTouch:width<600});
+    const page=await ctx.newPage();let authenticated=false,issued=0,attempts=0;
+    const errors=[];page.on('pageerror',e=>errors.push(e.message));
+    await page.route('**/api/admin/me',r=>r.fulfill(authenticated
+      ?{json:{authenticated:true,isOwner:false,role:'manager',username:'qa-manager',displayName:'Manager',permissions:['dashboard.view','orders.view'],sessionRemainingMs:1800000}}
+      :{status:401,json:{error:'Please sign in.'}}));
+    await page.route('**/api/admin/login-challenge',r=>r.fulfill({json:{token:String(++issued).repeat(64)}}));
+    await page.route('**/api/admin/login',r=>{
+      attempts++;assert.equal(r.request().headers()['x-admin-login-token'],String(issued).repeat(64));
+      assert.equal(r.request().postDataJSON().username,'qa-manager');assert.equal(r.request().postDataJSON().password,'synthetic-only');
+      if(mode==='wrong')return r.fulfill({status:401,json:{error:'Incorrect username or password.'}});
+      if(mode==='blocked'||attempts===1)return r.fulfill({status:403,json:{error:'Sign-in request expired. Please try again.',reason:'admin_challenge_expired'}});
+      authenticated=true;return r.fulfill({json:{ok:true}});
+    });
+    try{
+      await page.goto(base,{waitUntil:'domcontentloaded'});
+      await page.locator('#loginScreen').waitFor();
+      await page.fill('#username','qa-manager');await page.fill('#password','synthetic-only');
+      await page.locator('#loginButton').click();
+      if(mode==='recover'){
+        await page.locator('#app:not(.hidden)').waitFor();
+        assert.equal(await page.locator('#sideRole').textContent(),'manager');
+        assert.ok(await page.locator('#staffNav').evaluate(e=>e.classList.contains('hidden')));
+        assert.equal(attempts,2);assert.equal(issued,2);
+      }else{
+        await page.waitForFunction(()=>document.querySelector('#loginError').textContent.length>0&&!document.querySelector('#loginButton').disabled);
+        assert.equal(await page.locator('#app').isVisible(),false);
+        if(mode==='wrong'){assert.equal(attempts,1);assert.equal(issued,1);assert.match(await page.locator('#loginError').innerText(),/Incorrect/);}
+        else{assert.equal(attempts,2);assert.equal(issued,2);assert.match(await page.locator('#loginError').innerText(),/Allow cookies/);}
+      }
+      assert.deepEqual(errors,[]);
+      console.log('PASS staff challenge '+mode+' at '+width+'px');
+    }finally{await ctx.close();}
+  }
+}
+
 (async()=>{
  await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
  const base="http://127.0.0.1:"+server.address().port+"/admin.html";
  let browser;
  try{
-   browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
+   browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,headless:true,args:["--no-sandbox"]});
+   await checkWorkspaceStartup(browser, base);
+   await checkSessionRefresh(browser, base);
+   await checkStaffChallengeRecovery(browser, base);
+   await checkDirectory(browser, base);
    for(const width of [320,390,768,1366]){
      const mobile=width<=768;
      const context=await browser.newContext({viewport:{width,height:844},isMobile:mobile,hasTouch:mobile,reducedMotion:"reduce"});
@@ -94,6 +311,14 @@ const server=http.createServer((req,res)=>{
        await form.waitFor({state:"visible"});
        await form.locator('input[name="name"]').fill("AERLON browser stock test");
        await form.locator('input[name="price"]').fill("999");
+       await form.locator('#styleFabric').fill('Cotton blend');
+       await form.locator('#style-fabricGsm').fill('210');
+       await form.locator('#style-neckline').fill('Classic collar');
+       await form.locator('#style-weave').fill('Twill');
+       await form.locator('#style-closure').fill('Buttons');
+       await form.locator('#style-sleeve').fill('Short sleeves');
+       await form.locator('#style-construction').fill('Chest pocket');
+       assert.ok(await form.locator('.garment-editor').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
        await form.locator('#productAddColor').click();
        await form.getByRole('textbox',{name:'Colour name'}).fill('Coffee Brown');
        await form.getByRole('textbox',{name:'Colour name'}).press('Tab');
@@ -116,6 +341,9 @@ const server=http.createServer((req,res)=>{
        await page.waitForFunction(()=>!document.querySelector("#productForm"),{timeout:10000});
        assert.deepEqual(posted.stockGrid.map(({color,size,quantity})=>({color,size,quantity})),[{color:"Coffee Brown",size:"XS",quantity:3},{color:"Coffee Brown",size:"M",quantity:8}]);
        assert.equal(posted.stock,11);
+       for(const [name,value] of Object.entries({fabric:'Cotton blend',fabricGsm:'210',neckline:'Classic collar',weave:'Twill',closure:'Buttons',sleeve:'Short sleeves',construction:'Chest pocket'})){
+         assert.equal(posted[name],value);
+       }
        assert.deepEqual(posted.colors,["Coffee Brown"]);
        assert.equal(posted.colorHexes["Coffee Brown"],"#6F4E37");
        console.log("PASS admin product browser: Coffee Brown XS=3, M=8, responsive editor and atomic save payload at "+width+"px");

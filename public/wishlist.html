@@ -2,13 +2,15 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
   <meta name="robots" content="noindex,follow">
   <title>My Wishlist | AERLON</title>
   <link rel="stylesheet" href="/wishlist.css">
 <link rel="stylesheet" href="/control-sizes.css">
 <link rel="stylesheet" href="/assets/css/rack-prices.css">
-<link rel="stylesheet" href="/assets/css/store-theme.css?v=2">
+<link rel="stylesheet" href="/assets/css/store-theme.css?v=3">
+<style>.variant{max-width:100%;box-sizing:border-box}.variant select{min-height:40px}.buy:disabled{opacity:.58;cursor:not-allowed}</style><link rel="stylesheet" href="/assets/css/interface.css?v=1">
+<script defer src="/assets/js/viewport.js?v=1"></script>
 </head>
 <body data-store-page="wishlist">
 <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -20,7 +22,7 @@
 <main>
   <section class="hero"><div><h1>My Wishlist <svg aria-hidden="true"><use href="#heart"/></svg></h1><p>Your handpicked styles, all in one place.</p></div></section>
   <section class="sheet" id="saved" aria-label="Saved items">
-    <div class="bar"><strong id="count">Saved items</strong><button id="clear" hidden><svg><use href="#trash"/></svg> Clear All</button></div>
+    <div class="bar"><strong id="savedItemsCount">Saved items</strong><button id="clear" hidden><svg><use href="#trash"/></svg> Clear All</button></div>
     <p id="status" role="status">Loading saved styles…</p><div id="grid"></div>
     <div id="empty" hidden><svg><use href="#heart"/></svg><h2>Your wishlist is empty</h2><p>Tap the heart on a product to save it here.</p><a class="gold" href="/#shop">Explore the collection</a></div>
     <button class="gold" id="retry" hidden>Try again</button>
@@ -28,7 +30,7 @@
   </section>
 </main>
 <template id="item"><article><a class="photo"><img alt=""><span aria-hidden="true"><svg><use href="#heart"/></svg></span></a>
-  <div class="details"><h2><a></a></h2><div class="pricing"></div><label class="variant">Size <select></select></label>
-  <div class="actions"><button class="gold buy"><svg><use href="#bag"/></svg> Add to Bag</button><button class="remove"><svg><use href="#trash"/></svg> Remove</button></div></div></article></template>
-<script src="/catalogue-product.js"></script><script src="/wishlist.js"></script>
+  <div class="details"><h2><a></a></h2><div class="pricing"></div><label class="variant"><select></select></label>
+  <div class="actions"><button class="gold buy"><svg><use href="#bag"/></svg> Add to bag</button><button class="remove"><svg><use href="#trash"/></svg> Remove</button></div></div></article></template>
+<script src="/catalogue-product.js?v=20261222-photos2"></script><script src="/wishlist.js?v=20261223-audit1"></script>
 </body></html>

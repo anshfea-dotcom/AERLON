@@ -75,3 +75,10 @@
 #advAlertList .automation-alert-actions{display:flex;align-items:center;gap:6px;flex:0 0 auto;flex-wrap:wrap}
 #advAlertList .automation-alert-actions .btn{min-height:30px;font-size:11px;padding:5px 9px}
 @media(max-width:600px){#advAlertList .automation-alert-row{align-items:stretch;flex-direction:column;gap:7px}#advAlertList .automation-alert-actions{justify-content:flex-start}}
+
+#productForm .garment-editor{min-width:0;margin:8px 0;padding:14px;border:1px solid var(--line,#b8996966);border-radius:14px}
+#productForm .garment-editor legend{font-weight:650;padding:0 6px}
+#productForm .garment-inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
+#productForm .garment-inputs :is(.formfield,input){min-width:0;width:100%}
+#productForm .garment-editor small{display:block;line-height:1.5}
+@media(max-width:600px){#productForm .garment-inputs{grid-template-columns:minmax(0,1fr)}}

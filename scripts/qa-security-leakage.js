@@ -80,3 +80,49 @@ for (const file of walk("public")) {
   assert.ok(!/sourceMappingURL\s*=/.test(fs.readFileSync(file,"utf8")), file+" contains source-map reference");
 }
 console.log("Production security response and information-leakage tests passed.");
+
+// Test transport policy using the same wrapper that the production Worker invokes.
+(async () => {
+  const {enforceProductionHttps} = require("../services/http-policy");
+  let handled = 0;
+  const handler = () => {
+    handled++;
+    return new Response("secure page", {headers: {"Cache-Control": "no-store", "Set-Cookie": "fixture=1; Secure; HttpOnly"}});
+  };
+  for (const host of ["aerlon.in", "www.aerlon.in"]) {
+    for (const pathname of ["/", "/admin.html?view=orders", "/assets/js/admin.js?v=1", "/%2F%2Fevil.example"]) {
+      for (const method of ["GET", "HEAD"]) {
+        const result = await enforceProductionHttps(new Request("http://" + host + pathname, {method,headers:{"X-Forwarded-Proto":"https"}}), true, handler);
+        assert.equal(result.status,308);
+        assert.equal(result.headers.get("Location"),"https://" + host + pathname);
+        assert.equal(result.headers.has("Set-Cookie"),false);
+        assert.equal(result.headers.has("Strict-Transport-Security"),false);
+      }
+    }
+    for (const method of ["POST","PUT","DELETE","OPTIONS"]) {
+      const result = await enforceProductionHttps(new Request("http://" + host + "/api/admin/login",{method}), true, handler);
+      assert.equal(result.status,403);
+      assert.equal(result.headers.has("Location"),false);
+      assert.equal(result.headers.has("Set-Cookie"),false);
+    }
+  }
+  assert.equal(handled,0,"HTTP requests must not reach the application");
+  for (const host of ["aerlon.in","www.aerlon.in"]) {
+    const secure = await enforceProductionHttps(new Request("https://" + host + "/admin.html",{headers:{"X-Forwarded-Proto":"http"}}),true,handler);
+    assert.equal(secure.status,200);
+    assert.equal(secure.headers.get("Strict-Transport-Security"),"max-age=31536000");
+    assert.equal(secure.headers.get("Set-Cookie"),"fixture=1; Secure; HttpOnly");
+    assert.equal(await secure.text(),"secure page");
+    const cached = await enforceProductionHttps(new Request("https://" + host + "/assets/js/admin.js"),true,()=>new Response(null,{status:304,headers:{"ETag":"fixture"}}));
+    assert.equal(cached.status,304);
+    assert.equal(cached.headers.get("ETag"),"fixture");
+    assert.ok(cached.headers.has("Strict-Transport-Security"));
+  }
+  for (const [url,production] of [["http://localhost:3000/admin.html",false],["https://aerlon-production.example.workers.dev/health",true]]) {
+    const result = await enforceProductionHttps(new Request(url),production,handler);
+    assert.equal(result.status,200);
+    assert.equal(result.headers.has("Strict-Transport-Security"),false);
+  }
+  assert.match(fs.readFileSync("worker/index.mjs","utf8"),/return policyHelpers\.enforceProductionHttps\(request, live\(\), async/);
+  console.log("Production HTTPS redirect, plaintext rejection and HSTS tests passed.");
+})().catch(error => {console.error(error);process.exitCode=1;});

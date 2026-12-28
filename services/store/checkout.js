@@ -2,50 +2,94 @@ const { sendSafeError, publicError } = require("./safe-errors");
 const crypto = require("node:crypto");
 const Razorpay = require("razorpay");
 
+const alerts = require("./order-alerts");
 const { orderEmail } = require("./email-branding");
 const { confirmCapturedPayment } = require("./payment");
 const { affiliateFromRequest } = require("./advanced-affiliates");
 const { rateLimit } = require("express-rate-limit");
+const {rateKey,reserveCounter}=require("./rate-policy");
 const { addressRoutes, postalAreas, pinPattern } = require("./address");
 const reject = (status, message) => publicError(message, status);
 
-module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin, requireOwner, audit, getProducts, ensureCustomerRecord, safeEqual }) {
+module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin, requireOwner, audit, getProducts, ensureCustomerRecord, safeEqual, can, defer }) {
   addressRoutes(app);
-  app.use(["/api/orders/cod", "/api/payments/razorpay", "/api/coupons/validate"], rateLimit({
-    windowMs: 60000, limit: 24, message: { error: "Too many checkout requests. Please wait a minute." }
-  }));
+  for (const [path,limit,windowMs] of [["/api/orders/cod",8,300000],["/api/payments/razorpay",12,60000],["/api/coupons/validate",24,60000]]) {
+    app.use(path,rateLimit({windowMs,limit,message:{error:"Too many checkout requests. Please try again later."}}));
+  }
 
   async function getOffers() {
     const result = await pool.query("SELECT data FROM offers ORDER BY created_at DESC");
     return result.rows.map(row => row.data);
   }
-  async function getOfferByCode(code) {
-    const result = await pool.query("SELECT data FROM offers WHERE code = $1", [String(code || "").trim().toUpperCase()]);
+  async function getOfferByCode(code, db = pool, lock = false) {
+    const result = await db.query("SELECT data FROM offers WHERE code = $1" + (lock ? " FOR UPDATE" : ""), [String(code || "").trim().toUpperCase()]);
     return result.rows[0]?.data || null;
   }
-  function validateOffer(offer, subtotal) {
-    if (!offer || offer.active === false) throw Object.assign(new Error("This coupon code is invalid or inactive."), { status: 400 });
+  // The threshold uses merchandise after sale pricing, before coupon or gift payment.
+  const shippingFor = subtotal => subtotal > 0 && subtotal < 2000 ? 79 : 0;
+  const roundMoney = n => Math.round(n * 100) / 100;
+  const paise = value => {
+    if (!["string","number"].includes(typeof value) || String(value).trim()==="") return NaN;
+    const n=Math.round(Number(value)*100);
+    return Number.isSafeInteger(n) ? n : NaN;
+  };
+  const MAX_ORDER_PAISE=1000000000; // bounded safety ceiling, not a customer-supplied value
+  function checkExpectedTotal(value, total) {
+    if (typeof value!=="number" || !Number.isFinite(value) || value<0 || value!==roundMoney(value))
+      throw reject(400,"Refresh your bag and confirm the order total.");
+    if (paise(value)!==paise(total))
+      throw reject(409,"The bag total has changed. Refresh your bag and review the new total.");
+  }
+  function validateOffer(offer, subtotal, items = []) {
+    if (!offer || offer.active === false) throw reject(400, "This coupon code is invalid or inactive.");
     const now = Date.now();
-    if (offer.startsAt && now < new Date(offer.startsAt).getTime()) throw Object.assign(new Error("This offer is not active yet."), { status: 400 });
-    if (offer.expiresAt && now > new Date(offer.expiresAt).getTime()) throw Object.assign(new Error("This coupon has expired."), { status: 400 });
-    if (subtotal < Number(offer.minimumSubtotal || 0)) throw Object.assign(new Error(`Minimum order subtotal for this code is ₹${Number(offer.minimumSubtotal || 0)}.`), { status: 400 });
+    if (offer.startsAt && now < new Date(offer.startsAt).getTime()) throw reject(400, "This offer is not active yet.");
+    if (offer.expiresAt && now > new Date(offer.expiresAt).getTime()) throw reject(400, "This coupon has expired.");
+    if (subtotal < Number(offer.minimumSubtotal || 0)) throw reject(400, `Add ₹${roundMoney(Number(offer.minimumSubtotal) - subtotal).toLocaleString('en-IN')} more to reach the ₹${Number(offer.minimumSubtotal).toLocaleString('en-IN')} minimum for this code.`);
+    const eligible = offer.productId
+      ? items.filter(item => String(item.id) === offer.productId)
+        .reduce((sum,item) => sum + item.quantity * item.unitPrice, 0)
+      : subtotal;
+    if (!eligible) throw reject(400, "This coupon requires an eligible product in your bag.");
     const discount = offer.discountType === "percent"
-      ? Math.min(subtotal, Math.floor(subtotal * Number(offer.discountValue) / 100))
-      : Math.min(subtotal, Math.floor(Number(offer.discountValue)));
-    if (!Number.isFinite(discount) || discount <= 0) throw Object.assign(new Error("This coupon does not provide a valid discount."), { status: 400 });
-    return { couponCode: offer.code, discount, subtotal, total: Math.max(0, subtotal - discount) };
+      ? Math.min(eligible, Math.round(eligible * Number(offer.discountValue)) / 100)
+      : Math.min(eligible, roundMoney(Number(offer.discountValue)));
+    if (!Number.isFinite(discount) || discount <= 0) throw reject(400, "This coupon does not provide a valid discount.");
+    return { couponCode: offer.code, discount, subtotal, shipping: shippingFor(subtotal), total: roundMoney(subtotal - discount + shippingFor(subtotal)) };
   }
   app.get("/api/coupons/validate", async (req, res, next) => {
     try {
       const code = cleanText(req.query?.code, 50).toUpperCase();
       const subtotal = Number(req.query?.subtotal);
-      if (!code || !Number.isFinite(subtotal) || subtotal <= 0) return res.status(400).json({ error: "Enter a coupon code and valid subtotal." });
+      if (!code || !Number.isFinite(subtotal) || subtotal <= 0 || !Number.isSafeInteger(paise(subtotal)) || paise(subtotal)>MAX_ORDER_PAISE) return res.status(400).json({ error: "Enter a coupon code and valid subtotal." });
       const offer = await getOfferByCode(code);
       const result = validateOffer(offer, subtotal);
-      res.json({ ok: true, code: result.couponCode, discount: result.discount, subtotal: result.subtotal, total: result.total, message: "Coupon applied." });
+      res.json({ ok: true, code: result.couponCode, discount: result.discount, subtotal: result.subtotal, shipping: result.shipping, total: result.total, estimate: true, message: "Coupon estimate only. Actual totals are verified from your bag." });
     } catch (error) { sendSafeError(req, res, error); }
   });
 
+  app.get("/api/coupons/public", async (_req,res,next) => {
+    try {
+      const now = Date.now();
+      const { rows } = await pool.query("SELECT data FROM offers WHERE data->>'visible'='true' ORDER BY created_at DESC");
+      const offers = rows.map(row => row.data).filter(o =>
+        o.visible === true && o.active === true && (!o.startsAt || Date.parse(o.startsAt) <= now) &&
+        (!o.expiresAt || Date.parse(o.expiresAt) >= now)
+      ).map(({code,title,minimumSubtotal,discountType,discountValue,productId}) =>
+        ({code,title,minimumSubtotal,discountType,discountValue,productId}));
+      res.json({offers});
+    } catch(error) { next(error); }
+  });
+
+  async function offerScope(body,offer) {
+    if (body?.visible !== undefined) offer.visible = body.visible === true;
+    if (body?.productId !== undefined) {
+      const id = cleanText(body.productId, 120);
+      if (id && id !== offer.productId && !(await getProducts()).some(p => String(p.id) === id))
+        throw reject(400, "Select a valid product.");
+      offer.productId = id || null;
+    }
+  }
   app.get("/api/admin/offers", requireAdmin, requireOwner, async (_req, res, next) => {
     try { res.json({ offers: await getOffers() }); } catch (error) { next(error); }
   });
@@ -65,6 +109,7 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
       if (startsAt && Number.isNaN(Date.parse(startsAt)) || expiresAt && Number.isNaN(Date.parse(expiresAt))) return res.status(400).json({ error: "Offer dates are invalid." });
       if (startsAt && expiresAt && new Date(expiresAt) <= new Date(startsAt)) return res.status(400).json({ error: "Expiry must be later than the start date." });
       const offer = { id: crypto.randomUUID(), code, title, discountType, discountValue, minimumSubtotal, startsAt, expiresAt, active: req.body?.active !== false, usageCount: 0, createdAt: new Date().toISOString() };
+      await offerScope(req.body,offer);
       await pool.query("INSERT INTO offers (id, code, data) VALUES ($1, $2, $3::jsonb)", [offer.id, offer.code, JSON.stringify(offer)]);
       await audit(req.adminSession, "offer.created", { code, discountType, discountValue });
       res.status(201).json({ ok: true, offer });
@@ -90,7 +135,10 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
         }
       }
       if (offer.startsAt && offer.expiresAt && new Date(offer.expiresAt) <= new Date(offer.startsAt)) return res.status(400).json({ error: "Expiry must be later than the start date." });
-      await pool.query("UPDATE offers SET data = $2::jsonb, updated_at = NOW() WHERE id = $1", [offer.id, JSON.stringify(offer)]);
+      await offerScope(req.body,offer);
+      if (offer.discountType === "percent" && offer.discountValue > 100) throw reject(400, "Invalid percentage.");
+      const {usageCount, ...changes} = offer;
+      await pool.query("UPDATE offers SET data = data || $2::jsonb, updated_at = NOW() WHERE id = $1", [offer.id, JSON.stringify(changes)]);
       await audit(req.adminSession, "offer.updated", { code: offer.code, active: offer.active });
       res.json({ ok: true, offer });
     } catch (error) { next(error); }
@@ -105,7 +153,7 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
   });
 
   async function validateAddress(customer = {}) {
-
+    if (!customer || typeof customer !== "object" || Array.isArray(customer)) throw reject(400,"Enter valid delivery details.");
     const name = cleanText(customer.name, 100);
     const email = cleanText(customer.email, 180);
     const phone = cleanText(customer.phone, 32);
@@ -139,23 +187,37 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
     const cities = areas.map(area => area.city.toLowerCase()).filter(Boolean);
     // Indian PINs can serve several localities. Flag a different city for fulfilment review.
     const cityNeedsReview = cities.length > 0 && !cities.includes(city.toLowerCase());
-    return { name, email, phone, house, street, landmark, state, addressType, address, city, postalCode, cityNeedsReview };
+    return { name, email, phone, house, street, landmark, state, addressType, address, city, postalCode, cityNeedsReview, pinNeedsReview: !areas.length };
   }
 
-  async function priceBag(body) {
+  async function priceBag(body, db = pool, lock = false) {
     if (
-      !Array.isArray(body.items) ||
+      !Array.isArray(body?.items) ||
       body.items.length < 1 ||
-      body.items.length > 30
+      body.items.length > 30 ||
+      body.items.some(item=>!item || typeof item!=='object' || !['number','string'].includes(typeof item.id) || !String(item.id).trim() || String(item.id).length>120)
     ) {
       const error = new Error("Your cart is empty or invalid.");
       error.status = 400;
       throw error;
     }
 
-    const products = await getProducts();
+    const ids = [...new Set(body.items.map(item => String(item?.id || "")))];
+    // Orders lock canonical catalogue rows in a stable order and price within
+    // the stock/order transaction. Quotes are read-only and do not hold locks.
+    const products=lock
+      ? (await db.query("SELECT data FROM products WHERE id=ANY($1::text[]) ORDER BY id FOR UPDATE",[ids])).rows.map(row=>row.data)
+      : await getProducts(ids);
+    const inventory=await db.query("SELECT product_id, color, size, quantity, id FROM inventory_variants WHERE product_id=ANY($1::text[]) ORDER BY product_id, color, size",[ids]);
+    const byProduct = new Map();
+    for (const row of inventory.rows) {
+      const key = String(row.product_id);
+      if (!byProduct.has(key)) byProduct.set(key, []);
+      byProduct.get(key).push(row);
+    }
     const items = [];
-    let total = 0;
+    let totalPaise = 0;
+    const reservationPlan=[];
 
     for (const item of body.items) {
       const product = products.find(
@@ -164,7 +226,7 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
           current.active !== false
       );
 
-      const quantity = Number(item.quantity);
+      const quantity = item.quantity;
 
       if (
         !product ||
@@ -186,15 +248,16 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
       // Inventory ledger is the source of truth whenever a product has inventory rows.
       // Do not first reject the selected colour against possibly stale product.colors or
       // sizesByColor metadata: that caused valid inventory colours to fail at checkout.
-      const stock = await pool.query(
-        "SELECT color, size, quantity FROM inventory_variants WHERE product_id = $1 ORDER BY color, size",
-        [product.id]
-      );
+      const rows = byProduct.get(String(product.id)) || [];
+      const stock = { rows, rowCount: rows.length };
+      let variantId=null;
       if (stock.rowCount) {
-        const variant = stock.rows.find(v =>
+        const matches = stock.rows.filter(v =>
           normalizeVariant(v.color) === normalizeVariant(color) &&
           normalizeVariant(v.size) === normalizeVariant(size)
         );
+        if (matches.length>1) throw reject(409,"Inventory selection needs review. Please choose another variant.");
+        const variant=matches[0];
         if (!color || !size || !variant) {
           const error = new Error(`Choose an available colour and size for ${product.name}.`);
           error.status = 400;
@@ -208,6 +271,8 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
         // Store the canonical labels from inventory so orders and tracking are consistent.
         color = cleanText(variant.color, 40).replace(/\s+/g, " ");
         size = cleanText(variant.size, 30).replace(/\s+/g, " ");
+        variantId=variant.id;
+        if(lock && !variantId) throw reject(409,"Inventory selection is unavailable.");
       } else if (Array.isArray(product.colors) && product.colors.length) {
         const configuredColors = product.colors.map(value => {
           if (typeof value === "string") return value;
@@ -233,45 +298,51 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
       }
       if (!stock.rowCount && Number.isFinite(Number(product.stock)) && Number(product.stock) < quantity)
         throw reject(409, "This product is currently out of stock.");
-      if (items.some(line => line.id === product.id && (line.color || "") === color && (line.size || "") === size))
+      if (items.some(line => String(line.id) === String(product.id) && normalizeVariant(line.color) === normalizeVariant(color) && normalizeVariant(line.size) === normalizeVariant(size)))
         throw reject(400, "Combine duplicate bag items before checking out.");
-      const originalPrice = Number(product.price);
-      const configuredSalePrice = Number(product.salePrice);
-      const unitPrice = product.salePrice !== null && product.salePrice !== undefined && product.salePrice !== "" && Number.isFinite(configuredSalePrice) && configuredSalePrice > 0 && configuredSalePrice < originalPrice
-        ? configuredSalePrice
-        : originalPrice;
-      if (!Number.isFinite(unitPrice) || unitPrice < 0) throw reject(409, "Product price is unavailable.");
+      const originalPaise = paise(product.price);
+      const salePaise = paise(product.salePrice);
+      if (!Number.isSafeInteger(originalPaise) || originalPaise<=0 || originalPaise>MAX_ORDER_PAISE)
+        throw reject(409,"Product price is unavailable.");
+      const unitPaise=Number.isSafeInteger(salePaise) && salePaise>0 && salePaise<originalPaise ? salePaise : originalPaise;
       items.push({
         id: product.id,
-        name: product.name,
+        name: require('../catalogue/catalogue').storefrontProduct(product).name,
         color: color || undefined,
         size: size || undefined,
-        unitPrice,
-        originalPrice,
+        unitPrice:unitPaise/100,
+        originalPrice:originalPaise/100,
         quantity
       });
-
-      total += unitPrice * quantity;
+      reservationPlan.push({variantId,productId:product.id,quantity});
+      totalPaise+=unitPaise*quantity;
+      if(!Number.isSafeInteger(totalPaise)||totalPaise>MAX_ORDER_PAISE)
+        throw reject(400,"Your bag total exceeds the supported limit.");
     }
 
-    const subtotal = total;
+    const subtotal = totalPaise/100;
+    const shipping = shippingFor(subtotal);
+    let total = roundMoney(subtotal + shipping);
     const couponCode = cleanText(body.couponCode, 50).toUpperCase();
     let discount = 0;
     let appliedCode = null;
     if (couponCode) {
-      const offer = await getOfferByCode(couponCode);
-      const applied = validateOffer(offer, subtotal);
+      const offer = await getOfferByCode(couponCode, db, lock);
+      const applied = validateOffer(offer, subtotal, items);
       discount = applied.discount;
       total = applied.total;
       appliedCode = applied.couponCode;
     }
+    if(!Number.isSafeInteger(paise(total))||total<0||paise(total)>MAX_ORDER_PAISE)
+      throw reject(409,"Order total is unavailable.");
     return {
       items,
+      reservationPlan,
       subtotal,
       discount,
       couponCode: appliedCode,
       total,
-      shipping: 0,
+      shipping,
       currency: "INR"
     };
   }
@@ -280,7 +351,7 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
     try {
       if (!req.body?.couponCode) throw reject(400, "Enter a coupon code.");
       const quote = await priceBag(req.body);
-      res.json({ ok: true, code: quote.couponCode, discount: quote.discount, subtotal: quote.subtotal, total: quote.total, message: "Coupon applied." });
+      res.json({ ok: true, code: quote.couponCode, discount: quote.discount, subtotal: quote.subtotal, shipping: quote.shipping, total: quote.total, message: "Coupon applied." });
     } catch (error) {
       sendSafeError(req, res, error, 503);
     }
@@ -291,7 +362,19 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
   }
 
   function receipt(order) {
-    if (["COD","GIFT"].includes(order.paymentMethod)) return { ok: true, orderId: order.id, message: order.paymentMethod === "GIFT" ? "Gift card payment confirmed. Your order has been placed." : "Order received. Track it using your order reference." };
+    if (["COD","GIFT"].includes(order.paymentMethod)) return {
+      ok: true, orderId: order.id,
+      message: order.paymentMethod === "GIFT" ? "Gift card payment confirmed. Your order has been placed." : "Order received. Track it using your order reference.",
+      receipt: {
+        firstName: String(order.customer?.name || "").trim().split(/\s+/)[0] || "",
+        createdAt: order.createdAt,
+        city: order.customer?.city || "", state: order.customer?.state || "",
+        items: (order.items || []).map(({name,color,size,quantity,unitPrice})=>({name,color,size,quantity,unitPrice})),
+        subtotal: order.subtotal, discount: order.discount, shipping: order.shipping,
+        total: order.total, currency: order.currency, paymentMethod: order.paymentMethod,
+        paymentStatus: order.paymentStatus
+      }
+    };
     return {
       keyId: process.env.RAZORPAY_KEY_ID, razorpayOrderId: order.razorpayOrderId,
       amount: Math.round(order.total * 100), currency: order.currency,
@@ -321,19 +404,29 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
         }
         if (await replay()) return;
         const customer = await validateAddress(body.customer);
-        const data = { customer, ...await priceBag(body) };
+        // Reject absent or malformed confirmation before creating an order.
+        if(typeof body.expectedTotal!=="number" || !Number.isFinite(body.expectedTotal) || body.expectedTotal < 0 || body.expectedTotal !== roundMoney(body.expectedTotal))
+          throw reject(400,"Refresh your bag and confirm the order total.");
         const attribution = await affiliateFromRequest(req,pool);
-        if (body.expectedTotal !== undefined && body.expectedTotal !== data.total)
-          throw reject(409, "The bag total has changed. Refresh your bag and review the new total.");
         const id = "MC-" + crypto.randomBytes(10).toString("hex").toUpperCase();
         const online = method === "Razorpay";
         const gift = method === "GIFT";
-        if(gift&&(!/^AGC-[A-F0-9]{24}$/.test(String(body.giftCode||"").trim().toUpperCase())||data.total<=0))
+        if(gift&&!/^AGC-[A-F0-9]{24}$/.test(String(body.giftCode||"").trim().toUpperCase()))
           throw reject(400,"Enter a valid gift code for an order with a payable total.");
         client = await pool.connect();
         await client.query("BEGIN");
         const claim = await client.query("INSERT INTO checkout_attempts(id,fingerprint,order_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING", [attemptId,fingerprint,id]);
         if (!claim.rowCount) { if (client) { await client.query("ROLLBACK"); client.release(); client = null; } await replay(); return; }
+        const {reservationPlan,...priced}=await priceBag(body,client,true);
+        checkExpectedTotal(body.expectedTotal,priced.total);
+        const data={customer,...priced};
+        // Count completed checkouts per delivery phone across networks/methods.
+        // It commits with the order; rejected quotes do not lock a customer out.
+        if(!await reserveCounter(client,rateKey("checkout-contact",customer.phone),5,900)){
+          res.set("Retry-After","900");
+          throw reject(429,"Too many recent orders for this contact. Please try again later.");
+        }
+        if(gift&&data.total<=0) throw reject(400,"Enter a valid gift code for an order with a payable total.");
         const order = { ...data, ...(attribution?{affiliateCode:attribution.code,affiliateRate:attribution.rate}:{}), id, paymentMethod: method,
           paymentStatus: online ? "created" : (gift ? "paid" : "pending"),
           orderStatus: online ? "awaiting_payment" : "received", createdAt: new Date().toISOString(), statusHistory: [] };
@@ -365,30 +458,32 @@ module.exports = function registerCheckout(app, { pool, cleanText, requireAdmin,
         // Any failed line rolls back all reservations and the order insert.
         await require("./stock-context").stockContext(client,online?"online_order_reserved":"order_placed","customer_checkout",id);
         order.stockReservations = [];
-        for (const item of order.items) {
-          const quantity = Number(item.quantity);
-          const available = await client.query(
-            "SELECT id FROM inventory_variants WHERE product_id=$1 LIMIT 1", [item.id]
-          );
-          if (available.rowCount) {
+        for (const [index,item] of order.items.entries()) {
+          const quantity = item.quantity;
+          const variantId=reservationPlan[index].variantId;
+          if (variantId) {
             const taken = await client.query(
-              "UPDATE inventory_variants SET quantity=quantity-$4,updated_at=NOW() WHERE product_id=$1 AND LOWER(color)=LOWER($2) AND LOWER(size)=LOWER($3) AND quantity >= $4 RETURNING id",
-              [item.id, String(item.color || ""), String(item.size || ""), quantity]
+              "UPDATE inventory_variants SET quantity=quantity-$3,updated_at=NOW() WHERE id=$1 AND product_id=$2 AND quantity >= $3 RETURNING id",
+              [variantId,item.id,quantity]
             );
-            if (!taken.rowCount) throw reject(409, "Some selected sizes are no longer in stock. Refresh the bag and retry.");
-            order.stockReservations.push({ kind: "variant", id: taken.rows[0].id, quantity, productId:item.id, color:item.color, size:item.size });
+            if (taken.rowCount!==1) throw reject(409,"Some selected sizes are no longer in stock. Refresh the bag and retry.");
+            order.stockReservations.push({kind:"variant",id:taken.rows[0].id,quantity,productId:item.id,color:item.color,size:item.size});
           } else {
+            // A pooled item cannot silently fall back if tracked stock was created.
             const taken = await client.query(
-              "UPDATE products SET data=jsonb_set(data,'{stock}',to_jsonb((data->>'stock')::int-$2)),updated_at=NOW() WHERE id=$1 AND COALESCE((data->>'stock')::int,0)>=$2 RETURNING id",
-              [item.id, quantity]
+              "UPDATE products SET data=jsonb_set(data,'{stock}',to_jsonb((data->>'stock')::int-$2)),updated_at=NOW() WHERE id=$1 AND COALESCE((data->>'stock')::int,0)>=$2 AND NOT EXISTS (SELECT 1 FROM inventory_variants WHERE product_id=$1) RETURNING id",
+              [item.id,quantity]
             );
-            if (!taken.rowCount) throw reject(409, "This product is no longer in stock. Refresh your bag and retry.");
-            order.stockReservations.push({ kind: "product", id: item.id, quantity });
+            if (taken.rowCount!==1) throw reject(409,"This product is no longer in stock. Refresh your bag and retry.");
+            order.stockReservations.push({kind:"product",id:item.id,quantity});
           }
         }
         await client.query("INSERT INTO orders(id,data) VALUES($1,$2::jsonb)", [id, JSON.stringify(order)]);
         if (!online && order.couponCode) await client.query("UPDATE offers SET data=jsonb_set(data,'{usageCount}',to_jsonb(COALESCE((data->>'usageCount')::int,0)+1)) WHERE code=$1", [order.couponCode]);
+        if (!online) await alerts.enqueue(client,id,"new_order");
         await client.query("COMMIT");
+        client.release(); client=null;
+        if (!online && defer) defer(()=>alerts.drain(pool,can,id));
         res.status(201).json(receipt(order));
         if (!online) void orderEmail(order).catch(() => console.warn("Order email unavailable."));
       } catch (error) {

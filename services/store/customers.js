@@ -1,5 +1,6 @@
 const { remainingSession } = require("./session-policy");
 const crypto = require("node:crypto");
+const {rateKey,networkIdentity,reserveCounter,releaseCounter}=require("./rate-policy");
 const nodemailer = require("nodemailer");
 const { emailTemplate, welcome } = require("./email-branding");
 
@@ -26,18 +27,6 @@ module.exports = function registerCustomers(app, { cleanText, pool, hashPassword
     }).catch(next);
   }
 
-  async function reserveLogin(key, limit) {
-    const result = await pool.query(
-      `INSERT INTO customer_login_limits AS l (key, attempts, expires)
-       VALUES ($1, 1, NOW() + interval '15 minutes')
-       ON CONFLICT (key) DO UPDATE SET
-         attempts = CASE WHEN l.expires <= NOW() THEN 1 ELSE l.attempts + 1 END,
-         expires = CASE WHEN l.expires <= NOW() THEN EXCLUDED.expires ELSE l.expires END
-       WHERE l.expires <= NOW() OR l.attempts < $2
-       RETURNING expires::text AS window_end`, [key, limit]);
-    return result.rows[0]?.window_end;
-  }
-
   app.post("/api/auth/signup", async (req, res, next) => {
     try {
       const name = cleanText(req.body?.name, 100);
@@ -48,17 +37,16 @@ module.exports = function registerCustomers(app, { cleanText, pool, hashPassword
         return res.status(400).json({ error: "Enter your name, valid email, 10-digit phone number and a password of at least 8 characters." });
       }
       const existing = await pool.query("SELECT id, email, phone, password_enabled FROM customers WHERE lower(email) = $1 OR phone = $2 LIMIT 1", [email, phone]);
-      const { salt, hash } = hashPassword(password);
       let result;
       if (existing.rowCount) {
-        const guest = existing.rows[0];
-        if (guest.password_enabled !== false || String(guest.email).toLowerCase() !== email || String(guest.phone) !== phone) return res.status(409).json({ error: "An account already exists with this email or phone number." });
-        result = await pool.query(
-          `UPDATE customers SET name=$1, password_salt=$2, password_hash=$3, password_enabled=TRUE, updated_at=NOW()
-           WHERE id=$4 RETURNING id, name, email, phone, created_at`,
-          [name, salt, hash, guest.id]
-        );
+        const guest=existing.rows[0];
+        // A matching email and mobile number are not proof of mailbox ownership.
+        // Guest accounts must be activated through their emailed reset link.
+        if(guest.password_enabled===false && String(guest.email).toLowerCase()===email && String(guest.phone)===phone)
+          return res.status(409).json({error:"Use Forgot password and the email from your guest checkout to securely activate this account."});
+        return res.status(409).json({error:"An account already exists with this email or phone number."});
       } else {
+        const {salt,hash}=hashPassword(password);
         const id = "cus_" + crypto.randomBytes(12).toString("hex");
         result = await pool.query(
           `INSERT INTO customers (id, name, email, phone, password_salt, password_hash, password_enabled)
@@ -85,13 +73,13 @@ module.exports = function registerCustomers(app, { cleanText, pool, hashPassword
     try {
       const email = cleanText(req.body?.email, 180).toLowerCase();
       const password = typeof req.body?.password === "string" ? req.body.password : "";
-      const ip = req.ip || req.socket?.remoteAddress || "unknown";
+      const network=networkIdentity(req.ip || req.socket?.remoteAddress);
       if (!email || !password || password.length > 200) return res.status(400).json({ error: "Enter your email and password." });
-      const ipKey = "ip:" + ip;
-      const accountKey = "account:" + crypto.createHash("sha256").update(email).digest("hex");
-      await pool.query("DELETE FROM customer_login_limits WHERE expires <= NOW()");
-      const ipWindow = await reserveLogin(ipKey, 30);
-      const accountWindow = ipWindow && await reserveLogin(accountKey, 5);
+      if(!network)return res.status(503).json({error:"Sign-in unavailable."});
+      const ipKey=rateKey("customer-login-ip",network);
+      const accountKey=rateKey("customer-login-account",email);
+      const ipWindow=await reserveCounter(pool,ipKey,30,900);
+      const accountWindow=ipWindow && await reserveCounter(pool,accountKey,5,900);
       if (!accountWindow) {
         return res.set("Retry-After", "900").status(429).json({ error: "Too many sign-in attempts. Try again in 15 minutes." });
       }
@@ -100,10 +88,8 @@ module.exports = function registerCustomers(app, { cleanText, pool, hashPassword
       if (!user || user.password_enabled === false || !verifyPassword(password, user.password_salt, user.password_hash)) {
         return res.status(401).json({ error: "Incorrect email or password." });
       }
-      await pool.query(
-        `UPDATE customer_login_limits SET attempts = GREATEST(0, attempts - 1)
-         WHERE (key = $1 AND expires = $2) OR (key = $3 AND expires = $4)`,
-        [ipKey, ipWindow, accountKey, accountWindow]);
+      await releaseCounter(pool,ipKey,ipWindow);
+      await releaseCounter(pool,accountKey,accountWindow);
       req.session.regenerate(error => {
         if (error) return next(error);
         req.session.customer = { issuedAt: Date.now(), id: user.id };
@@ -147,6 +133,8 @@ module.exports = function registerCustomers(app, { cleanText, pool, hashPassword
       const resetResponse = { ok: true, message: "If an account exists for that email, a password reset link will be sent if delivery is available." };
       const staging = stagingReset();
       if (staging && (!stagingResetEmail() || email !== stagingResetEmail())) return res.json(resetResponse);
+      // Per-recipient cooldown limits mail flooding across different networks.
+      if(!await reserveCounter(pool,rateKey("password-reset-recipient",email),3,900))return res.json(resetResponse);
       const found = await pool.query(staging
         ? "SELECT id FROM customers WHERE email = $1 AND name = $2 AND password_enabled = TRUE"
         : "SELECT id FROM customers WHERE email = $1", staging ? [email, QA_NAME] : [email]);
@@ -270,7 +258,7 @@ module.exports = function registerCustomers(app, { cleanText, pool, hashPassword
         }
       }
       const updated = await client.query(
-        "UPDATE customers SET password_salt = $1, password_hash = $2, updated_at = NOW() WHERE id = $3",
+        "UPDATE customers SET password_salt = $1, password_hash = $2, password_enabled = TRUE, updated_at = NOW() WHERE id = $3",
         [salt, hash, customerId]
       );
       if (!updated.rowCount) throw new Error("The customer account for this reset link no longer exists.");
@@ -291,7 +279,9 @@ module.exports = function registerCustomers(app, { cleanText, pool, hashPassword
     try {
       const result = await pool.query(
         `SELECT data FROM orders
-         WHERE lower(data->'customer'->>'email') = (SELECT lower(email) FROM customers WHERE id = $1)
+         WHERE EXISTS (SELECT 1 FROM customers c WHERE c.id=$1
+           AND lower(orders.data->'customer'->>'email')=lower(c.email)
+           AND orders.data->'customer'->>'phone'=c.phone)
          ORDER BY created_at DESC LIMIT 100`, [req.session.customer.id]
       );
       res.json({ orders: result.rows.map(row => row.data) });
@@ -328,9 +318,17 @@ module.exports = function registerCustomers(app, { cleanText, pool, hashPassword
     try {
       const orderId = typeof req.body?.orderId === "string" ? req.body.orderId.trim() : "";
       const phone = req.body?.phone;
-      if (!orderId || orderId.length > 100 || typeof phone !== "string" || !/^\d{10}$/.test(phone)) return res.status(400).json({ error: "Enter the order ID and the 10-digit phone number used at checkout." });
+      const countryCode = req.body?.countryCode === undefined ? "+91" : req.body.countryCode;
+      if (!orderId || orderId.length > 100 || typeof phone !== "string" ||
+          typeof countryCode !== "string" || !/^\+[1-9]\d{0,2}$/.test(countryCode) ||
+          !(countryCode === "+91" ? /^\d{10}$/ : /^\d{4,14}$/).test(phone) ||
+          countryCode.length - 1 + phone.length > 15) return res.status(400).json({ error: "Enter the order reference, country calling code and mobile number used at checkout." });
       const order = await getOrder(orderId);
-      if (!order || order.customer?.phone !== phone) return res.status(404).json({ error: "No order found for those details." });
+      const stored = typeof order?.customer?.phone === "string" ? order.customer.phone : "";
+      // Existing Indian orders store ten national digits. For other countries,
+      // only an explicitly international stored number can match; never guess a country.
+      const matches = stored === countryCode + phone || (countryCode === "+91" && stored === phone);
+      if (!order || !matches) return res.status(404).json({ error: "No order found for those details." });
       const shipment = order.shipment || {};
       const history = Array.isArray(order.statusHistory) ? order.statusHistory : [];
       const items = Array.isArray(order.items) ? order.items : [];
@@ -351,7 +349,8 @@ module.exports = function registerCustomers(app, { cleanText, pool, hashPassword
       if (!product) return res.status(404).json({ error: "Product not found." });
       const [reviewsResult, summaryResult] = await Promise.all([
         pool.query(
-          `SELECT pr.id, pr.customer_name AS "customerName", pr.rating, pr.title,
+          `SELECT pr.id, CASE WHEN pr.customer_name ~ '[@0-9]' THEN 'Customer'
+                    ELSE split_part(trim(pr.customer_name),' ',1) END AS "customerName", pr.rating, pr.title,
                   pr.comment, pr.created_at AS "createdAt",
                   EXISTS (
                     SELECT 1
@@ -359,10 +358,17 @@ module.exports = function registerCustomers(app, { cleanText, pool, hashPassword
                     JOIN orders o
                       ON lower(o.data->'customer'->>'email') = lower(c.email)
                     WHERE c.id = pr.customer_id
-                      AND COALESCE(o.data->>'orderStatus', '') <> 'cancelled'
-                      AND (
-                        o.data->>'paymentStatus' = 'paid'
-                        OR o.data->>'paymentMethod' = 'COD'
+                      AND NULLIF(trim(c.email),'') IS NOT NULL
+                      AND o.data->>'orderStatus' = 'delivered'
+                      AND o.data->>'paymentStatus' = 'paid'
+                      AND EXISTS (
+                        SELECT 1 FROM jsonb_array_elements(
+                          CASE WHEN jsonb_typeof(o.data->'statusHistory')='array'
+                            THEN o.data->'statusHistory' ELSE '[]'::jsonb END
+                        ) AS history(entry)
+                        WHERE history.entry->>'status'='delivered'
+                          AND history.entry->>'at' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{3}Z$'
+                          AND history.entry->>'at' <= to_char(pr.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
                       )
                       AND EXISTS (
                         SELECT 1
@@ -373,6 +379,10 @@ module.exports = function registerCustomers(app, { cleanText, pool, hashPassword
                           END
                         ) AS order_items(item)
                         WHERE order_items.item->>'id' = pr.product_id
+                          AND CASE WHEN order_items.item->>'quantity' ~ '^[0-9]{1,6}$'
+                              AND COALESCE(order_items.item->>'cancelledQuantity','0') ~ '^[0-9]{1,6}$'
+                            THEN (order_items.item->>'quantity')::int > COALESCE((order_items.item->>'cancelledQuantity')::int,0)
+                            ELSE false END
                       )
                   ) AS "verifiedPurchase"
            FROM product_reviews pr

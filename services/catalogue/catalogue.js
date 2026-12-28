@@ -1,3 +1,11 @@
+// Only expose derivatives generated for the current product and exact source URL.
+const photoIndex = require('./photo-index.json');
+function catalogueAssets(product) {
+  const photos = [product.image,...(Array.isArray(product.images) ? product.images : [])];
+  return Object.fromEntries(photos.filter(url => typeof url === 'string' && Object.hasOwn(photoIndex,url))
+    .map(url => [url,photoIndex[url]]));
+}
+
 function cleanText(value, max = 300) {
   return typeof value === "string"
     ? value.trim().slice(0, max)
@@ -8,25 +16,56 @@ function normalizeProductFamilyValue(value) {
   return cleanText(value, 100).replace(/\s+/g, " ").toLocaleLowerCase("en-US");
 }
 
-async function getProducts(pool) {
-  const result = await pool.query(
-    "SELECT data FROM products ORDER BY updated_at DESC"
-  );
+async function getProducts(pool, ids) {
+  const result = Array.isArray(ids)
+    ? await pool.query("SELECT data FROM products WHERE id=ANY($1::text[])", [ids])
+    : await pool.query("SELECT data FROM products ORDER BY updated_at DESC");
 
   return result.rows.map(row => row.data).sort((a, b) => Number(a.sortOrder ?? 999999) - Number(b.sortOrder ?? 999999));
 }
 
+// Keep original inventory, order history and supplier records intact. Present mixed
+// legacy copy under a neutral style name, with a separate customer-facing notice.
+function storefrontProduct(product) {
+  const name=String(product.name||'').trim();
+  const description=String(product.description||'').trim().replace(/^:\s*/,'');
+  const legacy=/\bModeCraft\b/i.test(name+' '+description) ||
+    (product.id==='mc-prod-f5a1acceed25' && /Maroon Zip-Up Hoodie/i.test(name));
+  const result={...product};
+  if(legacy){
+    result.name=name.replace(/^(?:modecraft|aerlon)\b™?\s*[-–—|:]?\s*/i,'')||name;
+    result.labelNote='Earlier branding • This style may carry a ModeCraft label.';
+    result.description=description.replace(/\s+by ModeCraft™?\.?$/i,'.')
+      .replace(/\s+by ModeCraft™?\./ig,'.').replace(/\bModeCraft\b™?\s*/ig,'')
+      .replace(/\s+with subtle collar branding\.$/i,'.').trim();
+    if(/modecraft/i.test(product.seoTitle||''))result.seoTitle=result.name;
+    if(/modecraft/i.test(product.seoDescription||''))result.seoDescription=result.description;
+  }else{
+    if(name)result.name=name.replace(/^aerlon™?\s+(?:[—–]\s*)?/i,'AERLON™ ');
+    if(description)result.description=description;
+  }
+  // Avoid a fixed image count. Gallery order and the number of earlier images can change.
+  if (!result.labelNote && Array.isArray(result.images) && result.images.includes('https://i.ibb.co/6RRXtRBB/file-00000000d15c8211822a238bacef593e.png')) {
+    result.labelNote='Earlier photography • Gallery photos show our previous ModeCraft branding. Please confirm the label with us if it matters to you.';
+  }
+  return result;
+}
+
 async function readCatalogue(pool) {
-  const products = await getProducts(pool);
+  const [products, categoryResult, inventoryResult] = await Promise.all([
+    getProducts(pool),
+    pool.query("SELECT name FROM product_categories ORDER BY name"),
+    pool.query("SELECT product_id, color, size, quantity FROM inventory_variants ORDER BY color, size").catch(() => null)
+  ]);
   const activeProducts = products.filter(product =>
     product && typeof product === "object" && product.active !== false
   );
 
   const inventoryByProduct = new Map();
+  let inventoryAvailable = true;
   try {
-    const variants = await pool.query(
-      "SELECT product_id, color, size, quantity FROM inventory_variants ORDER BY color, size"
-    );
+    if (!inventoryResult) throw new Error("Inventory unavailable");
+    const variants = inventoryResult;
     for (const row of variants.rows) {
       const productId = String(row.product_id);
       if (!inventoryByProduct.has(productId)) inventoryByProduct.set(productId, []);
@@ -37,6 +76,8 @@ async function readCatalogue(pool) {
       });
     }
   } catch (inventoryError) {
+    inventoryAvailable = false;
+    inventoryByProduct.clear();
     // Keep products visible even if the optional inventory query has a
     // temporary/schema problem. Log it so the underlying issue is traceable.
     console.error("Storefront inventory lookup failed; serving products without inventory data:");
@@ -81,19 +122,33 @@ async function readCatalogue(pool) {
     safeLinksByParent.set(parentId, safeLinks);
   }
 
-  const rawThreshold=Number(process.env.INVENTORY_LOW_STOCK_THRESHOLD??3);
-  const lowStockThreshold=Number.isInteger(rawThreshold)&&rawThreshold>=1&&rawThreshold<=100?rawThreshold:3;
-  const categories = (await pool.query("SELECT name FROM product_categories ORDER BY name")).rows.map(row => row.name);
+  const lowStockThreshold=require("../store/stock-policy").lowStockThreshold();
+  function inventoryFor(product) {
+    const rows = inventoryByProduct.get(String(product.id)) || [];
+    // A zero fallback protects older clients during an outage without any stock writes.
+    if (!inventoryAvailable) return {inventoryState:"unavailable", inventoryVariants:[], stock:0};
+    if (!rows.length) return {inventoryState:"pooled", inventoryVariants:[]};
+    return {inventoryState:"tracked", inventoryVariants:rows, stock:rows.reduce((sum,v)=>sum+v.quantity,0)};
+  }
+  const categories = categoryResult.rows.map(row => row.name);
   return {
     categories,
     lowStockThreshold,
     products: activeProducts.map(product => ({
-      ...product,
+      ...storefrontProduct(product),
+      photoAssets: catalogueAssets(product),
       colorVariants: safeLinksByParent.get(String(product.id)) || {},
       isColorVariantChild: claimedChildren.has(String(product.id)),
-      inventoryVariants: inventoryByProduct.get(String(product.id)) || []
+      ...inventoryFor(product)
     }))
   };
 }
 
-module.exports = { cleanText, normalizeProductFamilyValue, getProducts, readCatalogue };
+// Version exactly the public payload. No user-specific fields or shared
+// response cache. Stock or catalogue edits invalidate even within one second.
+function catalogueResponse(data, known) {
+  const revision = require("node:crypto").createHash("sha256")
+    .update(JSON.stringify(data)).digest("hex");
+  return known === revision ? {unchanged:true,revision} : {...data,revision};
+}
+module.exports = { catalogueResponse, cleanText, normalizeProductFamilyValue, getProducts, readCatalogue, storefrontProduct };

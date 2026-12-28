@@ -1,5 +1,6 @@
 const {sendSafeError}=require("./safe-errors");
 "use strict";
+const {cleanSignature}=require("./invoice-signature");
 const validGSTIN=/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 const paisa=value=>Math.round(Number(value)*100);
 const error=(message,status=400)=>Object.assign(new Error(message),{status});
@@ -49,7 +50,7 @@ function parseGSTRequest(body,order,seller){
     type:"gst_tax_invoice",orderId:order.id,orderDate:order.createdAt,
     fiscalYear,orderTotal:order.total,createdAt:new Date().toISOString(),
     seller:{legalName:read(seller.legalName,120),address:read(seller.address,450),
-      gstin:sellerGSTIN,email:read(seller.email,254),phone:read(seller.phone,30),note:read(seller.note,300)},
+      gstin:sellerGSTIN,email:read(seller.email,254),phone:read(seller.phone,30),note:read(seller.note,300),signature:cleanSignature(seller.signature)},
     buyer:{name:buyerName,address:buyerAddress,gstin:buyerGstin},placeOfSupplyName,placeOfSupplyCode,
     taxType:type,reverseCharge:false,items:lines,totalPaisa,
     taxablePaisa:lines.reduce((s,l)=>s+l.taxablePaisa,0),

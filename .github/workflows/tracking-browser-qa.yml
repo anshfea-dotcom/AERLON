@@ -3,7 +3,10 @@ on:
   pull_request:
     paths:
       - 'public/**'
-      - 'services/store/**'
+      - 'services/**'
+      - 'worker/**'
+      - 'server.js'
+      - 'wrangler.jsonc'
       - 'scripts/**'
       - '.github/workflows/tracking-browser-qa.yml'
   workflow_dispatch:

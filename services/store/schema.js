@@ -401,5 +401,6 @@ module.exports = async function initDatabase(pool) {
   `);
 
   await require("./inventory-ledger")(pool);
+  await require("./order-alerts").init(pool);
   console.log("AERLON database initialized.");
 };

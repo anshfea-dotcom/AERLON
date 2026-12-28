@@ -9,7 +9,7 @@ const VALID_ORDER_STATUSES = new Set([
   "awaiting_payment"
 ]);
 
-module.exports = function registerOrderManagement(app, { requireAdmin, requirePermission, getOrders, pool, ensureCustomerRecord, requireOwner, getOrder, putOrder, audit, cleanText, can }) {
+module.exports = function registerOrderManagement(app, { requireAdmin, requirePermission, getOrders, pool, requireOwner, getOrder, putOrder, audit, cleanText, can, defer }) {
   app.get(
     "/api/admin/orders",
     requireAdmin,
@@ -21,7 +21,7 @@ module.exports = function registerOrderManagement(app, { requireAdmin, requirePe
         const visibleOrders = (includeArchived ? orders : orders.filter(order => !order.archivedAt))
           .map(order => req.adminSession?.role === "owner" ? order : ({
               ...order,
-              customer: order.customer ? { name: order.customer.name || "Customer", email: "", phone: "", address: "", city: "", postalCode: "" } : order.customer
+              customer: order.customer ? { name: order.customer.name || "Customer", pinNeedsReview:!!order.customer.pinNeedsReview, cityNeedsReview:!!order.customer.cityNeedsReview, email: "", phone: "", address: "", city: "", postalCode: "" } : order.customer
             }));
         res.json({ orders: visibleOrders });
       } catch (error) {
@@ -30,55 +30,20 @@ module.exports = function registerOrderManagement(app, { requireAdmin, requirePe
     }
   );
 
-  app.get(
-    "/api/admin/customers",
-    requireAdmin,
-    requirePermission("customers.view"),
-    async (_req, res, next) => {
-      try {
-        const result = await pool.query(
-          "SELECT id, name, email, phone, created_at FROM customers ORDER BY created_at DESC LIMIT 1000"
-        );
-        const orders = await getOrders();
-        // Backfill older guest checkouts into the persistent directory when the owner opens it.
-        for (const order of orders) {
-          if (!order.archivedAt && order.customer?.email && order.customer?.phone) await ensureCustomerRecord(order.customer);
-        }
-        const refreshed = await pool.query("SELECT id, name, email, phone, created_at FROM customers ORDER BY created_at DESC LIMIT 1000");
-        const customers = refreshed.rows.map(row => {
-          const history = orders.filter(order =>
-            String(order.customer?.email || "").toLowerCase() === String(row.email || "").toLowerCase() ||
-            String(order.customer?.phone || "") === String(row.phone || "")
-          ).map(order => ({
-            id: order.id,
-            createdAt: order.createdAt,
-            total: Number(order.total || 0),
-            paymentMethod: order.paymentMethod || "—",
-            paymentStatus: order.paymentStatus || "pending",
-            orderStatus: order.orderStatus || "received",
-            address: order.customer?.address || "",
-            city: order.customer?.city || "",
-            postalCode: order.customer?.postalCode || "",
-            items: Array.isArray(order.items) ? order.items : []
-          }));
-          return {
-            id: row.id,
-            name: row.name,
-            email: row.email,
-            phone: row.phone,
-            createdAt: row.created_at,
-            orderCount: history.length,
-            totalSpent: history.filter(o => o.paymentStatus === "paid").reduce((sum, o) => sum + Number(o.total || 0), 0),
-            orders: history
-          };
-        });
-        res.json({ customers });
-      } catch (error) {
-        next(error);
-      }
-    }
-  );
+  // Only authorized viewers of a specific order may retrieve its catalogue photo references.
+  app.get("/api/admin/orders/:id/photos", requireAdmin, requirePermission("orders.view"), async (req, res, next) => {
+    try {
+      const order = await getOrder(req.params.id);
+      if (!order || (order.archivedAt && req.adminSession?.role !== "owner")) return res.status(404).json({error:"Order not found."});
+      const ids = [...new Set((order.items || []).map(item => item.id).filter(id => typeof id === "string"))];
+      const result = ids.length ? await pool.query("SELECT id, data->>'image' AS image, data->'images'->>0 AS first_image FROM products WHERE id=ANY($1::text[])", [ids]) : {rows:[]};
+      const photos = result.rows.map(p => ({id:p.id, image:[p.image,p.first_image].find(value => typeof value === "string" && (/^https:\/\/[^\s]+$/i.test(value) || /^\/(?![\/\\])[^\s\\]+$/.test(value))) || null}));
+      res.set("Cache-Control","private, no-store");
+      res.json({photos});
+    } catch(error) { next(error); }
+  });
 
+  require("./customer-directory")(app,{pool,requireAdmin,requirePermission});
 
   app.patch("/api/admin/orders/:id/archive", requireAdmin, requireOwner, async (req, res, next) => {
     try {
@@ -154,6 +119,7 @@ module.exports = function registerOrderManagement(app, { requireAdmin, requirePe
           at: new Date().toISOString()
         });
 
+        const previousStatus = order.orderStatus;
         const newlyShipped = status === "shipped" && order.orderStatus !== "shipped" && !order.shipmentDispatched && order.orderStatus !== "delivered" && (order.paymentStatus === "paid" || order.paymentMethod === "COD");
         if(status==="shipped"||order.orderStatus==="shipped"||order.orderStatus==="delivered")order.shipmentDispatched=true;
         order.orderStatus = status;
@@ -163,8 +129,10 @@ module.exports = function registerOrderManagement(app, { requireAdmin, requirePe
 
         if (status==="cancelled" && !order.shipmentDispatched) await require("./stock-restoration").restoreStock(client,order,{operationId:"full-cancel",reason:"order_cancelled",actor:req.adminSession.username});
         await client.query("UPDATE orders SET data=$2::jsonb,updated_at=NOW() WHERE id=$1", [order.id, JSON.stringify(order)]);
+        if(previousStatus!==status && ["confirmed","processing","shipped","delivered","cancelled"].includes(status)) await require("./order-alerts").enqueue(client,order.id,"status_"+status);
         await client.query("COMMIT");
         client.release(); client = null;
+        if(defer) defer(()=>require("./order-alerts").drain(pool,can,order.id));
 
         await audit(req.adminSession, "order.status.updated", {
           orderId: order.id,
@@ -288,8 +256,12 @@ module.exports = function registerOrderManagement(app, { requireAdmin, requirePe
           });
         }
 
-        const lowStockResult = await pool.query("SELECT COUNT(*)::int AS count FROM inventory_variants WHERE quantity <= 5");
+        const threshold = require("./stock-policy").lowStockThreshold();
+        const lowStockResult = await pool.query(
+          "SELECT COUNT(*)::int AS count, COUNT(*) FILTER (WHERE quantity=0)::int AS empty FROM inventory_variants WHERE quantity <= $1", [threshold]);
         res.json({
+          lowStockThreshold: threshold,
+          soldOutVariants: lowStockResult.rows[0]?.empty || 0,
           lowStockVariants: lowStockResult.rows[0]?.count || 0,
           totalOrders: orders.length,
           pendingOrders: active.length,

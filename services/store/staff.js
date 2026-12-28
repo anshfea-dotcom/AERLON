@@ -1,8 +1,24 @@
 const crypto = require("node:crypto");
 const rateLimit = require("express-rate-limit").rateLimit;
+const {rateKey,networkIdentity,reserveCounter,releaseCounter}=require("./rate-policy");
 
 module.exports = function registerStaff(app, { pool, cleanText, safeEqual, getStaff, verifyPassword, effectivePermissions, audit, requireAdmin, SESSION_COOKIE, requireOwner, publicStaff, ROLE_PERMISSIONS, validatePermissions, hashPassword, putStaff, removeStaff, requirePermission }) {
-  const loginAttempts = new Map();
+  // Credentials, invalidation and the matching audit row must commit together.
+  async function saveStaffChange(actor, action, user, details={}, revoke=false) {
+    const client=await pool.connect();
+    try {
+      await client.query("BEGIN");
+      if(action==="staff.deleted") await removeStaff(user.id,client);
+      else await putStaff(user,client);
+      if(revoke) await client.query(
+        "DELETE FROM user_sessions WHERE sess->'admin'->>'staffId'=$1", [user.id]);
+      await audit(actor,action,{staffId:user.id,...details},client);
+      await client.query("COMMIT");
+    } catch(error) {
+      await client.query("ROLLBACK").catch(()=>{});
+      throw error;
+    } finally { client.release(); }
+  }
 
   const adminChallengeLimit = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -14,12 +30,22 @@ module.exports = function registerStaff(app, { pool, cleanText, safeEqual, getSt
     return crypto.createHash("sha256").update(token).digest("hex");
   }
 
+  function expiredChallenge(res) {
+    // A safe retry hint: rejected before either credential is checked.
+    return res.status(403).set("Cache-Control","no-store").json({
+      error: "Sign-in request expired. Please try again.",
+      reason: "admin_challenge_expired"
+    });
+  }
+
   app.post("/api/admin/login-challenge", adminChallengeLimit, async (req, res, next) => {
     try {
       if (req.get("X-Admin-Login") !== "1") {
         return res.status(403).json({ error: "Please sign in from the admin page." });
       }
-      if (!req.session.adminLoginStarted && !req.session.admin && !req.session.customer) {
+      // Persist the anonymous pre-login session explicitly before issuing a new
+      // token, including a retry after an interrupted prior attempt.
+      if (!req.session.admin && !req.session.customer) {
         req.session.adminLoginStarted = true;
         await new Promise((resolve, reject) => {
           req.session.save(error => error ? reject(error) : resolve());
@@ -32,7 +58,7 @@ module.exports = function registerStaff(app, { pool, cleanText, safeEqual, getSt
          WHERE sid = $1 AND expire > NOW()`,
         [req.sessionID, challengeHash(token)]
       );
-      if (!issued.rowCount) return res.status(403).json({ error: "Session expired. Try signing in again." });
+      if (!issued.rowCount) return expiredChallenge(res);
       res.set("Cache-Control", "no-store").json({ token });
     } catch (error) {
       next(error);
@@ -43,7 +69,7 @@ module.exports = function registerStaff(app, { pool, cleanText, safeEqual, getSt
     try {
       const token = req.get("X-Admin-Login-Token");
       if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token)) {
-        return res.status(403).json({ error: "Sign-in request expired. Please try again." });
+        return expiredChallenge(res);
       }
       const consumed = await pool.query(
         `UPDATE user_sessions SET admin_challenge_hash = NULL, admin_challenge_expires = NULL
@@ -52,7 +78,7 @@ module.exports = function registerStaff(app, { pool, cleanText, safeEqual, getSt
         [req.sessionID, challengeHash(token)]
       );
       if (!consumed.rowCount) {
-        return res.status(403).json({ error: "Sign-in request expired. Please try again." });
+        return expiredChallenge(res);
       }
 
       const username = cleanText(req.body?.username, 100);
@@ -60,30 +86,16 @@ module.exports = function registerStaff(app, { pool, cleanText, safeEqual, getSt
         ? req.body.password
         : "";
 
-      if (!username || !password) {
-        return res.status(400).json({
-          error: "Enter username and password."
-        });
+      if (!username || !password || password.length>200) {
+        return res.status(400).json({error:"Enter username and password."});
       }
-
-      const ip = req.ip || req.socket?.remoteAddress || "unknown";
-      const now = Date.now();
-      let attempt = loginAttempts.get(ip);
-
-      if (
-        attempt &&
-        now - attempt.startedAt < 15 * 60 * 1000 &&
-        attempt.count >= 10
-      ) {
-        return res.status(429).json({
-          error: "Too many login attempts. Please wait 15 minutes."
-        });
-      }
-
-      if (!attempt || now - attempt.startedAt >= 15 * 60 * 1000) {
-        attempt = { startedAt: now, count: 0 };
-        loginAttempts.set(ip, attempt);
-      }
+      const network=networkIdentity(req.ip || req.socket?.remoteAddress);
+      if(!network) return res.status(503).json({error:"Sign-in unavailable."});
+      const ipKey=rateKey("staff-login-ip",network);
+      const accountKey=rateKey("staff-login-account",username.toLowerCase());
+      const ipWindow=await reserveCounter(pool,ipKey,10,900);
+      const accountWindow=ipWindow && await reserveCounter(pool,accountKey,15,900);
+      if(!accountWindow)return res.status(429).set("Retry-After","900").json({error:"Too many login attempts. Please wait 15 minutes."});
 
       let account = null;
 
@@ -120,14 +132,13 @@ module.exports = function registerStaff(app, { pool, cleanText, safeEqual, getSt
       }
 
       if (!account) {
-        attempt.count += 1;
-
         return res.status(401).json({
           error: "Incorrect username or password, or account disabled."
         });
       }
 
-      loginAttempts.delete(ip);
+      await releaseCounter(pool,ipKey,ipWindow);
+      await releaseCounter(pool,accountKey,accountWindow);
 
       req.session.regenerate(error => {
         if (error) return next(error);
@@ -160,6 +171,8 @@ module.exports = function registerStaff(app, { pool, cleanText, safeEqual, getSt
     const user = req.adminSession;
     res.json({
       authenticated: true,
+      // Mirror the verified deadline for clients that cannot read the custom header.
+      sessionRemainingMs: Number(res.get("X-Session-Remaining-Ms")),
       role: user.role,
       username: user.username,
       displayName: user.displayName,
@@ -190,7 +203,7 @@ module.exports = function registerStaff(app, { pool, cleanText, safeEqual, getSt
   app.get(
     "/api/admin/staff",
     requireAdmin,
-    requirePermission("staff.password.reset"),
+    requireOwner,
     async (req, res, next) => {
       try {
         const users = await getStaff();
@@ -260,11 +273,7 @@ module.exports = function registerStaff(app, { pool, cleanText, safeEqual, getSt
           createdAt: new Date().toISOString()
         };
 
-        await putStaff(user);
-        await audit(req.adminSession, "staff.created", {
-          staffId: user.id,
-          role
-        });
+        await saveStaffChange(req.adminSession,"staff.created",user,{role});
 
         res.status(201).json({
           ok: true,
@@ -330,20 +339,7 @@ module.exports = function registerStaff(app, { pool, cleanText, safeEqual, getSt
           passwordChanged = true;
         }
 
-        await putStaff(user);
-
-        if (!user.active || passwordChanged) {
-          await pool.query(
-            `DELETE FROM user_sessions
-             WHERE sess::text LIKE $1`,
-            [`%${user.id}%`]
-          );
-        }
-
-        await audit(req.adminSession, "staff.updated", {
-          staffId: user.id,
-          passwordChanged
-        });
+        await saveStaffChange(req.adminSession,"staff.updated",user,{passwordChanged},!user.active||passwordChanged);
 
         res.json({ ok: true, staff: publicStaff(user) });
       } catch (error) {
@@ -356,14 +352,13 @@ module.exports = function registerStaff(app, { pool, cleanText, safeEqual, getSt
   app.post(
     "/api/admin/staff/:id/reset-password",
     requireAdmin,
-    requirePermission("staff.password.reset"),
+    requireOwner,
     async (req, res, next) => {
       try {
         const user = (await getStaff()).find(item => item.id === req.params.id);
         if (!user) return res.status(404).json({ error: "Staff account not found." });
-        if (req.adminSession.role !== "owner" &&
-            (user.role !== "staff" || req.adminSession.staffId === user.id)) {
-          return res.status(403).json({ error: "Only the owner can reset managers or your own account." });
+        if (req.adminSession.role !== "owner") {
+          return res.status(403).json({ error: "Only the store owner can reset a staff password." });
         }
         const password = req.body?.password, confirmPassword = req.body?.confirmPassword;
         if (typeof password !== "string" || password.length < 10 || password.length > 128 ||
@@ -373,9 +368,7 @@ module.exports = function registerStaff(app, { pool, cleanText, safeEqual, getSt
         const hashed = hashPassword(password);
         user.salt = hashed.salt;
         user.passwordHash = hashed.hash;
-        await putStaff(user);
-        await pool.query("DELETE FROM user_sessions WHERE sess::text LIKE $1", [`%${user.id}%`]);
-        await audit(req.adminSession, "staff.password_reset", { staffId: user.id });
+        await saveStaffChange(req.adminSession,"staff.password_reset",user,{},true);
         res.set("Cache-Control", "no-store").json({ ok: true });
       } catch (error) { next(error); }
     }
@@ -396,17 +389,7 @@ module.exports = function registerStaff(app, { pool, cleanText, safeEqual, getSt
           });
         }
 
-        await removeStaff(user.id);
-
-        await pool.query(
-          `DELETE FROM user_sessions
-           WHERE sess::text LIKE $1`,
-          [`%${user.id}%`]
-        );
-
-        await audit(req.adminSession, "staff.deleted", {
-          staffId: user.id
-        });
+        await saveStaffChange(req.adminSession,"staff.deleted",user,{},true);
 
         res.json({ ok: true });
       } catch (error) {

@@ -1,0 +1,4 @@
+#checkout #paymentStep .care-links{display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;margin:12px 0 0;color:var(--cx-muted,#cec6bb)}
+#checkout #paymentStep .care-links a,#checkout .location-row-label small a{display:inline-flex;align-items:center;min-height:32px;color:var(--cx-accent,#e5c89b);font-size:12px;text-underline-offset:3px}
+#checkout .location-row-label small a{min-height:24px}
+#about a,#sizeGuidePanel a{color:inherit;text-decoration:underline;text-underline-offset:3px}

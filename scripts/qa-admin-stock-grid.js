@@ -72,7 +72,7 @@ async function main(){
  assert.equal(returns,1);assert.equal(row.stockReleased,true);
  const checkout=source("services/store/checkout.js");
  assert.match(checkout,/order\.stockReservations = \[\]/);
- assert.match(checkout,/quantity >= \$4 RETURNING id/);
+ assert.match(checkout,/WHERE id=\$1 AND product_id=\$2 AND quantity >= \$3 RETURNING id/);
  console.log("PASS Round 4: safe one-time cancellation return and oversell guard");
  // Round 5: a 40-row product save must not conflict with an order affecting
  // a size the editor never changed. Live sold quantities must be preserved.

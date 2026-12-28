@@ -11,7 +11,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { createPool } = require("./services/database");
 const { sendSafeError, safeStatus, errorCode, safeErrorBody, isSourceMapPath } = require("./services/store/safe-errors");
-const { cleanText, normalizeProductFamilyValue, getProducts: listProducts, readCatalogue } = require("./services/catalogue/catalogue");
+const { cleanText, normalizeProductFamilyValue, getProducts: listProducts, readCatalogue, catalogueResponse } = require("./services/catalogue/catalogue");
 const { createCatalogueClient } = require("./services/catalogue/client");
 const session = require("express-session");
 const PgSession = require("connect-pg-simple")(session);
@@ -36,6 +36,7 @@ if (
 
 const pool = options.pool || createPool(8);
 const catalogue = createCatalogueClient(() => readCatalogue(pool));
+const {applyPolicy} = require("./services/http-policy");
 const createAccessControls = require("./services/store/security");
 const initDatabase = require("./services/store/schema");
 const createRepository = require("./services/store/repository");
@@ -63,13 +64,14 @@ const access = createAccessControls({ getStaff: repository.getStaff, pool });
 const { safeEqual, requireAdmin, requireOwner, audit } = access;
 const context = {
   ...repository, ...access, pool, cleanText, normalizeProductFamilyValue,
-  SESSION_COOKIE
+  SESSION_COOKIE, defer: options.defer
 };
 
 app.disable("x-powered-by");
 if (options.onResponse) app.use(options.onResponse);
 app.use((req, res, next) => {
   req.requestId = crypto.randomUUID();
+  applyPolicy(res, req.path);
   res.setHeader("X-Request-Id", req.requestId);
   const sendJson = res.json.bind(res);
   res.json = body => {
@@ -240,7 +242,9 @@ app.get("/api/products", async (_req, res, next) => {
     res.set("Pragma", "no-cache");
     res.set("Expires", "0");
 
-    res.json(await catalogue.read());
+    const [data,collections]=await Promise.all([catalogue.read(),require('./services/store/collections').publicCollectionCards(pool).catch(()=>undefined)]);
+    const response=collections===undefined?data:{...data,collections};
+    res.json(catalogueResponse(response,_req.get("X-Aerlon-Catalogue")));
   } catch (error) {
     next(error);
   }
@@ -264,6 +268,8 @@ const newsletterTracker=require("./services/store/newsletter-delivery").createDe
 registerStorefront(app, {...context,newsletterTracker});
 registerStaff(app, context);
 registerOrderManagement(app, context);
+require("./services/store/insights")(app, context);
+require("./services/store/profit")(app, context);
 registerProductManagement(app, context);
 require('./services/media/product-images')(app, context);
 registerInvoices(app, context);
@@ -273,6 +279,7 @@ registerWarehouses(app, context);
 registerAdminCatalogue(app, context);
 registerInventory(app, context);
 registerAdminNotifications(app, context);
+require("./services/store/order-alerts").register(app, context);
 registerCheckout(app, context);
 registerAffiliates(app, context);
 registerGiftCards(app, context);

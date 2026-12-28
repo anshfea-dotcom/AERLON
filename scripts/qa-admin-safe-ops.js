@@ -29,7 +29,9 @@ function response(){
 {
   const res=response();let next=false;
   access.requirePermission("staff.password.reset")({adminSession:{role:"staff",permissions:["staff.password.reset"]}},res,()=>{next=true});
-  assert.equal(next,true);
+  assert.equal(next,false);assert.equal(res.statusCode,403);
+  assert.equal(access.validatePermissions(["staff.password.reset"]),null);
+  assert.equal(access.can({role:"owner"},"staff.password.reset"),true);
 }
 (async()=>{
   const rows=[
@@ -40,7 +42,13 @@ function response(){
   const handlers={post:new Map(),get:new Map(),patch:new Map(),delete:new Map()},deletes=[],audit=[];
   const app=Object.fromEntries(Object.keys(handlers).map(method=>[method,(route,...functions)=>handlers[method].set(route,functions.at(-1))]));
   require("../services/store/staff")(app,{
-    pool:{query:async(sql,params)=>{if(sql.includes("DELETE FROM user_sessions"))deletes.push(params[0]);return {rowCount:1,rows:[]};}},
+    pool:{connect:async()=>({release(){},query:async(sql,params)=>{
+      if(sql.includes("DELETE FROM user_sessions")){
+        assert.ok(sql.includes("sess->'admin'->>'staffId'=$1"));
+        deletes.push(params[0]);
+      }
+      return {rowCount:1,rows:[]};
+    }})},
     cleanText:(value,length)=>String(value||"").trim().slice(0,length),
     safeEqual:(a,b)=>a===b,getStaff:async()=>rows,verifyPassword:()=>true,
     effectivePermissions:user=>user.permissions||[],audit:async(...args)=>audit.push(args),
@@ -60,15 +68,18 @@ function response(){
   assert.equal(rows[1].passwordHash,"old");
   assert.equal((await execute("m1","manager","StrongEnough11","StrongEnough11","s1")).statusCode,403);
   assert.equal((await execute("s1","staff","StrongEnough11","StrongEnough11","s1")).statusCode,403);
-  assert.equal((await execute("s2","manager","StrongEnough11","StrongEnough11","s1")).statusCode,200);
+  assert.equal((await execute("s2","manager","StrongEnough11","StrongEnough11","s1")).statusCode,403);
+  assert.equal(rows[1].passwordHash,"old");
+  assert.equal(deletes.length,0);
+  assert.equal((await execute("s2","owner","StrongEnough11","StrongEnough11")).statusCode,200);
   assert.equal(rows[1].passwordHash,"hashed:StrongEnough11");
   assert.equal((await execute("m1","owner","OwnerReset987","OwnerReset987")).statusCode,200);
-  assert.equal(deletes.length,2);assert.ok(deletes.every(id=>id.startsWith("%")&&id.endsWith("%")));
+  assert.deepEqual(deletes,["s2","m1"]);
   assert.ok(audit.every(entry=>entry[1]==="staff.password_reset"));
   const getList=handlers.get.get("/api/admin/staff");
   const staffRes=response();await getList({adminSession:{role:"staff"}},staffRes,err=>{if(err)throw err});
   assert.ok(staffRes.body.staff.every(u=>u.role==="staff"));
-  console.log("PASS: owner/delegated role gates, two-password confirmation and session revocation");
+  console.log("PASS: owner-only password reset, two-password confirmation and session revocation");
   const queries=[];
   const autoHandlers={get:new Map()};
   require("../services/store/advanced-automations")(

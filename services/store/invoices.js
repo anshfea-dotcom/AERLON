@@ -1,4 +1,5 @@
 "use strict";
+const {cleanSignature}=require("./invoice-signature");
 
 // Commercial invoices use a snapshot of a real order. No GST tax breakdown is
 // inferred from payments that did not record tax rates, HSN, or place of supply.
@@ -19,7 +20,7 @@ module.exports = function registerInvoices(app, { pool, getOrder, requireAdmin, 
       throw Object.assign(new Error("GSTIN format is invalid."), {status:400});
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
       throw Object.assign(new Error("Enter a valid business email."), {status:400});
-    return { legalName, address, gstin, email, phone, note };
+    return { legalName, address, gstin, email, phone, note, signature:cleanSignature(input?.signature) };
   }
 
   app.get("/api/admin/invoices/profile", requireAdmin, requireOwner, async (_req,res,next) => {
@@ -28,7 +29,7 @@ module.exports = function registerInvoices(app, { pool, getOrder, requireAdmin, 
   });
   app.put("/api/admin/invoices/profile", requireAdmin, requireOwner, async (req,res,next) => {
     try {
-      const nextProfile = cleanProfile(req.body);
+      const nextProfile = cleanProfile({...req.body, signature:req.body?.signature===undefined?(await profile()).signature:req.body.signature});
       await pool.query("INSERT INTO store_settings(key,data,updated_at) VALUES($1,$2::jsonb,NOW()) ON CONFLICT(key) DO UPDATE SET data=EXCLUDED.data,updated_at=NOW()", ["invoice_profile",JSON.stringify(nextProfile)]);
       await audit(req.adminSession, "invoice.profile.updated");
       res.json({ok:true, profile:nextProfile});

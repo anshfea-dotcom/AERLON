@@ -49,8 +49,73 @@
   function drawAvatar(){const el=$("ac-avatar");el.replaceChildren();if(avatar.startsWith("data:image/jpeg;base64,")){const img=node("img");img.alt="";img.src=avatar;el.append(img)}else el.textContent=(user?.name||"A").trim().split(/\s+/).slice(0,2).map(s=>s[0]?.toUpperCase()).join("");}
   function applyTheme(theme){const resolved=theme==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"):theme;document.documentElement.dataset.aerlonTheme=resolved;try{localStorage.setItem("aerlon_theme_v1",JSON.stringify(resolved))}catch{}}
   function formatDate(s){const d=new Date(s);return Number.isNaN(d.getTime())?"":d.toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"});}
-  function orderList(orders,root,returns){root.replaceChildren();const visible=returns?orders.filter(o=>o.refundStatus||/return|refund/i.test(o.orderStatus||"")||o.items?.some(i=>i.returnedQuantity>0)):orders;if(!visible.length){root.append(node("p",returns?"No return or refund activity found.":"You have no orders associated with this account yet."));return;}for(const order of visible){const item=node("article",undefined,"ac-item");item.append(node("h3",order.id),node("p",[formatDate(order.createdAt),(order.orderStatus||"received").replaceAll("_"," "),order.refundStatus?("Refund: "+order.refundStatus):"",Number.isFinite(Number(order.total))?Number(order.total).toLocaleString("en-IN",{style:"currency",currency:"INR"}):""].filter(Boolean).join(" · ")));for(const i of order.items||[])item.append(node("p",i.name+" · "+(i.size||"")+" × "+(i.quantity||1)));const actions=node("div",undefined,"ac-actions");actions.append(link("Track order","/track-order.html#order="+encodeURIComponent(order.id)));if(order.invoice)actions.append(link("Download invoice","/api/customer/orders/"+encodeURIComponent(order.id)+"/invoice"));item.append(actions);root.append(item);}}
-  async function loadOrders(returns){const root=$(returns?"ac-returns":"ac-orders"),g=generation;root.textContent="Loading orders…";try{const r=await api("/api/customer/orders");if(g===generation)orderList(r.orders||[],root,returns)}catch(e){if(g===generation)root.textContent=e.message;}}
+  const stages={
+    awaiting_payment:"Awaiting payment",received:"Order received",confirmed:"Order confirmed",
+    processing:"Being prepared",shipped:"Shipped",delivered:"Delivered",cancelled:"Cancelled"
+  };
+  function orderList(orders,root,returns){
+    root.replaceChildren();
+    const visible=returns?orders.filter(o=>o.refundStatus||/return|refund/i.test(o.orderStatus||"")||o.items?.some(i=>i.returnedQuantity>0)):orders;
+    if(!visible.length){
+      root.append(node("p",returns?"No return or refund activity found.":"You have no orders associated with this account yet."));
+      return;
+    }
+    for(const order of visible){
+      const card=node("article",undefined,"ac-item"),status=order.orderStatus;
+      const payment=order.paymentStatus==="paid"?"Paid":order.paymentMethod==="COD"&&["received","confirmed","processing","shipped"].includes(status)?"Cash on delivery":"";
+      const amount=Number.isFinite(Number(order.total))?Number(order.total).toLocaleString("en-IN",{style:"currency",currency:"INR"}):"";
+      card.append(node("h3",order.id),node("p",[formatDate(order.createdAt),amount,payment,order.refundStatus?("Refund: "+order.refundStatus):""].filter(Boolean).join(" · ")));
+      card.append(node("strong",stages[status]||"Check order status"));
+      if(order.history?.length){
+        const history=node("details");
+        history.append(node("summary","Order updates"));
+        const timeline=node("ol");
+        for(const step of order.history){
+          const when=new Date(step.at);
+          if(!Number.isFinite(when.getTime())||!stages[step.status])continue;
+          timeline.append(node("li",stages[step.status]+" · "+when.toLocaleString("en-IN",{day:"numeric",month:"short",year:"numeric",hour:"numeric",minute:"2-digit",timeZone:"Asia/Kolkata"})+" IST"));
+        }
+        history.append(timeline);card.append(history);
+      }
+      for(const line of order.items||[]){
+        const received=Number(line.quantity||1)-Number(line.cancelledQuantity||0);
+        const info=[line.name,line.color,line.size,"Qty "+(line.quantity||1),line.cancelledQuantity>0?line.cancelledQuantity+" cancelled":"",line.returnedQuantity>0?line.returnedQuantity+" returned":""];
+        card.append(node("p",info.filter(Boolean).join(" · ")));
+        if(returns||status!=="delivered"||received<=0||!line.productId)continue;
+        const url="/?product="+encodeURIComponent(line.productId);
+        const shortcuts=node("div",undefined,"ac-actions");
+        shortcuts.append(link("Buy again",url+"&intent=buy-again"),link("Write a review",url+"&intent=review"));
+        card.append(shortcuts);
+      }
+      const actions=node("div",undefined,"ac-actions");
+      actions.append(link("Track order","/track-order.html#order="+encodeURIComponent(order.id)));
+      if(order.invoice)actions.append(link("Download invoice","/api/customer/orders/"+encodeURIComponent(order.id)+"/invoice"));
+      card.append(actions);root.append(card);
+    }
+  }
+  let latestRead=0;
+  async function loadOrders(returns,quiet=false){
+    const root=$(returns?"ac-returns":"ac-orders"),g=generation,read=++latestRead;
+    if(!quiet)root.textContent="Loading orders…";
+    try{
+      const r=await api("/api/customer/orders");
+      if(g!==generation||read!==latestRead)return;
+      if(!Array.isArray(r.orders))throw Error("Orders are unavailable. Please refresh.");
+      if(quiet&&root.contains(document.activeElement))return;
+      const expanded=new Set([...root.querySelectorAll("details[open]")].map(el=>el.closest("article").querySelector("h3").textContent));
+      orderList(r.orders,root,returns);
+      for(const entry of root.querySelectorAll("details"))entry.open=expanded.has(entry.closest("article").querySelector("h3").textContent);
+      if(!returns)$("ac-order-status").textContent="Updated "+new Date().toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit"});
+    }catch(e){
+      if(g!==generation||read!==latestRead)return;
+      if(!quiet)root.textContent=e.message;
+      if(!returns)$("ac-order-status").textContent="Could not refresh. Please try again.";
+    }
+  }
+  $("ac-refresh-orders").onclick=()=>loadOrders(false);
+  document.addEventListener("visibilitychange",()=>{
+    if(user&&!document.hidden&&!$("ac-orders").closest("[data-section]").hidden)loadOrders(false,true);
+  });
   function editAddress(a){addressId=a?.id||null;addressForm.reset();for(const key of ["name","phone","email","postalCode","city","state","house","address","landmark","addressType"])addressForm.elements[key].value=a?.[key]||(key==="addressType"?"Home":["name","phone","email"].includes(key)?user[key]:"");$("ac-address-title").textContent=a?"Edit address":"New address";addressForm.hidden=false;notice("ac-address-status","");addressForm.elements.name.focus();}
   async function loadAddresses(){const root=$("ac-addresses"),g=generation;root.textContent="Loading addresses…";try{const r=await api("/api/customer/addresses");if(g!==generation)return;root.replaceChildren();if(!r.addresses.length)root.append(node("p","No saved addresses yet."));for(const a of r.addresses){const item=node("article",undefined,"ac-item");item.append(node("h3",a.addressType+" · "+a.name));if(a.isDefault)item.append(node("span","Default","ac-tag"));item.append(node("p",[a.house,a.address,a.city,a.state,a.postalCode].filter(Boolean).join(", ")),node("p",a.phone));const actions=node("div",undefined,"ac-actions");actions.append(button("Edit",()=>editAddress(a)));if(!a.isDefault)actions.append(button("Set default",async()=>{try{await api("/api/customer/addresses/"+encodeURIComponent(a.id)+"/default","PATCH",{});await loadAddresses()}catch(e){notice("ac-status",e.message,true)}}));actions.append(button("Delete",async()=>{if(!confirm("Delete this saved address?"))return;try{await api("/api/customer/addresses/"+encodeURIComponent(a.id),"DELETE");if(addressId===a.id)addressForm.hidden=true;await loadAddresses()}catch(e){notice("ac-status",e.message,true)}}));item.append(actions);root.append(item);}}catch(e){if(g===generation)root.textContent=e.message;}}
   function go(section,write=true){if(!["overview",...sections.map(s=>s[0]).filter(s=>s!=="wishlist")].includes(section))section="overview";for(const el of document.querySelectorAll("[data-section]"))el.hidden=el.dataset.section!==section;for(const el of document.querySelectorAll(".ac-nav [data-go]")){if(el.dataset.go===section)el.setAttribute("aria-current","page");else el.removeAttribute("aria-current")}if(write)history.replaceState(null,"","#"+section);if(section==="orders"||section==="returns")loadOrders(section==="returns");if(section==="addresses")loadAddresses();}
