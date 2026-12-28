@@ -92,10 +92,6 @@
  .main .topbar .subtitle{font-size:11px}
  .main .topbar .actions{width:auto;flex-basis:auto;gap:5px}
  .main .topbar .actions #themeToggle,.main .topbar .actions #refresh,.main .topbar .actions a[href="/"]{font-size:0!important;width:34px;height:34px;padding:0;display:grid;place-items:center}
- .main .topbar .actions #themeToggle::after{content:"☀";font-size:17px}
- :root[data-theme="light"] .main .topbar .actions #themeToggle::after{content:"☾"}
- .main .topbar .actions #refresh::after{content:"↻";font-size:20px}
- .main .topbar .actions a[href="/"]::after{content:"↗";font-size:18px}
  #section-overview .stats.admin-ref-stats{gap:9px!important}
  .admin-ref-stats .stat{min-height:106px!important}
  .v3-action-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:6px}
@@ -245,4 +241,77 @@
    padding:10px!important;
  }
  .app>.sidebar>.nav .nav-group button[data-section]{font-size:11px!important}
+}
+
+/* Keep the workspace hierarchy and the light/dark switch on the shared palette. */
+:root:has(#app) {
+  --bg:#f3f6fa;--surface:#fff;--surface2:#edf2f8;--text:#101f32;
+  --muted:#52647b;--line:#ccd6e2;--accent2:#724f20;--shadow:none;
+}
+:root[data-theme=dark]:has(#app) {
+  --bg:#0a1523;--surface:#101f32;--surface2:#192c42;--text:#f7f9fd;
+  --muted:#b6c7dc;--line:#33485f;--accent2:var(--champagne);--accent:#deb973;
+}
+html body:has(#app) {background:var(--bg)!important}
+#app .main .topbar {
+  background:transparent!important;border:0!important;border-bottom:1px solid var(--line)!important;
+  border-radius:0!important;padding:0 0 var(--space-4)!important;margin-bottom:var(--space-4)!important;
+}
+#app .main .topbar :is(h1,.subtitle){color:var(--text)!important}
+#app .main .topbar .subtitle {color:var(--muted)!important}
+#app .main:has(#section-overview.active) #pageEyebrow {display:none}
+#app .main .topbar .actions .btn {
+  min-height:var(--control);min-width:var(--control);border-color:var(--line);color:var(--text);
+  background:var(--surface);box-shadow:none;
+}
+#app .main .topbar .actions .gold {background:var(--champagne);color:var(--midnight)}
+#app .main :is(.card,.stat,.v3-action-grid button) {
+  background:var(--surface)!important;border:1px solid var(--line);box-shadow:none!important;border-radius:12px;
+}
+#app .main .stat::before {display:none}
+#app .v3-action-grid button span {display:grid;place-items:center;color:var(--accent2);line-height:1}
+#app .v3-action-grid button {padding:var(--space-2) 2px;min-height:68px}
+#app .admin-ref-filter>span {display:none}
+#app .admin-ref-icon {background:var(--surface2)!important;color:var(--accent2)!important}
+#app .sidebar {background:var(--glass)!important;border-color:var(--glass-line)}
+#app .notice {background:transparent;box-shadow:none;border:0;padding:0;margin-bottom:var(--space-3)}
+#app .notice:not(.hidden) {color:var(--muted)}
+#app #section-products .productcard {border-color:var(--line);box-shadow:none}
+#app #section-products .productimg {
+  align-self:center;aspect-ratio:4/5;min-height:0!important;height:auto!important;background:var(--photo-paper)
+}
+#app #section-products .productimg img {width:100%;height:100%;object-fit:contain}
+#app #section-products .productbody {padding:var(--space-2)!important;gap:4px 8px!important}
+#app #section-products .productbody h3 {font-size:13px!important}
+#app #section-products .productbody>p, #app #section-products .productmeta {font-size:11px!important}
+#app #section-products :is(.productbuttons .btn,.drag-handle) {
+  min-width:36px;min-height:38px!important;font-size:11px!important;padding:4px 6px!important;
+}
+#app :is(a,button,select,input):focus-visible,#modalHost :focus-visible {outline:2px solid var(--accent2);outline-offset:2px}
+@media (hover:hover) {
+  #app .v3-action-grid button:hover,#app .topbar .actions .btn:hover {border-color:var(--accent2)!important}
+}
+@media (max-width:780px) {
+  #app #section-products .productbuttons {display:grid;grid-template-columns:36px 36px 1fr 1.3fr 1.2fr;width:100%}
+  #app #section-products .productbuttons .btn {padding:4px 1px!important;min-height:44px!important}
+  #app #section-products .drag-handle {min-height:40px!important}
+  #app #section-products .productbody h3 {white-space:normal;overflow-wrap:anywhere}
+  #app #section-products .productbody .productmeta {flex-wrap:wrap}
+  #app .v3-action-grid {gap:var(--space-2)}
+  #app .v3-action-grid button {font-size:10px;white-space:normal}
+  #app .main .topbar .actions {gap:var(--space-2)}
+  #app .main .topbar .actions .btn {height:var(--control)}
+  #app .main .topbar .actions .btn.gold {padding-inline:8px}
+}
+
+#app .topbar .actions svg {
+  width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;
+  stroke-linejoin:round;stroke-linecap:round;vertical-align:middle;
+}
+:root[data-theme=dark] #themeToggle .moon,:root[data-theme=light] #themeToggle .sun {display:none}
+@media(min-width:1001px) {
+  #app .topbar .actions svg {margin-right:6px}
+}
+@media(max-width:700px) {
+  #app #section-products .productbody h3 {padding-right:78px}
 }
