@@ -28,6 +28,7 @@
     mount.replaceWith(header);
   } else {
     const host = document.createElement('div');
+    host.setAttribute('data-header-host', '');
     host.style.cssText = 'display:block;position:sticky;top:0;z-index:15';
     const shadow = host.attachShadow({mode:'open'});
     shadow.append(styles, header);

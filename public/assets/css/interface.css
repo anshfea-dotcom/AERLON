@@ -31,3 +31,16 @@
     transition-duration:0s!important;scroll-behavior:auto!important;
   }
 }
+@media (max-width:780px) {
+  #modalHost .modalback {top:var(--usable-top,0);bottom:auto;height:var(--usable-height,100dvh)}
+  #modalHost .modal {max-height:calc(var(--usable-height,100dvh) - 20px);scroll-padding-top:64px}
+  #app .sidebar #adminQuickSearchPanel #adminQuickSearchResults {max-height:calc(var(--usable-height,100dvh) - 150px)}
+  .auth-form, #tracking-form, #loginForm {scroll-margin-top:var(--store-header-height,8px)}
+}
+@media(max-width:780px) {
+  /* Leave scroll space below short pages in overlay-keyboard WebViews. */
+  body:is([data-store-page=account],.tracking-page):focus-within::after,
+  body:has(#loginScreen:not(.hidden) :focus)::after {
+    content:"";display:block;grid-column:1/-1;height:max(0px,calc(100dvh - var(--usable-height,100dvh)));
+  }
+}

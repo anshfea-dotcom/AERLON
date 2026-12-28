@@ -111,7 +111,13 @@ async function keyboardHeightTransition(page){
  await email.focus();
  await page.setViewportSize({width:original.width,height:380});
  await page.waitForFunction(()=>document.getElementById('checkout').dataset.compactViewport==='true');
- await email.scrollIntoViewIfNeeded();
+ // Assert natural focus recovery before any driver-driven scrolling.
+ await page.waitForFunction(()=>{
+   const field=document.querySelector('#email'), bounds=field.getBoundingClientRect();
+   const pane=document.querySelector('#checkout .checkout-layout').getBoundingClientRect();
+   return document.activeElement===field && bounds.top>=pane.top-1 && bounds.bottom<=pane.bottom+1 &&
+     document.elementFromPoint(bounds.left+bounds.width/2,bounds.top+bounds.height/2)===field;
+ },null,{timeout:3000});
  await checkViewportDock(page);
  // Enter from the last address field mimics completion with mobile keyboard open.
  await email.press('Enter');
