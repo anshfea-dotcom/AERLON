@@ -923,7 +923,7 @@ body.dark .mc-footer{background:#080808;border-top-color:#29231b}
 }
 @media(max-width:365px){.navin{grid-template-columns:40px minmax(0,1fr) 120px;padding:8px}.navin>.site-wordmark{font-size:18px;letter-spacing:1.5px}.aerlon-camera-link,#mobileSearchBtn,#bagBtn{width:40px}}
 /* International Pro header — isolated storefront header treatment */
-.nav{background:#1c1b19!important;color:#f9f5ed!important;border-bottom:1px solid #51483b}
+.nav{background:var(--glass,#101f32);color:#f9f5ed;border-bottom:1px solid var(--glass-line,#40546a)}
 .nav .site-wordmark{font-family:Georgia,'Times New Roman',serif!important;font-weight:400!important;letter-spacing:.17em!important;text-shadow:none}
 .nav .site-wordmark span{color:#d0ac79!important}
 .nav .iconbtn,.nav .mobile-search-button,.nav .bag-icon-button,.nav .aerlon-camera-link{color:#fff!important}

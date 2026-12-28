@@ -1,0 +1,33 @@
+/* Shared by the storefront, its shadow header and the management workspace. */
+:root {
+  --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px;
+  --space-6:24px; --space-8:32px; --space-12:48px;
+  --gutter:clamp(var(--space-4),4vw,var(--space-8));
+  --frame:1264px;
+  --edge:max(var(--gutter),calc((100% - var(--frame))/2));
+  --midnight:#101f32; --blue:#224d76; --ice:#b5d9ff;
+  --glass:rgb(16 31 50 / 96%); --glass-line:rgb(190 221 255 / 23%);
+  --champagne:#e8c583; --photo-paper:#e8e6e1;
+  --control:44px; --ease:150ms ease-out;
+}
+:where(button,a,select,input,textarea,summary,[tabindex]):focus-visible {
+  outline:2px solid var(--blue);
+  outline-offset:2px;
+  box-shadow:0 0 0 2px white;
+}
+:where(button,a,summary) {touch-action:manipulation}
+:where(button:not(:disabled),a,summary) {transition:background-color var(--ease),color var(--ease),border-color var(--ease)}
+:where(button:not(:disabled),a,summary):active {opacity:.83}
+:where(button:disabled,[aria-disabled=true]) {cursor:not-allowed}
+:where(button[aria-busy=true]) {cursor:progress}
+:where(input,textarea,select,[contenteditable=true], [role=alert]) {scroll-margin-block:var(--space-4)}
+/* Avoid iOS input zoom without limiting user-controlled pinch zoom. */
+@media (max-width:780px) {
+  body :is(input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=color]),textarea,select) {font-size:16px}
+}
+@media (prefers-reduced-motion:reduce) {
+  html,body,body *,body *::before,body *::after {
+    animation-duration:.01ms!important;animation-iteration-count:1!important;
+    transition-duration:0s!important;scroll-behavior:auto!important;
+  }
+}
