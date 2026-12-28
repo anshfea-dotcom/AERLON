@@ -54,7 +54,14 @@ function productOfferLabel(p){
   if(Number.isFinite(value)&&value>0&&(type.includes("flat")||type.includes("fixed")||type.includes("amount")))return `₹${value} OFF`;
   return "";
 }
-function toast(msg){const t=$("#toast");t.textContent=msg;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),4000)}
+let toastTimer;
+function toast(msg){
+  const t=$("#toast");
+  clearTimeout(toastTimer);
+  t.textContent=msg;
+  t.classList.add("show");
+  toastTimer=setTimeout(()=>t.classList.remove("show"),4000);
+}
 async function api(url,body,timeoutMs=25000,methodOverride=null,readHeaders={}){const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),timeoutMs);try{const hasBody=body!==undefined&&body!==null;const r=await fetch(url,{method:methodOverride||(hasBody?"POST":"GET"),credentials:"same-origin",cache:"no-store",headers:hasBody?{"Content-Type":"application/json"}:readHeaders,body:hasBody?JSON.stringify(body):undefined,signal:controller.signal});observeCustomerSession(r);const data=await r.json().catch(()=>({error:"Unexpected server response"}));if(!r.ok)throw Object.assign(new Error(data.error||"Request failed"),{status:r.status});return data}catch(error){if(error&&error.name==="AbortError")throw new Error("The store server is taking too long to respond. Please retry in a moment.");throw error}finally{clearTimeout(timeout)}}
 // Panel links are one-time actions. Consume them before the catalogue request starts.
 function takeStorefrontPanel() {
@@ -247,16 +254,16 @@ const rackObserver=typeof IntersectionObserver==='undefined'?null:new Intersecti
     target._loadPhoto?.();
     delete target._loadPhoto;
   }
-},{rootMargin:'560px 0px'});
+},{rootMargin:'380px 0px'});
 function rackProductCard(p,index,feature=false){
   const card=document.createElement("article");
   card.className="card product-card-clickable"+(feature?" rack-feature":"");
   const trigger=productTrigger(card,p);
   const pic=document.createElement("div");pic.className="pic rack-media";
   const img=document.createElement("img");
-  img.loading=index<4?"eager":"lazy";img.decoding="async";
-  const loadPhoto=()=>attachPhotos(pic,img,p);
-  if(index<4||!rackObserver)loadPhoto();
+  img.loading=index<2?"eager":"lazy";img.decoding="async";
+  const loadPhoto=()=>attachPhotos(pic,img,p,false,0,feature);
+  if(!rackObserver)loadPhoto();
   else{
     pic._loadPhoto=loadPhoto;
     rackObserver.observe(pic);
@@ -360,6 +367,18 @@ function refineCatalogue(list,allCatalog){
     (!price.value||(price.value==='above'?row.price>=1000:row.price<Number(price.value))) &&
     (!(stock.checked||size.value||colour.value)||row.available)));
 }
+// Cache derived text by catalogue object, so a fresh API response invalidates it.
+const searchIndex=new WeakMap();
+function searchableText(p){
+  if(!searchIndex.has(p)){
+    const details=listedGarmentDetails(p);
+    const text=[p.name,p.category,p.productType,p.fabric,p.fit,p.weave,p.sleeve,p.closure,p.neckline,p.construction,p.fabricGsm&&p.fabricGsm+' GSM',details.material,details.fit,
+      ...Object.keys(p.colorHexes||{}),...Object.keys(p.sizesByColor||{}),
+      ...(p.inventoryVariants||[]).map(v=>v.color)].join(' ').toLowerCase();
+    searchIndex.set(p,text);
+  }
+  return searchIndex.get(p);
+}
 function renderProducts(){
   const root=$("#products"),tools=document.querySelector("#shop .tools");
   const chips=document.getElementById("rackCategoryChips");
@@ -371,14 +390,17 @@ function renderProducts(){
   const previousCategory=categorySelect?.value||"All categories";
   const allCatalog=products.filter(p=>!isPreviewOnlyProduct(p)&&!p.isColorVariantChild);
   const categories=[...new Set(allCatalog.filter(p=>collectionMatches(p,activeCollection)).map(p=>String(p.category||"New Arrivals").trim()).filter(Boolean))].sort((a,b)=>rackCategoryOrder(a)-rackCategoryOrder(b)||a.localeCompare(b));
-  if(categorySelect){
+  // Keep the focused chip and the horizontal scroll position while filtering.
+  const categoryChanged=categorySelect && (categorySelect.options.length!==categories.length+1 ||
+    categories.some((name,i)=>categorySelect.options[i+1].value!==name));
+  if(categoryChanged){
     categorySelect.replaceChildren(new Option("All Categories","All categories"));
     categories.forEach(name=>categorySelect.add(new Option(name,name)));
     const previous=[...categorySelect.options].find(o=>o.value.toLowerCase()===previousCategory.toLowerCase());
     categorySelect.value=previous?previous.value:"All categories";
   }
   const cat=categorySelect?.value||"All categories",sort=sortSelect?.value||"featured";
-  if(chips){
+  if(chips && (categoryChanged || !chips.childElementCount)){
     chips.replaceChildren();
     [["All","All categories"],...categories.map(name=>[name,name])].forEach(([label,value])=>{
       const button=document.createElement("button");button.type="button";button.className="rack-chip";
@@ -390,13 +412,13 @@ function renderProducts(){
       chips.append(button);
     });
   }
+  for(const button of chips?.children||[]){
+    button.setAttribute('aria-pressed',String(button.dataset.category===cat));
+  }
   const words=q.split(/\s+/).filter(Boolean);
   function matchesQuery(p){
     if(!words.length)return true;
-    const details=listedGarmentDetails(p);
-    const text=[p.name,p.category,p.productType,p.fabric,p.fit,p.weave,p.sleeve,p.closure,p.neckline,p.construction,p.fabricGsm&&p.fabricGsm+' GSM',details.material,details.fit,
-      ...Object.keys(p.colorHexes||{}),...Object.keys(p.sizesByColor||{}),
-      ...(p.inventoryVariants||[]).map(v=>v.color)].join(' ').toLowerCase();
+    const text=searchableText(p);
     return words.every(word=>text.includes(word));
   }
   let list=allCatalog.filter(p=>collectionMatches(p,activeCollection)
@@ -408,6 +430,8 @@ function renderProducts(){
     list.sort((a,b)=>direct(b)-direct(a));
   }
   byId('showRefined').textContent=list.length?'Show '+list.length+(list.length===1?' style':' styles'):'No matches';
+  const status=byId('resultStatus');
+  if(status)status.textContent=list.length===1?'1 style found':list.length+' styles found';
   if(sort==="low")list.sort((a,b)=>effectivePrice(a)-effectivePrice(b));
   if(sort==="high")list.sort((a,b)=>effectivePrice(b)-effectivePrice(a));
   if(sort==="available")list.sort((a,b)=>Number(soldOut(a))-Number(soldOut(b)));
@@ -475,7 +499,7 @@ function initialiseLookbook() {
   }
   function sync() {
     clearInterval(timer);
-    play.textContent = playing ? 'Ⅱ' : '▷';
+    play.querySelector('path').setAttribute('d', playing ? 'M8 5v14m8-14v14' : 'M7 5v14l11-7z');
     play.setAttribute('aria-label', playing ? 'Pause slideshow' : 'Play slideshow');
     if (playing && !document.hidden) timer = setInterval(() => move(1), 5500);
   }
@@ -1131,7 +1155,7 @@ function bindPhotoSwipe(surface, step){
   },true);
   surface.addEventListener('dragstart',e=>e.preventDefault());
 }
-function attachPhotos(surface,img,product,detail=false,start=0){
+function attachPhotos(surface,img,product,detail=false,start=0,feature=false){
   surface._cancelPhotos?.();
   const urls=productImages(product);
   const dots=detail?byId('detailThumbs'):null;
@@ -1158,7 +1182,9 @@ function attachPhotos(surface,img,product,detail=false,start=0){
   delete surface.dataset.imageIndex;
   img.removeAttribute('src');
   img.style.visibility='hidden';
-  const sources=n=>photoCandidates(product,urls[n],detail?1280:480);
+  // Keep full detail for zoom. Only the wide feature needs a larger catalogue asset.
+  const wideFeature=feature && matchMedia('(min-width:980px)').matches;
+  const sources=n=>photoCandidates(product,urls[n],detail||wideFeature?1280:480);
   function prefetch(delta) {
     const net=navigator.connection;
     if(!detail || urls.length<2 || net?.saveData || /2g/.test(net?.effectiveType) ||
@@ -1280,6 +1306,7 @@ function attachPhotos(surface,img,product,detail=false,start=0){
 function isWished(id){return safeRead(STORE.wish,[]).some(x=>String(x)===String(id))}
 async function saveAndOpenWishlist(id, button) {
   button.disabled = true;
+  button.setAttribute('aria-busy','true');
   try {
     const saved = safeRead(STORE.wish, []).map(String);
     if (currentCustomer?.id) await api('/api/wishlist/' + encodeURIComponent(id), {});
@@ -1289,6 +1316,7 @@ async function saveAndOpenWishlist(id, button) {
     location.assign('/wishlist.html');
   } catch {
     button.disabled = false;
+    button.removeAttribute('aria-busy');
     toast('Could not save this style. Please try again.', true);
   }
 }
@@ -1298,7 +1326,7 @@ function productHeart(product) {
   button.className = 'product-heart';
   button.classList.toggle('is-saved', isWished(product.id));
   button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.1 5.3a5 5 0 0 0-7 0L12 6.4l-1.1-1.1a5 5 0 0 0-7 7L12 20.5l8.1-8.2a5 5 0 0 0 0-7Z"/></svg>';
-  button.setAttribute('aria-label', 'Save ' + product.name + ' and open wishlist');
+  button.setAttribute('aria-label', isWished(product.id) ? 'View '+product.name+' in wishlist' : 'Save ' + product.name + ' and open wishlist');
   button.onclick = event => {
     event.stopPropagation();
     saveAndOpenWishlist(product.id, button);
