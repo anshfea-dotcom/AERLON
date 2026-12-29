@@ -80,5 +80,31 @@ async function stock(){
   assert.notEqual(variantSku("r1"),variantSku("r2"));
   assert.ok(lowStockThreshold()>=1);
 }
-Promise.all([identity(),stock()]).then(()=>console.log("PASS read-only directory, conflicting identities, tracked and pooled stock, failed lookup and recovery")).catch(e=>{console.error(e);process.exitCode=1;});
+async function poolDiagnostics() {
+  const {createPool}=require("../services/database");
+  const original=process.env.DATABASE_URL;
+  const {info,error}=console, entries=[];
+  try {
+    // Synthetic pool events. No client connects to the fixture URL.
+    process.env.DATABASE_URL="postgres://localhost/fixture";
+    const worker=createPool(1,{worker:true}),node=createPool(1);
+    console.info=(...args)=>entries.push(["info",...args]);
+    console.error=(...args)=>entries.push(["error",...args]);
+    const closed=()=>new TypeError("This socket has been closed.");
+    worker.emit("error",closed());
+    await Promise.all([worker.end(),node.end()]);
+    worker.emit("error",closed());
+    worker.emit("error",new TypeError("private fixture detail"));
+    worker.emit("error",Object.assign(closed(),{code:"ECONNRESET"}));
+    node.emit("error",closed());
+    assert.deepEqual(entries.map(row=>row[0]),["error","info","error","error","error"]);
+    assert.ok(entries.every(row=>row.length===2 && !String(row[1]).includes("private fixture")));
+  } finally {
+    console.info=info;
+    console.error=error;
+    if(original===undefined)delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL=original;
+  }
+}
+Promise.all([identity(),stock()]).then(poolDiagnostics).then(()=>console.log("PASS read-only directory, inventory recovery and Worker pool diagnostics")).catch(e=>{console.error(e);process.exitCode=1;});
 
