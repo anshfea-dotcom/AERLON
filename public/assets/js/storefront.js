@@ -1359,7 +1359,9 @@ function syncProductAddress(product){
   const next=destination.pathname+destination.search;
   if(location.pathname+location.search===next)return;
   const replacing=Boolean(productSlug()||new URLSearchParams(location.search).has('product'));
-  const state=replacing?history.state:{aerlonList:listAddress()};
+  // Back restores the exact entry, including /index.html. A canonicalised path
+  // makes popstate treat Add to bag as navigation and close the new drawer.
+  const state=replacing?history.state:{aerlonList:location.pathname+location.search+location.hash};
   history[replacing?'replaceState':'pushState'](state,'',next);
 }
 function leaveProductAddress(){
