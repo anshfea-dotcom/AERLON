@@ -26,7 +26,7 @@ module.exports=function registerWarehouses(app,{pool,requireAdmin,requireOwner,a
   app.get("/api/admin/warehouses/variants",requireAdmin,requireOwner,async(_req,res,next)=>{
     try{
       const r=await pool.query(`SELECT v.id,v.product_id AS "productId",v.quantity AS "totalStock",v.color,v.size,
-           p.data->>'stock' AS "productStock",COALESCE(p.data->>'name','Product') AS name
+           SUM(v.quantity) OVER (PARTITION BY v.product_id) AS "productStock",COALESCE(p.data->>'name','Product') AS name
         FROM inventory_variants v JOIN products p ON p.id=v.product_id ORDER BY name,v.color,v.size LIMIT 10000`);
       res.set("Cache-Control","no-store").json({variants:r.rows});
     }catch(e){next(e);}
@@ -70,17 +70,20 @@ module.exports=function registerWarehouses(app,{pool,requireAdmin,requireOwner,a
       client=await pool.connect();await client.query("BEGIN");
       const wh=await client.query("SELECT data FROM warehouses WHERE id=$1 FOR UPDATE",[warehouseId]);
       if(!wh.rowCount||!wh.rows[0].data.active)throw problem("Warehouse not found or disabled.",404);
+      // Match the product editor's lock order (product before variant) to avoid deadlocks.
+      const lookup=await client.query("SELECT product_id FROM inventory_variants WHERE id=$1",[variantId]);
+      if(!lookup.rowCount)throw problem("Inventory variant not found.",404);
+      const productId=lookup.rows[0].product_id;
+      await client.query("SELECT id FROM products WHERE id=$1 FOR UPDATE",[productId]);
       const v=await client.query("SELECT quantity,product_id FROM inventory_variants WHERE id=$1 FOR UPDATE",[variantId]);
-      if(!v.rowCount)throw problem("Inventory variant not found.",404);
+      if(!v.rowCount||v.rows[0].product_id!==productId)throw problem("Inventory variant changed. Reopen the warehouse editor.",409);
       const assigned=await client.query("SELECT COALESCE(SUM(quantity),0)::integer AS n FROM warehouse_stock WHERE variant_id=$1 AND warehouse_id<>$2",[variantId,warehouseId]);
       if(Number(assigned.rows[0].n)+quantity>Number(v.rows[0].quantity))
          throw problem("Warehouse assignments cannot exceed this size's available central stock. Reduce the quantity.",409);
-       // Serialize all warehouse assignments for one product and respect its declared
-       // overall stock budget when >0. Do not mistake legacy zero/unset stock for
-       // an explicit limit when size-specific inventory is already in use.
-       const productId=v.rows[0].product_id;
-       const productRow=await client.query("SELECT data FROM products WHERE id=$1 FOR UPDATE",[productId]);
-       const cap=Number(productRow.rows[0]?.data?.stock);
+       // Central variant quantities are the stock budget; a historical products.data.stock
+       // value may be stale after orders, adjustments or size-wise changes.
+       const available=await client.query("SELECT COALESCE(SUM(quantity),0)::integer AS n FROM inventory_variants WHERE product_id=$1",[productId]);
+       const cap=Number(available.rows[0]?.n||0);
        if(Number.isSafeInteger(cap)&&cap>0){
          const total=await client.query(
            `SELECT COALESCE(SUM(ws.quantity),0)::integer AS n
