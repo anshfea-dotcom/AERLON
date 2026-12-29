@@ -12,6 +12,14 @@ function createPool(max, options = {}) {
   });
 
   pool.on("error", error => {
+    // pg-cloudflare's pending read can finish after request-scoped pool.end().
+    // Keep the event visible and distinguish it from failures on a live pool.
+    if (options.worker && pool.ended && pool.totalCount === 0 &&
+        error instanceof TypeError && error.code == null &&
+        error.message === "This socket has been closed.") {
+      console.info("PostgreSQL Worker socket closed after pool shutdown");
+      return;
+    }
     console.error("PostgreSQL pool error:");
   });
   return pool;

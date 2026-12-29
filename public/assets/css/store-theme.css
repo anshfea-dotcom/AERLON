@@ -123,3 +123,36 @@ body[data-store-page="studio"] .choice b {color:var(--aerlon-ink)}
   body[data-store-page="shop"] #products .rack-feature .aerlon-price-tag::before {left:9px}
   body[data-store-page="studio"] .choice {padding:12px 9px}
 }
+
+/* Keep the editorial paper and champagne accents. Midnight frames active controls. */
+html {scroll-padding-top:calc(var(--store-header-height,72px) + var(--space-3))}
+body[data-store-page="studio"] .monogram {color:var(--aerlon-gold-text)}
+body[data-store-page="try-on"] .field input {display:block;margin:0;min-height:var(--control)}
+body[data-store-page="try-on"] .field input::file-selector-button {min-height:var(--control)}
+body[data-store-page="tracking"] .tracking-intro {text-align:left;padding-block:var(--space-6)}
+body[data-store-page="tracking"] .tracking-intro h1 {font-size:clamp(30px,5vw,46px);margin:0 0 var(--space-2)}
+body[data-store-page="tracking"] .tracking-intro p {margin-inline:0}
+body[data-store-page="tracking"] .tracking-lookup-heading {align-items:center;gap:var(--space-2)}
+body[data-store-page="tracking"] .tracking-secure {background:none;border:0;color:var(--aerlon-muted);letter-spacing:.04em}
+body[data-store-page="tracking"] .tracking-support {box-shadow:none;border:0;border-top:1px solid var(--aerlon-line);border-radius:0;background:transparent;padding-inline:0}
+body[data-store-page="tracking"] .tracking-lookup {box-shadow:none;border-radius:12px}
+body[data-store-page="tracking"] .tracking-button:not(.tracking-outline) {color:white;background:var(--midnight);border-color:var(--midnight)}
+body[data-store-page="tracking"] .tracking-phone-controls select {background:var(--aerlon-surface);color:var(--aerlon-ink);border-color:var(--aerlon-line)}
+body[data-store-page="wishlist"] .sheet {padding-inline:var(--gutter);border-radius:0;margin-top:0}
+body[data-store-page="wishlist"] .bar {padding-inline:0}
+body[data-store-page="wishlist"] #grid {gap:0}
+body[data-store-page="wishlist"] article {
+  background:transparent;border:0;border-top:1px solid var(--aerlon-line);border-radius:0;
+  padding:var(--space-4) 0;gap:var(--space-3);
+}
+body[data-store-page="wishlist"] .photo {aspect-ratio:4/5;min-height:0;width:100%;align-self:start;background:var(--photo-paper)}
+body[data-store-page="wishlist"] .photo img {object-position:center}
+body[data-store-page="wishlist"] .details {min-width:0;padding:0}
+body[data-store-page="wishlist"] .gold {background:var(--champagne);border:0}
+body[data-store-page="wishlist"] .variant {max-width:100%}
+body[data-store-page="wishlist"] .variant select {min-width:0}
+body[data-store-page="wishlist"] .summary {margin-inline:0;background:var(--aerlon-soft);color:var(--aerlon-ink)}
+@media(max-width:480px){
+ body[data-store-page="wishlist"] article {grid-template-columns:minmax(92px,31%) minmax(0,1fr)}
+ body[data-store-page="wishlist"] .hero>div {padding-inline:var(--gutter)}
+}

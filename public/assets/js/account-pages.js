@@ -6,12 +6,14 @@ const token=new URLSearchParams(location.search).get("token")||"";
 const isNewPassword=page==="reset"&&Boolean(token);
 const view=page==="signup"?"signup":page==="reset"?(isNewPassword?"newPassword":"requestReset"):"login";
 const data={
- login:{title:"Welcome back",intro:"Sign in to your AERLON account.",eyebrow:"YOUR ACCOUNT",image:"https://images.unsplash.com/photo-1539109136881-3be0616acf4b?auto=format&fit=crop&w=1100&q=85"},
- signup:{title:"Create your account",intro:"Join AERLON for a seamless shopping experience.",eyebrow:"CREATE ACCOUNT",image:"https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=1100&q=85"},
- requestReset:{title:"Reset your password",intro:"Enter your account email and we'll send a secure reset link.",eyebrow:"ACCOUNT SECURITY",image:"https://images.unsplash.com/photo-1529139574466-a303027c1d8b?auto=format&fit=crop&w=1100&q=85"},
- newPassword:{title:"Set a new password",intro:"Create a new password to securely access your account.",eyebrow:"ACCOUNT SECURITY",image:"https://images.unsplash.com/photo-1529139574466-a303027c1d8b?auto=format&fit=crop&w=1100&q=85"}
+ login:{title:"Welcome back",intro:"Sign in to your AERLON account.",eyebrow:"YOUR ACCOUNT",image:"/storefront-images/slide-1"},
+ signup:{title:"Create your account",intro:"Save your wishlist, addresses and orders.",eyebrow:"CREATE ACCOUNT",image:"/storefront-images/slide-2"},
+ requestReset:{title:"Reset your password",intro:"Enter your account email and we'll send a secure reset link.",eyebrow:"ACCOUNT SECURITY",image:"/storefront-images/slide-3"},
+ newPassword:{title:"Set a new password",intro:"Create a new password to securely access your account.",eyebrow:"ACCOUNT SECURITY",image:"/storefront-images/slide-3"}
 };
-const config=data[view];$("authHeading").textContent=config.title;$("authIntro").textContent=config.intro;$("authEyebrow").textContent=config.eyebrow;$("editorialPhoto").src=config.image;$("editorialPhoto").alt="AERLON fashion editorial";
+const config=data[view];$("authHeading").textContent=config.title;$("authIntro").textContent=config.intro;$("authEyebrow").textContent=config.eyebrow;const editorial=$("editorialPhoto");
+editorial.onerror=()=>{editorial.hidden=true};
+editorial.src=config.image;
 document.querySelectorAll(".auth-form").forEach(form=>form.hidden=form.dataset.view!==view);
 const message=$("authMessage");
 function notice(text,success=false){message.textContent=text;message.className=success?"auth-success":"auth-error";message.hidden=false;message.setAttribute("role",success?"status":"alert");}

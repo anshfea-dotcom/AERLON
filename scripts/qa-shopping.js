@@ -184,6 +184,17 @@ const shirt={
   assert.ok(await loc('#products .product-open').evaluate(el=>el===document.activeElement && getComputedStyle(el).outlineStyle==='solid'));
   await page.emulateMedia({reducedMotion:'no-preference'});
   assert.ok(await loc('#announcementStrip .announce-item:visible').count()>1);
+  // Returning to the catalogue must not dismiss the newly opened bag on /index.html.
+  const catalogue='https://shop.test/index.html?q=Shirt#shop';
+  await page.goto(catalogue);
+  await click('#products .product-open');
+  await click('#detailSizeOptions button:text-is("M")');
+  await click('#detailAdd');
+  await page.waitForURL(catalogue);
+  await loc('#drawer.show:not([inert])').waitFor();
+  await click('#checkoutBtn');
+  await loc('#checkout.show #checkoutNext').waitFor();
+  assert.equal(await loc('#checkoutNext').innerText(),'Continue to address');
   assert.deepEqual(errors,[]);
   await page.close();
   console.log('PASS shop',width);

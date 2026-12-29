@@ -1,14 +1,15 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="preconnect" href="https://i.ibb.co">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
+<link rel="preload" as="image" href="/storefront-images/slide-1" fetchpriority="high">
+<link rel="preload" as="style" href="/store-header.css?v=shopping4">
 <link rel="preload" as="script" href="/store-header.js">
-<link rel="preload" as="script" href="/assets/js/storefront.js?v=20261224-reference1">
+<link rel="preload" as="script" href="/assets/js/storefront.js?v=20261229-3">
 <link rel="icon" type="image/png" sizes="192x192" href="/favicon.png">
 <meta name="theme-color" content="#111111">
 <title>AERLON™ | Indian Clothing Brand for Shirts, Hoodies &amp; Kurtis</title>
-<link rel="stylesheet" href="/assets/css/storefront.css?v=20261224-reference1">
+<link rel="stylesheet" href="/assets/css/storefront.css?v=20261229-1">
 <meta name="description" content="AERLON is an Indian clothing brand based in Gorakhpur, Uttar Pradesh. Explore shirts, hoodies and short kurtis with size guides and delivery across India."><meta property="og:site_name" content="AERLON"><meta property="og:url" content="https://aerlon.in/"><meta property="og:image" content="https://aerlon.in/assets/images/aerlon-label-v1.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:type" content="image/jpeg"><meta property="og:image:alt" content="AERLON™ — Wear Your Identity"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="https://aerlon.in/assets/images/aerlon-label-v1.jpg"><meta property="og:type" content="website"><meta property="og:title" content="AERLON — Indian Clothing Brand | Men’s Shirts"><meta property="og:description" content="AERLON is an Indian clothing brand based in Gorakhpur, Uttar Pradesh. Shop printed and everyday shirts for men at our official store, aerlon.in."><script type="application/ld+json">{
   "@context": "https://schema.org",
   "@type": "Organization",
@@ -34,7 +35,7 @@
 <link rel="stylesheet" href="/control-sizes.css">
 <link rel="stylesheet" href="/assets/css/checkout.css"><link rel="stylesheet" href="/assets/css/checkout-onepage.css?v=20261213-1">
 <link rel="stylesheet" href="/assets/css/rack-prices.css">
-<link rel="stylesheet" href="/assets/css/store-theme.css?v=2">
+<link rel="stylesheet" href="/assets/css/store-theme.css?v=3">
 <link rel="stylesheet" href="/assets/css/checkout-obsidian.css?v=20261222-receipt2">
 <link rel="stylesheet" href="/assets/css/veil.css?v=20261216-glass-lite">
 <script defer src="/assets/js/veil.js"></script>
@@ -42,9 +43,11 @@
 .mobile-category-heading[hidden],.collection-boxes[hidden],.collection-box[hidden],#settingsModal a[hidden],.mc-footer-links a[hidden],#productLabelNote[hidden]{display:none!important}
 #productLabelNote{font-size:13px;line-height:1.5;margin:8px 0;padding:8px 12px;border-left:2px solid #b99865;background:rgba(197,168,128,.12)}
 </style><link rel="stylesheet" href="/assets/css/shop-care.css?v=1">
-<link rel="stylesheet" href="/assets/css/shopping.css?v=20261221-photos1">
+<link rel="stylesheet" href="/assets/css/shopping.css?v=20261229-2">
 <link rel="stylesheet" href="/assets/css/announcement.css?v=20261223-audit1">
 <link rel="stylesheet" href="/assets/css/product-lens.css?v=20261222-1">
+<link rel="stylesheet" href="/assets/css/interface.css?v=1">
+<script defer src="/assets/js/viewport.js?v=1"></script>
 </head>
 <body data-store-page="shop">
 <div class="mc-intro is-leaving" inert id="mcIntro" role="status" aria-label="Opening AERLON" aria-live="off">
@@ -62,17 +65,17 @@
 <section id="salesBannerSection" class="sales-banner-section" aria-label="Store promotions" hidden><div id="salesBannerTrack" class="sales-banner-track"></div></section>
 <main>
 <section class="hero" id="home">
-<div><div class="eyebrow">MADE FOR YOUR EVERYDAY</div><h1>Wear Your <br>Identity.</h1><p>Everyday shirts, hoodies and kurtis by AERLON, based in Gorakhpur, India.</p><div class="hero-actions"><a class="btn" href="#shop">Shop collection ↗</a> <a class="btn studio-link" href="/style-studio.html">Find my style ✦</a></div></div>
-<div class="lookbook" aria-label="AERLON model lookbook">
-  <div class="lookbook-track" tabindex="0" aria-label="Scroll through three looks">
-    <img src="/storefront-images/slide-1" alt="First AERLON look" fetchpriority="high">
-    <img src="/storefront-images/slide-2" alt="Second AERLON look" fetchpriority="low" decoding="async">
-    <img src="/storefront-images/slide-3" alt="Third AERLON look" fetchpriority="low" decoding="async">
+<div><div class="eyebrow">MADE FOR YOUR EVERYDAY</div><h1>Wear Your <br>Identity.</h1><p>Everyday shirts, hoodies and kurtis by AERLON, based in Gorakhpur, India.</p><div class="hero-actions"><a class="btn" href="#shop">Shop collection <span aria-hidden="true">↗</span></a> <a class="btn studio-link" href="/style-studio.html">Find my style</a></div></div>
+<div class="lookbook" role="group" aria-label="AERLON model lookbook">
+  <div class="lookbook-track" role="group" tabindex="0" aria-label="Scroll through three looks">
+    <img src="/storefront-images/slide-1" alt="First AERLON look" width="1100" height="1375" fetchpriority="high">
+    <img src="/storefront-images/slide-2" alt="Second AERLON look" width="1100" height="1650" fetchpriority="low" decoding="async">
+    <img src="/storefront-images/slide-3" alt="Third AERLON look" width="1100" height="1650" fetchpriority="low" decoding="async">
   </div>
   <div class="lookbook-controls">
-    <button type="button" data-look="previous" aria-label="Previous look">‹</button>
-    <button type="button" data-look="play" aria-label="Pause slideshow">Ⅱ</button>
-    <button type="button" data-look="next" aria-label="Next look">›</button>
+    <button type="button" data-look="previous" aria-label="Previous look"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+    <button type="button" data-look="play" aria-label="Pause slideshow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14m8-14v14"/></svg></button>
+    <button type="button" data-look="next" aria-label="Next look"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
   </div>
 </div>
 </section>
@@ -83,7 +86,7 @@
 </div>
 <section class="wrap" id="shop">
 <div class="mobile-category-heading"><h2>Shop by collection</h2><a href="#products">View all <span aria-hidden="true">↗</span></a></div>
-<div class="collection-boxes" hidden role="group" aria-label="Choose a collection">
+<div class="collection-boxes" aria-busy="true" inert role="group" aria-label="Choose a collection">
 <button type="button" class="collection-box" data-collection="men" aria-pressed="false"><img class="collection-photo" alt="" loading="lazy"><span class="collection-label">Men</span></button>
 <button type="button" class="collection-box" data-collection="women" aria-pressed="false"><img class="collection-photo" alt="" loading="lazy"><span class="collection-label">Women</span></button>
 <button type="button" class="collection-box" data-collection="sneakers" aria-pressed="false"><img class="collection-photo" alt="" loading="lazy"><span class="collection-label">Sneakers</span></button>
@@ -100,6 +103,7 @@
   <button type="button" id="showRefined">View results</button>
 </div>
 <div class="rack-category-chips" id="rackCategoryChips" role="group" aria-label="Filter products by category"></div>
+<div id="resultStatus" class="sr-results" role="status" aria-atomic="true"></div>
 <div class="grid" id="products"><p class="muted">Loading the collection…</p></div>
 </section>
 <section class="wrap extras" id="recentSection"><div class="heading"><h2>Recently viewed</h2><div id="recentControls" hidden><button type="button" aria-label="Previous products" id="recentPrev">←</button><button type="button" aria-label="Next products" id="recentNext">→</button></div></div><div class="grid" id="recentProducts" tabindex="0" aria-label="Recently viewed products" role="region"><p class="muted">Products you view will appear here.</p></div></section>
@@ -128,7 +132,7 @@
         <h3 id="mcFooterNewsletterTitle">A considered edit, delivered.</h3>
         <p id="mcFooterNewsletterDescription">Discover new arrivals, style stories and occasional AERLON updates.</p>
         <form id="footerNewsletterForm" class="mc-newsletter-form" novalidate>
-          <label class="newsletter-envelope" for="footerNewsletterEmail" aria-label="Email address"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="m3 6 9 7 9-7"/></svg></label>
+          <label class="newsletter-envelope" for="footerNewsletterEmail"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="m3 6 9 7 9-7"/></svg></label>
           <input id="footerNewsletterEmail" name="email" type="email" aria-label="Email address" autocomplete="email" placeholder="Your email address" maxlength="254" required>
           <button type="submit" aria-label="Subscribe to the AERLON newsletter"><span id="mcFooterNewsletterButtonText">SUBSCRIBE</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 5l7 7-7 7"/></svg></button>
         </form>
@@ -341,7 +345,7 @@
 <script src="/assets/js/journey.js?v=1"></script>
 <script src="/assets/js/product-seo.js?v=2"></script>
 <script src="/assets/js/collection-config.js?v=1"></script>
-<script src="/assets/js/storefront.js?v=20261224-reference1"></script>
+<script src="/assets/js/storefront.js?v=20261229-3"></script>
 <script src="/assets/js/checkout.js?v=20261222-receipt1"></script>
 
 </body></html>
